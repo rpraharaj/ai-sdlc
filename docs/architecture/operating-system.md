@@ -55,8 +55,8 @@ This repo holds the operating system: `docs/`, `context/` templates, `skills/`, 
 
 | Boundary | What it is | Can fail / deploy apart |
 | --- | --- | --- |
-| **Context** | Program facts: glossary (with ontology-lite disambiguation), systems of record, definition of done, decision rights (`solo-small-team` or `enterprise-multi-role`), environments. Loaded selectively by stage via `AGENTS.md`. | Yes — a program can update context without changing skills. |
-| **Skills** | On-demand procedures. One skill = one artifact or one check. Agent Skills folders, including optional stdlib helper scripts (`scan_repo.py`, `memory.py`, `work_graph.py`, `acceptance_guard.py`). | Yes — add/remove a skill without changing agents. |
+| **Context** | Program facts: glossary (with ontology-lite disambiguation), systems of record, `resources.yaml` (non-secret MCP/CLI/datastore/contract/artifact pointers), definition of done, decision rights (`solo-small-team` or `enterprise-multi-role`), environments. Loaded selectively by stage via `AGENTS.md`. | Yes — a program can update context without changing skills. |
+| **Skills** | On-demand procedures. One skill = one artifact or one check. Agent Skills folders, including optional stdlib helper scripts (`scan_repo.py`, `memory.py`, `work_graph.py`, `acceptance_guard.py`, `doctor.py`). | Yes — add/remove a skill without changing agents. |
 | **Agent profiles** | Permission and tool envelopes (read / write docs / write code / execute / prod-gated). | Yes — same skills, different envelope. |
 | **Workflows** | Ordered skill sequences with human gates and bounded retry/review loops. Markdown playbooks. | Yes — optional; people can run skills one at a time. |
 | **Role cards** | Human index: which skills this role runs. | Yes — docs only; never executed as an agent. |
@@ -71,10 +71,10 @@ There is no database. Durable data is files:
 
 | Kind | Owner | Moves how |
 | --- | --- | --- |
-| Program facts | Enablement + domain owners | Certified in `context/` (OKF `type: context`); routed selectively from `AGENTS.md` |
+| Program facts | Enablement + domain owners | Certified in `context/` (OKF `type: context` + `resources.yaml`); routed selectively from `AGENTS.md` |
 | Procedures | Pack maintainers | Edited in `skills/<name>/SKILL.md` |
 | Artifacts a skill produces | The role that owns that artifact | Written into the *consuming* product repo (`docs/prd/`, `docs/tasks/`, `docs/index.md`, etc.) with [OKF v0.3 frontmatter](../reference/document-standard.md), not into this pack |
-| Graphs & project memory | Consuming repo contributors + agents | Structural repo graph (`scan_repo.py` + gitignored `.agents/cache/`), work-artifact DAG (`work_graph.py`), and append-only JSONL records under `.agents/knowledge/records/` (`memory.py`); see [graphs-and-memory](../reference/graphs-and-memory.md) |
+| Graphs & project memory | Consuming repo contributors + agents | Structural repo graph (`scan_repo.py` + gitignored `.agents/cache/`), work-artifact DAG (`work_graph.py`), and immutable content-addressed `.json` records under `.agents/knowledge/records/` (`memory.py`); see [graphs-and-memory](../reference/graphs-and-memory.md) |
 | Decision log / RAID / status | PMO | Consuming repo or agreed tracker; pack only defines shape |
 | Agent profile | Enablement | `agents/*.md` — capability, not persona prose |
 
@@ -88,7 +88,7 @@ There is no request server. Control flow is:
 2. Runtime reads `AGENTS.md` (including its first-session check and natural-conversation router) and discovers skills from `.agents/skills/` (catalog = name + description only).
 3. Runtime loads only the matching `SKILL.md` and the subgraph needed for that step: relevant `context/` files, current task + direct upstream/downstream dependencies, and the compact memory slice (`--hops`, `--active-only`).
 4. Skill reads required inputs from the consuming repo. If missing or unapproved, it **stops**.
-5. Skill writes or checks one artifact, running bundled mechanical guards where applicable (`scan_repo.py`, `work_graph.py validate`, `acceptance_guard.py`, `memory.py`).
+5. Skill writes or checks one artifact, running bundled mechanical guards where applicable (`scan_repo.py`, `work_graph.py validate`, `acceptance_guard.py`, `memory.py`, `doctor.py`).
 6. Bounded loops prevent runaway retries (max 2 review rounds per slice, max 3 fix retries per task before marking `blocked` and escalating to a human).
 7. Skill names the next skill. A workflow, if used, is just this sequence written down, with explicit human gates.
 
@@ -164,7 +164,7 @@ Sticky choices that should get a one-page ADR if anyone later disagrees: skill i
 ## Risks and operability
 
 - Failure modes: a client ignores `.agents/skills/`; a skill invents facts; adapters drift; people bypass skills.
-- Observability: static fixture checks (37 eval cases) plus unit and regression tests for the validator, installer, repo scanner, work-graph engine, project memory, and acceptance guard run today via `python3 scripts/check-pack.py`. Live artifact behavior is reviewed using the consuming-program pilot record.
+- Observability: static fixture checks (39 eval cases) plus unit and regression tests for the validator, installer, repo scanner, work-graph engine, project memory, acceptance guard, and pack doctor run today via `python3 scripts/check-pack.py`. Live artifact behavior is reviewed using the consuming-program pilot record.
 - Rollback: revert the pack commit in the consuming repo.
 - Disaster recovery (RPO/RTO if this repo has them): n/a
 

@@ -19,7 +19,7 @@ Brand-new empty repository with no runnable app yet — use `idea-to-production`
 ## Outputs
 
 - Baseline evaluation report (`docs/architecture/baseline-evaluation.md`) with God Nodes, clusters, surprising edges, CI drift, and hotspots
-- Certified `context/*.md` files and updated root (and optional package) `AGENTS.md`
+- Certified `context/*.md` files, `context/resources.yaml` (non-secret MCP/CLI/datastore/contract/artifact pointers), and updated root (and optional package) `AGENTS.md`
 - Baseline check results and seeded `project-memory` record
 
 ## Steps
@@ -31,7 +31,7 @@ Brand-new empty repository with no runnable app yet — use `idea-to-production`
 3. Skill: `setup-context`
    Agent profile: `planner`
    Stop if: owner has not chosen governance mode (`solo-small-team` vs `enterprise-multi-role`) or confirmed `INFERRED`/`AMBIGUOUS` terms and decision rights
-4. **Human gate:** Owner certifies the drafted `context/*.md` and `AGENTS.md` updates (recording decision owners, approval home, and certified glossary terms).
+4. **Human gate:** Owner certifies the drafted `context/*.md`, `context/resources.yaml` (allowed `mode` and `prod_rule: human-only`), and `AGENTS.md` updates (recording decision owners, approval home, and certified glossary terms).
 5. Skill: `project-memory`
    Agent profile: `planner`
    Stop if: baseline revision or certified context paths are missing
@@ -47,6 +47,6 @@ Inventing owners, SLOs, or test commands → stop and mark `unknown` or `AMBIGUO
 
 - [ ] Deterministic codebase graph and baseline evaluation exist with cited file paths
 - [ ] `context/decision-rights.md` records governance mode and real human owners
-- [ ] `context/glossary.md`, `systems-of-record.md`, `definition-of-done.md`, and `environments.md` are filled from evidence or marked `unknown`/`n/a`
+- [ ] `context/glossary.md`, `systems-of-record.md`, `resources.yaml`, `definition-of-done.md`, and `environments.md` are filled from evidence or marked `unknown`/`n/a`/`[]`
 - [ ] Existing `AGENTS.md` rules and doc homes were preserved
 - [ ] Baseline revision and context artifacts are linked in `project-memory`

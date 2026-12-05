@@ -17,6 +17,7 @@ Link to each installed program context file from `docs/index.md` using relative 
 
 - **Glossary (domain ontology):** `../context/glossary.md`
 - **Systems of record:** `../context/systems-of-record.md`
+- **Connected resources (MCPs, CLIs, datastores, contracts & artifacts):** `../context/resources.yaml`
 - **Definition of done:** `../context/definition-of-done.md`
 - **Decision rights & governance mode:** `../context/decision-rights.md`
 - **Environments & promotion:** `../context/environments.md`

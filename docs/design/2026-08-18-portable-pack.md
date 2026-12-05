@@ -51,6 +51,7 @@ ai-sdlc/
     README.md
     glossary.md
     systems-of-record.md
+    resources.yaml          # non-secret MCP, CLI, datastore, contract & artifact registry
     definition-of-done.md
     decision-rights.md
     environments.md
@@ -59,7 +60,7 @@ ai-sdlc/
       SKILL.md
       references/           # templates (OKF v0.3), long notes (loaded on demand)
       assets/               # only if a static file is required
-      scripts/              # stdlib helpers: scan_repo.py, memory.py, work_graph.py, acceptance_guard.py
+      scripts/              # stdlib helpers: scan_repo.py, memory.py, work_graph.py, acceptance_guard.py, doctor.py
   agents/
     README.md
     <profile>.md            # capability envelope, Markdown
@@ -105,7 +106,7 @@ product/
     skills/
       write-prd/SKILL.md    # installed from this pack
       ...
-    knowledge/records/      # append-only JSONL project memory (decisions, issues, lessons, checks)
+    knowledge/records/      # immutable content-addressed JSON project memory (decisions, issues, lessons, checks)
     cache/                  # gitignored incremental scan_repo.py cache
 ```
 
@@ -178,7 +179,7 @@ n/a as a service. Progressive disclosure: short `SKILL.md`, long material in `re
 
 ## Observability
 
-n/a as a service. Static fixture graders live under `evals/` (`scripts/check-evals.py`), alongside automated unit/regression tests for the validator, installer, repo scanner, work graph, project memory, and acceptance guard (`scripts/test-*.py`). Live LLM runs against those fixtures are still human.
+n/a as a service. Static fixture graders live under `evals/` (`scripts/check-evals.py`), alongside automated unit/regression tests for the validator, installer, repo scanner, work graph, project memory, acceptance guard, and pack doctor (`scripts/test-*.py`). Live LLM runs against those fixtures are still human.
 
 ## Rollout and rollback
 
