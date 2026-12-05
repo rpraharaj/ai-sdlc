@@ -67,7 +67,7 @@ class CommandCenterTests(unittest.TestCase):
         return subprocess.check_output(
             ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
              "-c", "commit.gpgsign=false", *args],
-            cwd=self.root, text=True, stderr=subprocess.STDOUT, timeout=15, env=ENV,
+            cwd=self.root, text=True, encoding="utf-8", errors="replace", stderr=subprocess.STDOUT, timeout=15, env=ENV,
         )
 
     def write(self, rel: str, text: str):
@@ -78,7 +78,7 @@ class CommandCenterTests(unittest.TestCase):
     def capture(self, payload: dict):
         proc = subprocess.run(
             [sys.executable, str(MEMORY), "capture", "-"],
-            cwd=self.root, input=json.dumps(payload), capture_output=True, text=True, timeout=15, env=ENV,
+            cwd=self.root, input=json.dumps(payload), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15, env=ENV,
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         return json.loads(proc.stdout)
@@ -100,7 +100,7 @@ class CommandCenterTests(unittest.TestCase):
 
         proc = subprocess.run(
             [sys.executable, str(DASHBOARD), "build", "--root", str(self.root), "--compact"],
-            cwd=self.root, capture_output=True, text=True, timeout=30, env=ENV,
+            cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, env=ENV,
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         summary = json.loads(proc.stdout)
@@ -154,7 +154,7 @@ class CommandCenterTests(unittest.TestCase):
 
         proc = subprocess.run(
             [sys.executable, str(DASHBOARD), "build", "--root", str(self.root), "--compact"],
-            cwd=self.root, capture_output=True, text=True, timeout=30, env=ENV,
+            cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, env=ENV,
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         html = (self.root / ".agents/cache/command-center.html").read_text(encoding="utf-8")
@@ -203,7 +203,7 @@ class CommandCenterTests(unittest.TestCase):
 
         proc = subprocess.run(
             [sys.executable, str(DASHBOARD), "build", "--root", str(self.root), "--compact"],
-            cwd=self.root, capture_output=True, text=True, timeout=30, env=ENV,
+            cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, env=ENV,
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         html = (self.root / ".agents/cache/command-center.html").read_text(encoding="utf-8")
@@ -231,7 +231,7 @@ class CommandCenterTests(unittest.TestCase):
         )
         proc = subprocess.run(
             [sys.executable, str(DASHBOARD), "build", "--root", str(self.root)],
-            cwd=self.root, capture_output=True, text=True, timeout=30, env=ENV,
+            cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, env=ENV,
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         html = (self.root / ".agents/cache/command-center.html").read_text(encoding="utf-8")
@@ -248,7 +248,7 @@ class CommandCenterTests(unittest.TestCase):
         custom = self.root / "out/summary.html"
         proc = subprocess.run(
             [sys.executable, str(DASHBOARD), "build", "--root", str(self.root), "--no-docs", "--output", str(custom)],
-            cwd=self.root, capture_output=True, text=True, timeout=30, env=ENV,
+            cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, env=ENV,
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         data = extract_embedded_json(custom.read_text(encoding="utf-8"))
@@ -259,7 +259,7 @@ class CommandCenterTests(unittest.TestCase):
     def test_live_serve_returns_html_and_fresh_json_on_loopback(self):
         proc = subprocess.Popen(
             [sys.executable, str(DASHBOARD), "serve", "--root", str(self.root), "--port", "0"],
-            cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=ENV,
+            cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", env=ENV,
         )
         try:
             line = proc.stdout.readline().strip()

@@ -21,6 +21,9 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+if sys.version_info < (3, 9):
+    sys.exit("doctor.py needs Python 3.9 or newer (on Windows, run it with `py -3`).")
+
 
 ADAPTER_SKILL_DIRS = (
     ".claude/skills",
@@ -90,6 +93,9 @@ EMBEDDED_SECRET_RE = re.compile(
 )
 SECRET_KEY_NAMES = {"password", "passwd", "secret", "api_key", "apikey", "token", "access_token", "private_key"}
 PROD_NAME_RE = re.compile(r"(?:^|[^a-z0-9])prod(?:uction)?(?:[^a-z0-9]|$)", re.I)
+STUB_MARKER = "<!-- ai-sdlc-stub:"
+TEMPLATE_COPY = ".agents/ai-sdlc/consuming-AGENTS.md"
+CLIENT_INSTRUCTION_FILES = ("CLAUDE.md", "GEMINI.md")
 
 
 def is_secret_filename(path: Path) -> bool:
@@ -110,7 +116,7 @@ def run_git(root: Path, *args: str) -> subprocess.CompletedProcess[str] | None:
             ["git", *args],
             cwd=root,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=10,
         )
     except (OSError, subprocess.SubprocessError):
@@ -139,6 +145,30 @@ def has_product_code(root: Path) -> bool:
                     return True
                 break
     return False
+
+
+def skill_identity(path: Path) -> str | None:
+    """Return the whitespace-normalized name and description frontmatter of a SKILL.md."""
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return None
+    if not lines or lines[0].strip() != "---":
+        return None
+    kept: list[str] = []
+    keep = False
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        if line and not line[0].isspace():
+            keep = line.split(":", 1)[0].strip() in {"name", "description"}
+        if keep:
+            kept.append(line.strip())
+    return " ".join(" ".join(kept).split()) or None
+
+
+def merge_source() -> str:
+    return f"`{TEMPLATE_COPY}` (or `templates/consuming-AGENTS.md` in the pinned `ai-sdlc` source)"
 
 
 def finding(
@@ -315,8 +345,18 @@ def check_pack_and_adapters(root: Path, findings: list[dict[str, str]]) -> list[
             ))
             manifest = None
         if isinstance(manifest, dict):
-            files_map = manifest.get("files")
-            if isinstance(files_map, dict):
+            files = manifest.get("files")
+            # Installers write a list of {installed, sha256} entries; early drafts used a path-keyed mapping.
+            if isinstance(files, list):
+                files_map = {
+                    entry["installed"]: entry for entry in files
+                    if isinstance(entry, dict) and isinstance(entry.get("installed"), str)
+                }
+            elif isinstance(files, dict):
+                files_map = files
+            else:
+                files_map = None
+            if files_map is not None:
                 missing_skills = []
                 drifted_skills = []
                 for rel, meta in sorted(files_map.items()):
@@ -375,19 +415,57 @@ def check_pack_and_adapters(root: Path, findings: list[dict[str, str]]) -> list[
                 "Move the `ai-sdlc` source toolbox outside this product repo (for example, `~/tools/ai-sdlc`) so two `AGENTS.md` files do not collide.",
             ))
 
-    # Check vendor adapter skill symlink dirs
+    # Check vendor adapter skill dirs: generated stubs, symlinks, and symlinks checked out as text files
     for rel_dir in ADAPTER_SKILL_DIRS:
         base = root / rel_dir
         if not base.is_dir():
             continue
         for entry in sorted(base.iterdir()):
+            rel_entry = entry.relative_to(root).as_posix()
+            home = root / ".agents/skills" / entry.name / "SKILL.md"
+            if not entry.is_symlink() and entry.is_file() and home.is_file():
+                findings.append(finding(
+                    "ADAPTER_LINK_CHECKED_OUT_AS_FILE",
+                    "tier1",
+                    "pack",
+                    f"`{rel_entry}` is a plain file where a skill folder belongs (a symlink checked out without link support, common on Windows).",
+                    rel_entry,
+                    "Confirm with the user to replace it with a generated stub skill: run `install-pack.py <repo> --plan-update --adapter claude --apply` from the pinned `ai-sdlc` source.",
+                ))
+                continue
+            stub = entry / "SKILL.md"
+            if not entry.is_symlink() and stub.is_file():
+                try:
+                    is_stub = STUB_MARKER in stub.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    is_stub = False
+                if not is_stub:
+                    continue
+                if not home.is_file():
+                    findings.append(finding(
+                        "ADAPTER_STUB_ORPHANED",
+                        "tier1",
+                        "pack",
+                        f"Generated stub skill `{rel_entry}` points to `.agents/skills/{entry.name}`, which is not installed.",
+                        rel_entry,
+                        "Remove the stale stub, or install the missing skill with `install-pack.py --plan-update --apply`.",
+                    ))
+                elif skill_identity(stub) != skill_identity(home):
+                    findings.append(finding(
+                        "ADAPTER_STUB_STALE",
+                        "tier1",
+                        "pack",
+                        f"Generated stub skill `{rel_entry}` no longer matches the name or description of `.agents/skills/{entry.name}/SKILL.md`.",
+                        rel_entry,
+                        "Confirm with the user to refresh stubs: run `install-pack.py <repo> --plan-update --adapter claude --apply` from the pinned `ai-sdlc` source.",
+                    ))
+                continue
             if not entry.is_symlink():
                 continue
             if entry.exists():
                 continue
             skill_name = entry.name
             target_dir = root / ".agents/skills" / skill_name
-            rel_entry = entry.relative_to(root).as_posix()
             if (target_dir / "SKILL.md").is_file():
                 rel_target = os.path.relpath(target_dir, entry.parent)
                 if not is_git_tracked(root, rel_entry):
@@ -442,7 +520,7 @@ def check_agents_and_toolchain(
                 "agents",
                 "`AGENTS.md` contains the `ai-sdlc` source-toolbox rules instead of consuming product-repo rules.",
                 "AGENTS.md",
-                "Confirm with the user to replace `AGENTS.md` with `templates/consuming-AGENTS.md` from the pinned `ai-sdlc` source.",
+                f"Confirm with the user to replace `AGENTS.md` with {merge_source()}, keeping any product-specific rules.",
             ))
         elif (root / ".agents/ai-sdlc-install.json").is_file() and ".agents/skills/" not in text:
             findings.append(finding(
@@ -451,8 +529,22 @@ def check_agents_and_toolchain(
                 "agents",
                 "AI SDLC is installed (`.agents/ai-sdlc-install.json` exists), but `AGENTS.md` does not reference `.agents/skills/` yet.",
                 "AGENTS.md",
-                "Offer to safely append/merge the AI SDLC routing, context, `resources.yaml`, and `pack-doctor` sections from `templates/consuming-AGENTS.md` into `AGENTS.md` without overwriting existing team rules.",
+                f"Offer to safely append/merge the AI SDLC routing, context, `resources.yaml`, and `pack-doctor` sections from {merge_source()} into `AGENTS.md` without overwriting existing team rules.",
             ))
+        pack_installed = (root / ".agents/ai-sdlc-install.json").is_file() or (root / ".agents/skills").is_dir()
+        for name in CLIENT_INSTRUCTION_FILES:
+            client_file = root / name
+            if not pack_installed or not client_file.is_file():
+                continue
+            if "AGENTS.md" not in client_file.read_text(encoding="utf-8", errors="ignore"):
+                findings.append(finding(
+                    "CLIENT_POINTER_MISSING",
+                    "tier1",
+                    "agents",
+                    f"`{name}` exists but never points to `AGENTS.md`, so that client may not load the AI SDLC rules.",
+                    name,
+                    f"Offer to add the single line `@AGENTS.md` to `{name}` without changing its existing instructions.",
+                ))
     code_present = has_product_code(root)
 
     unknown_cmds = []
@@ -482,8 +574,8 @@ def check_agents_and_toolchain(
             break
         if not exe or exe in SHELL_BUILTINS:
             continue
-        if exe.startswith(("./", "../", "/")):
-            exe_path = Path(exe) if exe.startswith("/") else (root / exe)
+        if exe.startswith(("./", "../", ".\\", "..\\")) or Path(exe).is_absolute():
+            exe_path = Path(exe) if Path(exe).is_absolute() else (root / exe)
             if not exe_path.exists():
                 missing_bins.append(f"{label}: {exe}")
         elif shutil.which(exe) is None:
@@ -572,7 +664,7 @@ def check_work_graph(root: Path, findings: list[dict[str, str]]) -> None:
             [sys.executable, str(wg_script), "validate", "--json"],
             cwd=root,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=20,
         )
     except (OSError, subprocess.SubprocessError) as exc:
@@ -669,7 +761,7 @@ def check_memory(root: Path, findings: list[dict[str, str]]) -> bool:
                     [sys.executable, str(mem_script), "check", "--compact"],
                     cwd=root,
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8", errors="replace",
                     timeout=20,
                 )
             except (OSError, subprocess.SubprocessError):
@@ -1029,7 +1121,16 @@ def dump(data: object, compact: bool) -> str:
     return json.dumps(data, separators=(",", ":")) if compact else json.dumps(data, indent=2)
 
 
+def configure_stdio() -> None:
+    """Write UTF-8 even when a Windows console or pipe defaults to a legacy code page."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 def main() -> int:
+    configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
 
@@ -1081,8 +1182,12 @@ def main() -> int:
             entry = {"action": "repair_ephemeral_symlink", "path": rel, "target": target}
             planned.append(entry)
             if args.apply:
-                link_path.unlink(missing_ok=True)
-                os.symlink(target, link_path)
+                try:
+                    link_path.unlink(missing_ok=True)
+                    os.symlink(target, link_path, target_is_directory=True)
+                except OSError as exc:
+                    entry["error"] = f"symlinks unavailable here ({exc.__class__.__name__}); use generated stub skills instead"
+                    continue
                 applied.append(entry)
         remaining = [f for f in report["findings"] if f["tier"] != "tier0"]
         out = {

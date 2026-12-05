@@ -21,6 +21,9 @@ from collections import defaultdict, deque
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlsplit
 
+if sys.version_info < (3, 9):
+    sys.exit("work_graph.py needs Python 3.9 or newer (on Windows, run it with `py -3`).")
+
 
 VALID_TYPES = {
     "vision", "prd", "requirements", "feature-spec", "architecture", "design",
@@ -58,7 +61,7 @@ def git_file_head(root: Path, rel_path: str, cache: dict[str, str | None]) -> st
     try:
         proc = subprocess.run(
             ["git", "-C", str(root), "log", "-n", "1", "--format=%H", "--", rel_path],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
         )
         sha = proc.stdout.strip() if proc.returncode == 0 else ""
     except (OSError, subprocess.SubprocessError):
@@ -616,7 +619,16 @@ def render_mermaid(bundle: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def configure_stdio() -> None:
+    """Write UTF-8 even when a Windows console or pipe defaults to a legacy code page."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 def main() -> int:
+    configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in ("validate", "next", "coverage", "impact", "view"):

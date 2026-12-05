@@ -23,6 +23,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+if sys.version_info < (3, 9):
+    sys.exit("acceptance_guard.py needs Python 3.9 or newer (on Windows, run it with `py -3`).")
+
 
 DEFAULT_GUARDED = [
     ":(glob)**/acceptance/**",
@@ -73,7 +76,7 @@ class GuardResult:
 def git(repo: Path, *args: str) -> str:
     return subprocess.run(
         ["git", "--no-optional-locks", "-C", str(repo), *args],
-        check=True, capture_output=True, text=True, timeout=20,
+        check=True, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
     ).stdout
 
 
@@ -177,7 +180,16 @@ def check_repo(repo: Path, base: str, head: str | None, guarded: list[str],
     return GuardResult(checked=checked, violations=[] if waived_by else violations, waived_by=waived_by)
 
 
+def configure_stdio() -> None:
+    """Write UTF-8 even when a Windows console or pipe defaults to a legacy code page."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 def main(argv: list[str] | None = None) -> int:
+    configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     sub = parser.add_subparsers(dest="cmd", required=True)

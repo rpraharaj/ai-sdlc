@@ -18,7 +18,7 @@ def git(repo: Path, *args: str) -> str:
     env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
     res = subprocess.run(
         ["git", "-C", str(repo), *args],
-        capture_output=True, text=True, check=True, env=env,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, env=env,
     )
     return res.stdout
 
@@ -26,7 +26,7 @@ def git(repo: Path, *args: str) -> str:
 def run_guard(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(GUARD), "--repo", str(repo), *args],
-        capture_output=True, text=True, timeout=20,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
     )
 
 

@@ -14,9 +14,12 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from pack_files import (
-    NAVIGATION, PRESET_NAMES, is_secret_filename, payload_paths, program_owned,
+    NAVIGATION, OPTIONAL_PAYLOAD, PRESET_NAMES, is_secret_filename, payload_paths, program_owned,
     skill_names, tracked_paths, workflow_names,
 )
+
+if sys.version_info < (3, 9):
+    sys.exit("check-pack.py needs Python 3.9 or newer (on Windows, run it with `py -3`).")
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -305,7 +308,7 @@ def sections(text: str) -> dict[str, str]:
 
 def check_skill(dirpath: Path, errors: list[str], root: Path) -> None:
     skill_md = dirpath / "SKILL.md"
-    rel = skill_md.relative_to(root)
+    rel = skill_md.relative_to(root).as_posix()
     if not skill_md.is_file():
         errors.append(f"{rel}: missing SKILL.md")
         return
@@ -361,7 +364,7 @@ def check_skill(dirpath: Path, errors: list[str], root: Path) -> None:
 def check_named_markdown(folder: Path, expected: list[str], snippets: list[str],
                          errors: list[str], label: str, root: Path, allow_extra: bool = False) -> None:
     if not folder.is_dir():
-        errors.append(f"{folder.relative_to(root)}: missing")
+        errors.append(f"{folder.relative_to(root).as_posix()}: missing")
         return
     found = {p.stem for p in folder.glob("*.md") if p.name != "README.md"}
     for name in sorted(set(expected) - found):
@@ -376,33 +379,33 @@ def check_named_markdown(folder: Path, expected: list[str], snippets: list[str],
         text = prose(path.read_text(encoding="utf-8"))
         for snippet in snippets:
             if snippet.lower() not in text.lower():
-                errors.append(f"{path.relative_to(root)}: missing {snippet!r}")
+                errors.append(f"{path.relative_to(root).as_posix()}: missing {snippet!r}")
 
 
 def check_workflows(root: Path, errors: list[str], skills: Collection[str], paths: list[Path] | None = None) -> None:
     for path in sorted(paths if paths is not None else (root / "workflows").glob("*.md")):
         if not path.is_file():
             continue  # Missing named files are reported by check_named_markdown.
-        steps = sections(path.read_text()).get("Steps", "")
+        steps = sections(path.read_text(encoding="utf-8")).get("Steps", "")
         for step in re.split(r"^\d+\. ", steps, flags=re.M):
             match = re.search(r"Skill: `([^`]+)`", step)
             if not match:
                 if "Skill:" in step:
-                    errors.append(f"{path.relative_to(root)}: malformed Skill reference")
+                    errors.append(f"{path.relative_to(root).as_posix()}: malformed Skill reference")
                 continue
             skill = match.group(1)
             if skill not in skills:
-                errors.append(f"{path.relative_to(root)}: unknown skill {skill}")
+                errors.append(f"{path.relative_to(root).as_posix()}: unknown skill {skill}")
             profile_line = re.search(r"Agent profile: ([^\n]+)", step)
             profiles = re.findall(r"`([^`]+)`", profile_line.group(1)) if profile_line else []
             if not profiles:
-                errors.append(f"{path.relative_to(root)}: skill {skill} needs an Agent profile")
+                errors.append(f"{path.relative_to(root).as_posix()}: skill {skill} needs an Agent profile")
             for profile in profiles:
                 if profile not in EXPECTED_AGENTS:
-                    errors.append(f"{path.relative_to(root)}: unknown profile {profile}")
+                    errors.append(f"{path.relative_to(root).as_posix()}: unknown profile {profile}")
                 permitted = PROFILE_REQUIREMENTS.get(skill)
                 if permitted and profile not in permitted:
-                    errors.append(f"{path.relative_to(root)}: {skill} requires {' or '.join(sorted(permitted))}, not {profile}")
+                    errors.append(f"{path.relative_to(root).as_posix()}: {skill} requires {' or '.join(sorted(permitted))}, not {profile}")
 
 
 def check_links(root: Path, paths: list[Path], errors: list[str]) -> None:
@@ -413,27 +416,27 @@ def check_links(root: Path, paths: list[Path], errors: list[str]) -> None:
             try:
                 parsed = urlsplit(target)
             except ValueError:
-                errors.append(f"{path.relative_to(root)}: invalid link {target}")
+                errors.append(f"{path.relative_to(root).as_posix()}: invalid link {target}")
                 continue
             if parsed.scheme or target.startswith(("#", "//")):
                 continue
             resolved = (path.parent / unquote(parsed.path)).resolve()
             if not resolved.is_relative_to(root.resolve()) or not resolved.exists():
-                errors.append(f"{path.relative_to(root)}: missing link {target}")
+                errors.append(f"{path.relative_to(root).as_posix()}: missing link {target}")
 
 
 def check_denylist(root: Path, errors: list[str], folders: list[Path] | None = None) -> None:
     for folder in folders if folders is not None else [root / name for name in SCAN_DIRS]:
         for path in [folder] if folder.is_file() else folder.rglob("*"):
             if is_secret_filename(path) and (path.is_file() or path.is_symlink()):
-                errors.append(f"{path.relative_to(root)}: secret filename forbidden in pack")
+                errors.append(f"{path.relative_to(root).as_posix()}: secret filename forbidden in pack")
                 continue
             if not path.is_file() or path.suffix not in {".md", ".py", ".sh", ".yaml", ".yml"}:
                 continue
             text = path.read_text(encoding="utf-8")
             for pattern, why in DENYLIST:
                 if pattern.search(text):
-                    errors.append(f"{path.relative_to(root)}: denylist ({why}) matched {pattern.pattern}")
+                    errors.append(f"{path.relative_to(root).as_posix()}: denylist ({why}) matched {pattern.pattern}")
 
 
 def check_adapters(root: Path, errors: list[str]) -> None:
@@ -445,12 +448,12 @@ def check_adapters(root: Path, errors: list[str]) -> None:
         errors.append("adapters: missing or unexpected adapter directories")
     for path in folder.rglob("*"):
         if path.name == "SKILL.md":
-            errors.append(f"{path.relative_to(root)}: adapters must not contain SKILL.md")
+            errors.append(f"{path.relative_to(root).as_posix()}: adapters must not contain SKILL.md")
         if not path.is_file() or path.suffix not in {".md", ".mdc"}:
             continue
         text = path.read_text(encoding="utf-8")
         if "AGENTS.md" not in text or any(banned in text for banned in ADAPTER_PROCEDURE):
-            errors.append(f"{path.relative_to(root)}: adapters must be pointers to AGENTS.md, without procedures")
+            errors.append(f"{path.relative_to(root).as_posix()}: adapters must be pointers to AGENTS.md, without procedures")
 
 
 def run_check(script: Path, args: list[str], errors: list[str], timeout: int = 60) -> None:
@@ -459,7 +462,7 @@ def run_check(script: Path, args: list[str], errors: list[str], timeout: int = 6
         return
     try:
         result = subprocess.run([sys.executable, str(script), *args], cwd=script.parent.parent,
-                                capture_output=True, text=True, timeout=timeout)
+                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired:
         errors.append(f"{script.name}: timed out after {timeout} seconds")
         return
@@ -537,11 +540,16 @@ def check_installed(target: Path, errors: list[str], expect_navigation: bool = F
         expected = payload_paths(tracked, navigation, preset)
         pinned_skills = sorted(skill_names(tracked, preset))
         pinned_workflows = sorted(workflow_names(tracked, preset))
+        # Workflow steps may name catalog skills a smaller preset leaves out; the consuming AGENTS.md has agents
+        # offer a preset upgrade for those, so only names missing from the whole pinned catalog are errors.
+        catalog_skills = sorted(skill_names(tracked, "full"))
         covered = entries.keys() | preserved_paths
         for rel in sorted(covered - expected.keys()):
             errors.append(f"installed pack: unexpected inventory path {rel}")
         for rel, source in expected.items():
             entry = entries.get(rel)
+            if rel in OPTIONAL_PAYLOAD and rel not in covered:
+                continue
             if rel not in covered:
                 errors.append(f"installed pack: missing inventory entry for {rel}")
             elif rel in preserved_paths and not program_owned(rel):
@@ -579,15 +587,25 @@ def check_installed(target: Path, errors: list[str], expect_navigation: bool = F
         policy_folders.extend(owned_files)
         documents.extend(path for path in owned_files if path.suffix == ".md")
         if name == "workflows":
-            check_workflows(target, errors, pinned_skills, [folder / f"{item}.md" for item in names])
+            check_workflows(target, errors, catalog_skills, [folder / f"{item}.md" for item in names])
     check_denylist(target, errors, policy_folders)
     check_links(target, documents, errors)
 
 
+def configure_stdio() -> None:
+    """Write UTF-8 even when a Windows console or pipe defaults to a legacy code page."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 def main() -> int:
+    configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--structure-only", action="store_true", help="structural checks only (used by validator regression tests)")
-    parser.add_argument("--installed", type=Path, help="also check installed skill and navigation links in a product repo")
+    parser.add_argument("--installed", type=Path,
+                        help="check an installed product repo (skips this source pack's own unit tests)")
     parser.add_argument("--expect-navigation", action="store_true", help="require installed navigation, including for legacy inventories")
     args = parser.parse_args()
     if args.expect_navigation and not args.installed:
@@ -596,7 +614,7 @@ def main() -> int:
     if args.installed:
         target = args.installed.resolve()
         check_installed(target, errors, args.expect_navigation)
-    if not args.structure_only:
+    if not args.structure_only and not args.installed:
         run_check(ROOT / "scripts/check-evals.py", [], errors)
         run_check(ROOT / "scripts/test-project-memory.py", [], errors)
         run_check(ROOT / "scripts/test-scan-repo.py", [], errors)

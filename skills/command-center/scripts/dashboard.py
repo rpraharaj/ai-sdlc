@@ -20,6 +20,9 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
 
+if sys.version_info < (3, 9):
+    sys.exit("dashboard.py needs Python 3.9 or newer (on Windows, run it with `py -3`).")
+
 
 DEFAULT_OUTPUT = ".agents/cache/command-center.html"
 MAX_DOCS = 120
@@ -87,7 +90,7 @@ def run_json_helper(script: Path, args: list[str], cwd: Path, timeout: int = 25)
             [sys.executable, str(script), *args],
             cwd=cwd,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=timeout,
         )
     except (OSError, subprocess.SubprocessError):
@@ -300,7 +303,7 @@ def run_git_lines(root: Path, *args: str, timeout: int = 10) -> list[str]:
             ["git", "--no-optional-locks", *args],
             cwd=root,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=timeout,
         )
         if proc.returncode != 0:
@@ -906,7 +909,16 @@ def serve_dashboard(root: Path, since: str, port: int, include_docs: bool, open_
     return 0
 
 
+def configure_stdio() -> None:
+    """Write UTF-8 even when a Windows console or pipe defaults to a legacy code page."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 def main() -> int:
+    configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
 

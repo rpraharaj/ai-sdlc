@@ -1,0 +1,8 @@
+# LF in every checkout keeps installed-file digests and Markdown parsing identical on macOS, Linux, and Windows.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary

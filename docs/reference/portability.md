@@ -82,10 +82,13 @@ Examples of valid adapters:
 # consuming repo
 CLAUDE.md          → one line: follow ./AGENTS.md
 .github/copilot-instructions.md → one line: follow ./AGENTS.md
-.claude/skills/write-prd → symlink to ../../.agents/skills/write-prd
+.claude/skills/write-prd/SKILL.md → generated stub: name + description, then "read .agents/skills/write-prd/SKILL.md"
+.cursor/skills/write-prd → symlink to ../../.agents/skills/write-prd (macOS/Linux)
 ```
 
-If a client cannot discover `.agents/skills/` and cannot follow a symlink, document a copy step in `adapters/<client>/README.md`. The copy is generated from source; humans do not edit the copy.
+If a client cannot discover `.agents/skills/` and cannot follow a symlink (common on Windows), generate a stub pointer or document a copy step in `adapters/<client>/README.md`. Stubs and copies are generated from source; humans do not edit them.
+
+Helpers stay portable across macOS, Linux, and Windows: standard-library Python 3.9+, explicit UTF-8 for every file, pipe, and console, `pathlib` paths written with forward slashes in reports and inventories, and no symlinks required by the payload.
 
 ## How common clients consume this pack
 
@@ -97,7 +100,7 @@ This table is **guidance**, not a dependency list. Clients change. Prefer the cl
 | Codex | Yes (native) | — | `.agents/skills/` (and client-native dirs if documented) |
 | Cursor | Yes (commonly) | `.cursor/rules/*.mdc` | `.agents/skills/`, often also `.cursor/skills/` |
 | GitHub Copilot / VS Code | Yes (when enabled) | `.github/copilot-instructions.md` | `.agents/skills/` (VS Code quickstart uses this path) |
-| Claude Code | Version and instruction settings determine direct loading | `CLAUDE.md` with `@AGENTS.md` if needed | Link `.claude/skills/` entries to the canonical skill directories |
+| Claude Code | Version and instruction settings determine direct loading | `CLAUDE.md` with `@AGENTS.md` if needed | Generated `.claude/skills/<name>/SKILL.md` stubs pointing to the canonical skill directories |
 | Kiro | Via steering pointer | `.kiro/steering/aisdlc.md` | `.agents/skills/` (or symlink `.kiro/skills/` where supported) |
 | Gemini CLI | Configurable (`context.fileName`) | `.gemini/settings.json` | Client skills dir + `.agents/skills/` where supported |
 | Windsurf, Goose, Amp, Factory, OpenCode, Roo, Grok, others | Varies | Varies | Prefer `.agents/skills/`; add a pointer adapter if needed |

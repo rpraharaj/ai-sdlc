@@ -1,10 +1,20 @@
 """Shared filename and preset policy for portable pack payloads, using the standard library."""
 
+from __future__ import annotations
+
 import subprocess
 from pathlib import Path, PurePosixPath
 
 
 NAVIGATION = ("agents", "playbooks", "workflows")
+
+# Reference copy of the consuming AGENTS.md template, kept even when the product's own AGENTS.md is preserved,
+# so later merges never depend on the source toolbox still being on disk.
+AGENTS_TEMPLATE = "templates/consuming-AGENTS.md"
+AGENTS_TEMPLATE_COPY = ".agents/ai-sdlc/consuming-AGENTS.md"
+
+# Paths older inventories may lack; verification accepts their absence until the next update adds them.
+OPTIONAL_PAYLOAD = frozenset({AGENTS_TEMPLATE_COPY})
 
 PRESET_NAMES = ("full", "starter", "engineering", "minimal")
 
@@ -68,7 +78,7 @@ ENGINEERING_SKILLS = STARTER_SKILLS | frozenset({
 
 PRESET_WORKFLOWS: dict[str, frozenset[str] | None] = {
     "full": None,
-    "minimal": frozenset({"onboard-repo"}),
+    "minimal": frozenset({"idea-to-production", "onboard-repo"}),
     "starter": frozenset({"idea-to-production", "onboard-repo"}),
     "engineering": frozenset({
         "idea-to-production",
@@ -83,7 +93,7 @@ PRESET_WORKFLOWS: dict[str, frozenset[str] | None] = {
 def tracked_paths(root: Path, revision: str) -> set[str]:
     result = subprocess.run(
         ["git", "ls-tree", "-r", "--name-only", "-z", revision], cwd=root,
-        capture_output=True, text=True, timeout=10, check=True,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, check=True,
     )
     return set(result.stdout.split("\0")) - {""}
 
@@ -119,7 +129,7 @@ def payload_paths(tracked: set[str], navigation: bool, preset: str = "full") -> 
     """Map install paths to their canonical paths in the source revision."""
     if preset not in PRESET_NAMES:
         raise ValueError(f"unknown preset {preset!r}; choose from {', '.join(PRESET_NAMES)}")
-    starter = "templates/consuming-AGENTS.md"
+    starter = AGENTS_TEMPLATE
     if starter not in tracked:
         raise ValueError(f"source revision is missing {starter}")
     skills = skill_names(tracked, preset)
@@ -140,6 +150,7 @@ def payload_paths(tracked: set[str], navigation: bool, preset: str = "full") -> 
         elif path.parent == PurePosixPath("context") and path.suffix in {".md", ".yaml"}:
             payload[source] = source
     payload["AGENTS.md"] = starter
+    payload[AGENTS_TEMPLATE_COPY] = starter
     return payload
 
 

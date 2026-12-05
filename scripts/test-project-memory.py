@@ -32,7 +32,7 @@ class ProjectMemoryTests(unittest.TestCase):
         return subprocess.check_output(
             ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
              "-c", "commit.gpgsign=false", *args],
-            cwd=self.root, text=True, stderr=subprocess.STDOUT, timeout=15, env=ENV,
+            cwd=self.root, text=True, encoding="utf-8", errors="replace", stderr=subprocess.STDOUT, timeout=15, env=ENV,
         )
 
     def write(self, relative, contents):
@@ -43,7 +43,7 @@ class ProjectMemoryTests(unittest.TestCase):
     def memory(self, *args, data=None, status=0):
         result = subprocess.run(
             [sys.executable, str(SCRIPT), *args], cwd=self.root, capture_output=True,
-            text=True, input=json.dumps(data) if data is not None else None, timeout=20, env=ENV,
+            text=True, encoding="utf-8", errors="replace", input=json.dumps(data) if data is not None else None, timeout=20, env=ENV,
         )
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         return result
@@ -73,7 +73,7 @@ class ProjectMemoryTests(unittest.TestCase):
         self.write("app.py", "balance = 1\n")
         self.capture("implementation", "Confirm a guest booking.", paths=["app.py"],
                      links=[{"from": "file:app.py", "relation": "implements", "to": "req:booking#R-1"}])
-        test = self.run_check("assert 'balance = 1' in open('app.py').read()")
+        test = self.run_check("assert 'balance = 1' in open('app.py', encoding='utf-8').read()")
         view = self.context("app.py")
         self.assertIn(answer["id"], view["by_id"])
         self.assertEqual(view["by_id"][test]["state"], "pass")
@@ -89,7 +89,7 @@ class ProjectMemoryTests(unittest.TestCase):
         self.capture("fix", "Correct the reported balance.", paths=["app.py"],
                      links=[{"from": "file:app.py", "relation": "fixes", "to": "issue:fixture/7"}])
         failed = self.run_check("raise SystemExit(3)", 3)
-        passed = self.run_check("assert 'balance = 2' in open('app.py').read()")
+        passed = self.run_check("assert 'balance = 2' in open('app.py', encoding='utf-8').read()")
         self.assertEqual(self.context()["by_id"][failed]["state"], "fail")
         self.assertEqual(self.context()["by_id"][passed]["state"], "pass")
         self.git("add", ".")
@@ -101,7 +101,7 @@ class ProjectMemoryTests(unittest.TestCase):
         self.assertEqual(view["snapshot"]["baseline_changes"], ["app.py"])
         self.assertEqual(view["by_id"][passed]["state"], "stale")
         self.assertFalse(view["unlinked_changes"])
-        new_run = self.run_check("assert 'balance = 2' in open('app.py').read()")
+        new_run = self.run_check("assert 'balance = 2' in open('app.py', encoding='utf-8').read()")
         self.assertEqual(self.context()["by_id"][new_run]["state"], "pass")
         self.write("app.py", "balance = 3\n")
         view = self.context()
@@ -192,7 +192,7 @@ class ProjectMemoryTests(unittest.TestCase):
         self.assertIn("docs/booking.md", view["unlinked_changes"])
 
     def test_check_that_changes_its_inputs_is_unverified(self):
-        attempt = self.run_check("open('app.py', 'w').write('balance = 9\\n')", 2)
+        attempt = self.run_check("open('app.py', 'w', encoding='utf-8').write('balance = 9\\n')", 2)
         self.assertEqual(self.context()["by_id"][attempt]["state"], "unverified")
 
     def test_unreadable_or_unsafe_evidence_is_rejected(self):
@@ -215,9 +215,9 @@ class ProjectMemoryTests(unittest.TestCase):
                               links=[{"from": WORK, "relation": "depends_on", "to": event}])
         self.assertIn("missing linked event", self.memory("check", status=1).stdout)
         path = self.root / ".agents/knowledge/records" / (record["id"].split(":")[1] + ".json")
-        payload = json.loads(path.read_text())
+        payload = json.loads(path.read_text(encoding="utf-8"))
         payload["data"]["summary"] = "Changed without a new content ID"
-        path.write_text(json.dumps(payload))
+        path.write_text(json.dumps(payload), encoding="utf-8")
         self.assertIn("record ID does not match its content", self.memory("check", status=1).stderr)
 
     def test_hops_active_only_and_stale_evidence(self):
@@ -373,6 +373,25 @@ class ProjectMemoryTests(unittest.TestCase):
         # Invalid --since is rejected cleanly
         self.memory("log", "--since", "not-a-date", status=1)
 
+    def test_resume_collapses_uncommitted_pack_install_files(self):
+        self.write(".agents/skills/debug/SKILL.md", "---\nname: debug\n---\n")
+        self.write(".claude/skills/debug/SKILL.md", "---\nname: debug\n---\n")
+        self.write("AGENTS.md", "# Team rules\n")
+        self.write(".agents/ai-sdlc-install.json", json.dumps({
+            "format": 2, "files": [
+                {"source": "skills/debug/SKILL.md", "installed": ".agents/skills/debug/SKILL.md", "sha256": "0" * 64},
+                {"source": "templates/consuming-AGENTS.md", "installed": "AGENTS.md", "sha256": "0" * 64},
+            ],
+            "adapter_files": [".claude/skills/debug/SKILL.md"],
+        }))
+        self.write("app.py", "balance = 1\n")
+        brief = json.loads(self.memory("resume", "--compact").stdout)
+        workspace = brief["workspace"]
+        self.assertEqual(workspace["pack_install_dirty_count"], 3)
+        self.assertCountEqual(workspace["dirty_files"], ["AGENTS.md", "app.py"])
+        md = self.memory("resume", "--format", "markdown").stdout
+        self.assertIn("Uncommitted AI SDLC pack files:** 3", md)
+        self.assertNotIn(".agents/skills/debug/SKILL.md", md)
     def test_resume_warns_when_branch_is_behind_upstream(self):
         bare_tmp = tempfile.TemporaryDirectory(prefix="ai-sdlc-origin-")
         self.addCleanup(bare_tmp.cleanup)

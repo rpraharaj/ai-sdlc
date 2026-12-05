@@ -17,7 +17,7 @@ SCAN = ROOT / "skills/onboard-codebase/scripts/scan_repo.py"
 def run_scan(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCAN), *args, "--root", str(repo)],
-        capture_output=True, text=True, timeout=30,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
     )
 
 
@@ -120,6 +120,11 @@ class ScanRepoTests(unittest.TestCase):
             mmd = run_scan(repo, "mermaid")
             self.assertEqual(mmd.returncode, 0, mmd.stderr)
             self.assertTrue(mmd.stdout.startswith("flowchart LR"))
+
+            for text_command in ("report", "mermaid"):
+                compact = run_scan(repo, text_command, "--compact")
+                self.assertEqual(compact.returncode, 0, compact.stderr)
+                self.assertEqual(compact.stdout, run_scan(repo, text_command).stdout)
 
             scoped = run_scan(repo, "scan", "--scope", "packages/web")
             self.assertEqual(scoped.returncode, 0, scoped.stderr)

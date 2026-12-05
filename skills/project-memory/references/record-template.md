@@ -1,6 +1,6 @@
 # Project memory commands and record template
 
-Run the helper from the product repo root. Commands below use `memory.py` as shorthand for `python3 .agents/skills/project-memory/scripts/memory.py`. Use Git and Python 3.10 or later.
+Run the helper from the product repo root. Commands below use `memory.py` as shorthand for `python3 .agents/skills/project-memory/scripts/memory.py`. Use Git and Python 3.9 or later.
 
 | Command | What the agent uses it for |
 | --- | --- |

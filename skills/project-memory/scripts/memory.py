@@ -18,6 +18,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
+if sys.version_info < (3, 9):
+    sys.exit("memory.py needs Python 3.9 or newer (on Windows, run it with `py -3`).")
+
 
 STORE = ".agents/knowledge/records"
 KINDS = {"answer", "decision", "question", "document", "task", "implementation", "issue", "fix",
@@ -77,6 +80,24 @@ def relpath(value: object) -> str:
 
 def memory_path(path: str) -> bool:
     return path == ".agents/knowledge" or path.startswith(".agents/knowledge/")
+
+
+def pack_install_paths(root: Path) -> set[str]:
+    """Paths the AI SDLC installer wrote, read from its inventory; empty when the pack is absent."""
+    manifest = root / ".agents/ai-sdlc-install.json"
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    if not isinstance(data, dict):
+        return set()
+    paths = {".agents/ai-sdlc-install.json"}
+    for entry in data.get("files", []) if isinstance(data.get("files"), list) else []:
+        if isinstance(entry, dict) and isinstance(entry.get("installed"), str):
+            paths.add(entry["installed"])
+    paths.update(p for p in data.get("adapter_files", []) if isinstance(p, str))
+    # AGENTS.md and context/ are the team's own facts once installed; their edits are real work in progress.
+    return {p for p in paths if p != "AGENTS.md" and not p.startswith("context/")}
 
 
 def secret_path(path: str) -> bool:
@@ -663,7 +684,7 @@ def github_checks(repository: str, state: dict) -> list[dict]:
         return []
     endpoint = f"repos/{repository}/commits/{state['head']}/check-runs?filter=all&per_page=100"
     result = subprocess.run(["gh", "api", endpoint, "--paginate", "--jq", ".check_runs[]"],
-                            text=True, capture_output=True, timeout=30)
+                            text=True, encoding="utf-8", errors="replace", capture_output=True, timeout=30)
     if result.returncode:
         raise ValueError(result.stderr.strip() or "could not read GitHub check runs")
     checks = []
@@ -761,14 +782,14 @@ def parse_since(spec: str | None) -> datetime | None:
 def git_sync_status(root: Path) -> dict:
     proc = subprocess.run(
         ["git", "--no-optional-locks", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"],
-        cwd=root, capture_output=True, text=True, timeout=10,
+        cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
     )
     if proc.returncode != 0 or not proc.stdout.strip():
         return {"upstream": None, "ahead": 0, "behind": 0, "sync_warning": None}
     upstream = proc.stdout.strip()
     counts = subprocess.run(
         ["git", "--no-optional-locks", "rev-list", "--left-right", "--count", "HEAD...@{upstream}"],
-        cwd=root, capture_output=True, text=True, timeout=10,
+        cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
     )
     ahead = behind = 0
     if counts.returncode == 0:
@@ -1069,6 +1090,10 @@ def build_resume(
 
     commits = recent_git_commits(root, records, limit=limit, since=since)
     promotable_count = len(summarize_lessons(records, promotable_only=True)["lessons"])
+    # Uncommitted pack files would otherwise bury real work in progress, so they are reported as one count.
+    pack_paths = pack_install_paths(root)
+    dirty_all = sorted(state["working_changes"].keys())
+    pack_dirty = [p for p in dirty_all if p in pack_paths]
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "since": since.isoformat() if since else None,
@@ -1080,8 +1105,9 @@ def build_resume(
             "ahead": sync["ahead"],
             "behind": sync["behind"],
             "sync_warning": sync["sync_warning"],
-            "dirty_files": sorted(state["working_changes"].keys()),
-            "unlinked_changes": view["unlinked_changes"],
+            "dirty_files": [p for p in dirty_all if p not in pack_paths],
+            "pack_install_dirty_count": len(pack_dirty),
+            "unlinked_changes": [p for p in view["unlinked_changes"] if p not in pack_paths],
             "uncommitted_records": state.get("uncommitted_records", []),
         },
         "latest_checkpoints": latest_checkpoints,
@@ -1111,6 +1137,8 @@ def render_resume_markdown(brief: dict) -> str:
     if ws["sync_warning"]:
         lines.append(f"- **Sync warning:** {ws['sync_warning']}")
     lines.append(f"- **Dirty files:** {', '.join(f'`{p}`' for p in ws['dirty_files']) or '(clean)'}")
+    if ws.get("pack_install_dirty_count"):
+        lines.append(f"- **Uncommitted AI SDLC pack files:** {ws['pack_install_dirty_count']} - commit the install on its own")
     if ws["unlinked_changes"]:
         lines.append(f"- **Unlinked changes:** {', '.join(f'`{p}`' for p in ws['unlinked_changes'])}")
     if ws["uncommitted_records"]:
@@ -1207,7 +1235,16 @@ def summarize_lessons(records: list[dict], min_confirmations: int = 3, promotabl
     return {"min_confirmations": min_confirmations, "retired_count": len(retired), "lessons": entries}
 
 
+def configure_stdio() -> None:
+    """Write UTF-8 even when a Windows console or pipe defaults to a legacy code page."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 def main() -> int:
+    configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     new_id = commands.add_parser("id", help="allocate a local work or artifact ID")

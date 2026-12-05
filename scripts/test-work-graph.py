@@ -17,7 +17,7 @@ WG = ROOT / "skills/project-memory/scripts/work_graph.py"
 def run_wg(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(WG), *args, "--root", str(repo)],
-        capture_output=True, text=True, timeout=30,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
     )
 
 
@@ -243,7 +243,7 @@ x-sdlc-id: "PRD-BILL-01"
 """)
             subprocess.run(["git", "-C", str(repo), "add", "."], capture_output=True, check=True, env=env)
             subprocess.run(["git", "-C", str(repo), "commit", "-m", "v1 prd"], capture_output=True, check=True, env=env)
-            v1_sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, check=True, env=env).stdout.strip()
+            v1_sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, env=env).stdout.strip()
 
             write(repo / "docs/requirements/billing.md", f"""---
 type: requirements
@@ -341,7 +341,7 @@ sources:
             write(repo / "src/refunds.py", "REFUND_DAYS = 30\n")
             subprocess.run(["git", "-C", str(repo), "add", "."], capture_output=True, check=True, env=env)
             subprocess.run(["git", "-C", str(repo), "commit", "-m", "initial refunds"], capture_output=True, check=True, env=env)
-            rev = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, check=True, env=env).stdout.strip()
+            rev = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, env=env).stdout.strip()
 
             write(repo / "docs/wiki/capabilities/billing.md", f"""---
 type: wiki

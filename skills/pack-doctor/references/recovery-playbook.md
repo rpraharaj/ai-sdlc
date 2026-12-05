@@ -17,12 +17,15 @@ Open this file only when `doctor.py check --compact` returns a non-`ok` status o
 | `CACHE_CORRUPT` | Tier 0 | Run `doctor.py heal --apply` to delete corrupt JSON under `.agents/cache/`; next `scan_repo.py --write-cache` rebuilds it. |
 | `MEMORY_DIR_MISSING` | Tier 0 | Run `doctor.py heal --apply` to recreate `.agents/knowledge/records/`. |
 | `ADAPTER_BROKEN_SYMLINK_EPHEMERAL` | Tier 0 | Run `doctor.py heal --apply` to repoint the untracked symlink to `../../.agents/skills/<name>`. |
-| `CACHE_NOT_GITIGNORED` | Tier 1 | Ask the user to append `.agents/cache/` to `.gitignore`. |
+| `CACHE_NOT_GITIGNORED` | Tier 1 | Ask the user to append `.agents/cache/` to `.gitignore` (new installs add it automatically). |
 | `INSTALL_MANIFEST_CORRUPT` / `INSTALL_SKILL_MISSING` / `INSTALL_SKILL_DRIFT` | Tier 1 | Inspect git diff/log or run `install-pack.py --plan-update` from the pinned `ai-sdlc` source checkout; never overwrite local edits without confirmation. |
-| `WRONG_AGENTS_MD` | Tier 1 | The `ai-sdlc` source-toolbox `AGENTS.md` was accidentally copied into a product repo. Offer to replace it with `templates/consuming-AGENTS.md` while preserving any product-specific commands. |
-| `AGENTS_MISSING_PACK_WIRING` | Tier 1 | Pre-existing `AGENTS.md` was preserved on install; offer to safely append/merge the AI SDLC routing, `context/`, `resources.yaml`, and `pack-doctor` pointers without changing existing team rules. |
+| `WRONG_AGENTS_MD` | Tier 1 | The `ai-sdlc` source-toolbox `AGENTS.md` was accidentally copied into a product repo. Offer to replace it with the consuming template (`.agents/ai-sdlc/consuming-AGENTS.md` in the product repo) while preserving any product-specific commands. |
+| `AGENTS_MISSING_PACK_WIRING` | Tier 1 | Pre-existing `AGENTS.md` was preserved on install; offer to safely append/merge the AI SDLC routing, `context/`, `resources.yaml`, and `pack-doctor` sections from `.agents/ai-sdlc/consuming-AGENTS.md` without changing existing team rules. |
 | `NESTED_PACK_CLONE` | Tier 1 | Recommend moving the nested `ai-sdlc/` clone outside the product repo (e.g., `~/tools/ai-sdlc`) so two `AGENTS.md` files never collide. |
 | `ADAPTER_BROKEN_SYMLINK` | Tier 1 | Confirm updating the tracked symlink or removing a symlink whose skill is not installed. |
+| `ADAPTER_LINK_CHECKED_OUT_AS_FILE` | Tier 1 | A skill symlink was checked out as a plain text file (Git without symlink support, common on Windows). Offer to replace it with a generated stub skill via `install-pack.py <repo> --plan-update --adapter claude --apply`. |
+| `ADAPTER_STUB_ORPHANED` / `ADAPTER_STUB_STALE` | Tier 1 | A generated stub skill (marked `ai-sdlc-stub`) points to a skill that is missing or whose name/description changed. Offer to remove the stub or refresh stubs with `install-pack.py <repo> --plan-update --adapter claude --apply`. |
+| `CLIENT_POINTER_MISSING` | Tier 1 | `CLAUDE.md` or `GEMINI.md` exists but never mentions `AGENTS.md`. Offer to add the single line `@AGENTS.md` without changing existing instructions. |
 | `AGENTS_UNKNOWN_CMD` / `TOOLCHAIN_MISSING_BIN` | Tier 1 | Check actual repo manifests/CI (`scan_repo.py`) and ask to update `AGENTS.md` commands or install/activate the missing runtime binary. |
 | `CONTEXT_FILES_MISSING` / `CONTEXT_TEMPLATE_PLACEHOLDERS` | Tier 1 | Offer to run `setup-context` to certify the missing facts in a short Q&A. |
 | `WORK_GRAPH_INVALID` | Tier 1 | Show the exact file and rule failed in `work_graph.py validate`, propose the minimal frontmatter/evidence fix, and apply on confirmation. |
@@ -43,7 +46,7 @@ When `doctor.py check --compact` reports `status: "ok"` yet the working agent is
 
 1. **Recent git mutations:** `git status --short`, `git log -5 --oneline`, `git diff --stat` — did a manual edit, branch switch, or partial change shift the ground under the task?
 2. **Active work & memory state:** `memory.py context --active-only --compact` and `work_graph.py next --compact` (if installed) — what task, decision, or blocker is active?
-3. **Exact failing command & environment:** capture exit code, failing assertion/root stack frame (not full passing logs), and runtime version (`python3 --version`, `node -v`, etc. matching the failing command). Check if `.env.example` exists without `.env`.
+3. **Exact failing command & environment:** capture exit code, failing assertion/root stack frame (not full passing logs), and runtime version (`python3 --version` or `py -3 --version` on Windows, `node -v`, etc. matching the failing command). Check if `.env.example` exists without `.env`.
 4. **Structural blast radius:** if files changed, run `scan_repo.py impact <changed-files> --compact` (if installed) to check whether a God Node or cross-module contract was unexpectedly touched.
 
 ### Route the result
@@ -59,7 +62,7 @@ Keep it plain English and under 10 lines:
 
 ```text
 What happened: <1 sentence plain-English cause>
-Checked: <doctor.py status + key forensic evidence>
+Checked: <doctor.py check result (status + finding IDs) + key forensic evidence>
 Why I stopped: <Tier 1 confirmation needed OR Tier 2 safety/human boundary>
 Recommended next step: <1 clear yes/no question or next skill>
 ```

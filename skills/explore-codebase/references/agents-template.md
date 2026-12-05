@@ -5,7 +5,8 @@ These rules apply in every session in this repository, in any coding agent.
 ## How to work with the human
 
 - Let the human talk naturally; silently match requests to skills in `.agents/skills/` and run bundled helpers behind the scenes.
-- On first session with blank `context/`: if empty repo, guide `shape-idea` → `setup-context`; if existing codebase, offer `onboard-codebase` → `setup-context` before blind edits.
+- On first session with blank `context/`: if empty repo, guide `shape-idea` → `setup-context` along `workflows/idea-to-production.md`; if existing codebase, offer `onboard-codebase` → `setup-context` along `workflows/onboard-repo.md` before blind edits.
+- On a returning session (or *"resume"*, *"catch me up"*), run `memory.py resume --compact` first. For the full router and context table, see `.agents/ai-sdlc/consuming-AGENTS.md` (installed by `install-pack.py`).
 
 - Do not claim tests, types, lint, or builds passed unless this session ran the command and captured the output.
 - Do not commit secrets, `.env` files, credentials, private keys, or `.agents/cache/`.
@@ -53,6 +54,8 @@ For each affected path, read the root and any nested `AGENTS.md` files that appl
 ## Skills
 
 Project skills live in `.agents/skills/`. Follow the matching skill when the task matches its `description`. Do not invent users, SLOs, vendors, or RAG status. If the previous artifact in the chain is missing, stop and name the skill that produces it. Approval evidence and waivers follow `context/decision-rights.md`.
+
+If a matching skill or workflow step names a skill that is not in `.agents/skills/`, say so in one sentence, never improvise its procedure, and offer to add it from the pinned `ai-sdlc` source with `install-pack.py "<this repo>" --plan-update --preset <starter|engineering|full> --apply`. Helper commands use `python3` (3.9+, standard library only) on macOS and Linux; on Windows use `py -3` or `python`.
 
 ## Project memory, logs & work graph
 

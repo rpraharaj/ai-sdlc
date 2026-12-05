@@ -30,7 +30,7 @@ Generate a self-contained, offline-ready HTML dashboard that fuses live Git hist
 
 ## Required inputs
 
-- A product repository root (Git checkout recommended; works gracefully on new repos too) and Python 3.10 or later.
+- A product repository root (Git checkout recommended; works gracefully on new repos too) and Python 3.9 or later.
 - Optional existing `docs/`, `context/`, `.agents/knowledge/records/`, and sibling pack helpers (`memory.py`, `work_graph.py`, `scan_repo.py`, `doctor.py`). Missing pieces render honestly as empty or unavailable rather than failing.
 
 ## Human decisions (do not invent)

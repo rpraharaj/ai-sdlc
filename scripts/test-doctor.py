@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -18,6 +19,22 @@ WORK_GRAPH = SOURCE / "skills/project-memory/scripts/work_graph.py"
 MEMORY = SOURCE / "skills/project-memory/scripts/memory.py"
 FIXTURE_ENV = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
 
+
+def symlinks_supported() -> bool:
+    """Windows needs Developer Mode or admin rights to create symlinks; skip those cases elsewhere."""
+    with tempfile.TemporaryDirectory(prefix="ai-sdlc-link-") as folder:
+        try:
+            os.symlink(folder, Path(folder) / "probe", target_is_directory=True)
+        except (OSError, NotImplementedError):
+            return False
+    return True
+
+
+SYMLINKS = symlinks_supported()
+STUB = (
+    "---\nname: {name}\ndescription: {description}\n---\n\n"
+    "<!-- ai-sdlc-stub: generated pointer -->\n\nRead `.agents/skills/{name}/SKILL.md`.\n"
+)
 
 class DoctorTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -44,7 +61,7 @@ class DoctorTests(unittest.TestCase):
             ["git", *args],
             cwd=self.repo,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=15,
             env=FIXTURE_ENV,
             check=True,
@@ -54,7 +71,7 @@ class DoctorTests(unittest.TestCase):
         proc = subprocess.run(
             [sys.executable, str(DOCTOR), *args, "--root", str(self.repo), "--compact"],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=20,
             env=FIXTURE_ENV,
         )
@@ -67,6 +84,7 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(report["status"], "ok")
         self.assertEqual(report["findings"], [])
 
+    @unittest.skipUnless(SYMLINKS, "symlinks unavailable on this platform")
     def test_tier0_ephemeral_heal_is_dry_run_first_and_idempotent(self) -> None:
         # 1. Corrupt cache file
         cache_dir = self.repo / ".agents/cache"
@@ -114,6 +132,7 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(code_after, 0, after)
         self.assertEqual(after["status"], "ok")
 
+    @unittest.skipUnless(SYMLINKS, "symlinks unavailable on this platform")
     def test_tracked_broken_symlink_is_tier1_and_never_auto_healed(self) -> None:
         skill_dir = self.repo / ".agents/skills/pack-doctor"
         skill_dir.mkdir(parents=True)
@@ -212,7 +231,7 @@ class DoctorTests(unittest.TestCase):
             [sys.executable, str(mem_dest / "memory.py"), "capture", "-"],
             cwd=self.repo,
             input=payload,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             capture_output=True,
             env=FIXTURE_ENV,
             check=True,
@@ -367,6 +386,89 @@ class DoctorTests(unittest.TestCase):
         code2, report2 = self.run_doctor("check")
         self.assertEqual(code2, 0, report2)
 
+    def install_skill(self, name: str, description: str = "Fixture skill.") -> Path:
+        skill_dir = self.repo / ".agents/skills" / name
+        skill_dir.mkdir(parents=True, exist_ok=True)
+        path = skill_dir / "SKILL.md"
+        path.write_text(f"---\nname: {name}\ndescription: {description}\n---\n\n# {name}\n", encoding="utf-8")
+        return path
+
+    def test_list_inventory_reports_missing_and_drifted_skill_files(self) -> None:
+        self.install_skill("pack-doctor")
+        kept = self.install_skill("debug")
+        gone = self.install_skill("write-prd")
+        entries = [
+            {"source": f"skills/{p.parent.name}/SKILL.md", "installed": p.relative_to(self.repo).as_posix(),
+             "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
+            for p in (kept, gone)
+        ]
+        (self.repo / ".agents/ai-sdlc-install.json").write_text(
+            json.dumps({"format": 2, "preset": "minimal", "navigation": False, "files": entries}), encoding="utf-8",
+        )
+        (self.repo / "AGENTS.md").write_text(
+            "# AGENTS.md\n\n- **Test:** `python3 -m unittest`\n\nSkills live in `.agents/skills/`.\n", encoding="utf-8",
+        )
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 0, report)
+        with kept.open("a", encoding="utf-8") as stream:
+            stream.write("\nLocal edit.\n")
+        gone.unlink()
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 1)
+        by_id = {f["id"]: f for f in report["findings"]}
+        self.assertIn(".agents/skills/debug/SKILL.md", by_id["INSTALL_SKILL_DRIFT"]["evidence"])
+        self.assertIn(".agents/skills/write-prd/SKILL.md", by_id["INSTALL_SKILL_MISSING"]["evidence"])
+
+    def test_merge_actions_name_the_installed_template_copy(self) -> None:
+        (self.repo / ".agents").mkdir(exist_ok=True)
+        (self.repo / ".agents/ai-sdlc-install.json").write_text(json.dumps({"format": 2, "files": []}), encoding="utf-8")
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 1)
+        by_id = {f["id"]: f for f in report["findings"]}
+        self.assertIn(".agents/ai-sdlc/consuming-AGENTS.md", by_id["AGENTS_MISSING_PACK_WIRING"]["action"])
+
+    def test_client_instruction_file_must_point_to_agents_md(self) -> None:
+        self.install_skill("pack-doctor")
+        (self.repo / "CLAUDE.md").write_text("Use tabs.\n", encoding="utf-8")
+        (self.repo / "GEMINI.md").write_text("@AGENTS.md\n", encoding="utf-8")
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 1)
+        missing = [f for f in report["findings"] if f["id"] == "CLIENT_POINTER_MISSING"]
+        self.assertEqual([f["evidence"] for f in missing], ["CLAUDE.md"])
+        self.assertEqual(missing[0]["tier"], "tier1")
+        (self.repo / "CLAUDE.md").write_text("Use tabs.\n@AGENTS.md\n", encoding="utf-8")
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 0, report)
+
+    def test_generated_stub_skills_are_checked_for_staleness(self) -> None:
+        self.install_skill("debug", "Diagnose failures.")
+        stubs = self.repo / ".claude/skills"
+        (stubs / "debug").mkdir(parents=True)
+        (stubs / "debug/SKILL.md").write_text(STUB.format(name="debug", description="Diagnose failures."), encoding="utf-8")
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 0, report)
+
+        (stubs / "debug/SKILL.md").write_text(STUB.format(name="debug", description="Old wording."), encoding="utf-8")
+        (stubs / "retired").mkdir()
+        (stubs / "retired/SKILL.md").write_text(STUB.format(name="retired", description="Gone."), encoding="utf-8")
+        (stubs / "team-own").mkdir()
+        (stubs / "team-own/SKILL.md").write_text("---\nname: team-own\ndescription: Team skill.\n---\n", encoding="utf-8")
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 1)
+        found = {(f["id"], f["evidence"]) for f in report["findings"]}
+        self.assertEqual(found, {
+            ("ADAPTER_STUB_STALE", ".claude/skills/debug"),
+            ("ADAPTER_STUB_ORPHANED", ".claude/skills/retired"),
+        })
+
+    def test_symlink_checked_out_as_plain_file_is_reported(self) -> None:
+        self.install_skill("debug")
+        stubs = self.repo / ".claude/skills"
+        stubs.mkdir(parents=True)
+        (stubs / "debug").write_text("../../.agents/skills/debug", encoding="utf-8")
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 1)
+        self.assertEqual([f["id"] for f in report["findings"]], ["ADAPTER_LINK_CHECKED_OUT_AS_FILE"])
     def test_resources_yaml_validates_stack_boundaries_and_private_registries(self) -> None:
         (self.repo / "context").mkdir(exist_ok=True)
         # Valid pinned enterprise stack + private registry (no secrets)

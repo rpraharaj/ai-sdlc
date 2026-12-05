@@ -1,6 +1,6 @@
 # Command center guide and CLI reference
 
-Run the helper from the product repository root. Commands below use `dashboard.py` as shorthand for `python3 .agents/skills/command-center/scripts/dashboard.py`. Requires Python 3.10 or later (standard library only, zero external packages).
+Run the helper from the product repository root. Commands below use `dashboard.py` as shorthand for `python3 .agents/skills/command-center/scripts/dashboard.py`. Requires Python 3.9 or later (standard library only, zero external packages).
 
 ## Commands
 

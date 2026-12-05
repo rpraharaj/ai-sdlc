@@ -8,6 +8,9 @@ import re
 import sys
 from pathlib import Path
 
+if sys.version_info < (3, 9):
+    sys.exit("check-evals.py needs Python 3.9 or newer (on Windows, run it with `py -3`).")
+
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / "evals" / "cases.json"
 
@@ -60,7 +63,16 @@ def run_case(case: dict) -> str | None:
     return f"{cid}: unknown assert {kind!r}"
 
 
+def configure_stdio() -> None:
+    """Write UTF-8 even when a Windows console or pipe defaults to a legacy code page."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 def main() -> int:
+    configure_stdio()
     if not CASES.is_file():
         print("evals/cases.json: missing", file=sys.stderr)
         return 1

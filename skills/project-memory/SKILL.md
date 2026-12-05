@@ -27,7 +27,7 @@ Keep the project's decision and delivery history available to the next session. 
 
 ## Required inputs
 
-- An existing Git checkout and Python 3.10 or later for the helper. For chat-only or read-only sessions, retain the proposed records in the handoff.
+- An existing Git checkout and Python 3.9 or later for the helper. For chat-only or read-only sessions, retain the proposed records in the handoff.
 - Current task/issue, relevant existing IDs and paths, and observed evidence for any outcomes. Use `AGENTS.md` and `context/decision-rights.md` where available.
 
 ## Human decisions (do not invent)

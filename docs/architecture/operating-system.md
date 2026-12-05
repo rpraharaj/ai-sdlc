@@ -164,7 +164,7 @@ Sticky choices that should get a one-page ADR if anyone later disagrees: skill i
 ## Risks and operability
 
 - Failure modes: a client ignores `.agents/skills/`; a skill invents facts; adapters drift; people bypass skills.
-- Observability: static fixture checks (47 eval cases) plus unit and regression tests (101 tests) for the validator, installer, repo scanner, work-graph engine, project memory, acceptance guard, pack doctor, and command center run today via `python3 scripts/check-pack.py`. Live artifact behavior is reviewed using the consuming-program pilot record.
+- Observability: static fixture checks (47 eval cases) plus unit and regression tests (121 tests) for the validator, installer, repo scanner, work-graph engine, project memory, acceptance guard, pack doctor, and command center run today via `python3 scripts/check-pack.py`. Live artifact behavior is reviewed using the consuming-program pilot record.
 - Rollback: revert the pack commit in the consuming repo.
 - Disaster recovery (RPO/RTO if this repo has them): n/a
 

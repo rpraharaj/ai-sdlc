@@ -19,6 +19,9 @@ import sys
 from collections import Counter, defaultdict, deque
 from pathlib import Path, PurePosixPath
 
+if sys.version_info < (3, 9):
+    sys.exit("scan_repo.py needs Python 3.9 or newer (on Windows, run it with `py -3`).")
+
 
 SKIP_DIRS = {
     ".git", ".hg", ".svn", "node_modules", "vendor", "dist", "build", "out",
@@ -755,7 +758,7 @@ def git_hotspots(root: Path, scope: str | None = None, limit: int = 12) -> list[
     if scope:
         args.extend(["--", scope])
     try:
-        res = subprocess.run(args, cwd=root, capture_output=True, text=True, timeout=15)
+        res = subprocess.run(args, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15)
         if res.returncode != 0:
             return []
     except (OSError, subprocess.SubprocessError):
@@ -1163,7 +1166,7 @@ def repo_root(path: Path) -> Path:
     try:
         out = subprocess.run(
             ["git", "--no-optional-locks", "rev-parse", "--show-toplevel"],
-            cwd=resolved, capture_output=True, text=True, timeout=10,
+            cwd=resolved, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
         )
         if out.returncode == 0 and out.stdout.strip():
             return Path(out.stdout.strip()).resolve()
@@ -1172,7 +1175,16 @@ def repo_root(path: Path) -> Path:
     return resolved
 
 
+def configure_stdio() -> None:
+    """Write UTF-8 even when a Windows console or pipe defaults to a legacy code page."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 def main() -> int:
+    configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     for name in ("scan", "report", "mermaid"):
@@ -1183,6 +1195,8 @@ def main() -> int:
         p.add_argument("--write-cache", action="store_true", help="update the cache file after scanning (planner/implementer only)")
         if name == "scan":
             p.add_argument("--compact", action="store_true", help="token-lean minified JSON omitting full nodes/edges arrays")
+        else:
+            p.add_argument("--compact", action="store_true", help="accepted for consistency; this output is already compact text")
         if name == "mermaid":
             p.add_argument("--max-nodes", type=int, default=30)
 
