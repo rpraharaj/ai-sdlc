@@ -1,3 +1,17 @@
+---
+type: qa
+title: "Regression pack: <slug>"
+description: "Release regression test set and executed verification evidence."
+status: draft
+tags: [qa, regression]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Regression pack: <train or range>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent tests.

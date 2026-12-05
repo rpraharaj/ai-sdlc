@@ -1,3 +1,17 @@
+---
+type: concept
+title: "Data classification: <slug>"
+description: "Data sensitivity tiers, PII handling, residency, and retention rules."
+status: draft
+tags: [data, privacy]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Data classification: <slug>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent legal rules.

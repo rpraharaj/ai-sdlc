@@ -2,8 +2,8 @@
 name: write-requirements
 description: >
   Turn an approved PRD into testable functional requirements with traces
-  and acceptance. Use when the user asks for requirements, a BRD, a
-  functional spec, or /write-requirements. Do not write product code.
+  and acceptance. Use when the user asks for requirements, a BRD, or a
+  functional spec. Do not write product code.
   Do not invent Must vs Should.
 license: MIT
 metadata:

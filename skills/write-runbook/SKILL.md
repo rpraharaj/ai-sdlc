@@ -2,8 +2,7 @@
 name: write-runbook
 description: >
   Write an operational runbook — diagnose, mitigate, escalate. Use when
-  the user asks for a runbook, ops guide, incident playbook, or
-  /write-runbook. Do not invent dashboards or on-call. Do not perform
+  the user asks for a runbook, ops guide, or incident playbook. Do not invent dashboards or on-call. Do not perform
   production changes.
 license: MIT
 metadata:
@@ -43,6 +42,8 @@ If there is no named failure mode, stop and ask which one. Do not write “gener
 - Any SLO or page threshold not already written
 
 ## Procedure
+
+Use [project memory](../project-memory/SKILL.md) to recall the related design or incident work ID and capture the saved runbook path.
 
 1. Read `AGENTS.md` if present. Read `context/environments.md`, `context/decision-rights.md`, and `context/systems-of-record.md` if present.
 2. Read the design, NFR, or incident doc that names this failure mode.

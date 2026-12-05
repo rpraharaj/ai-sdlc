@@ -3,7 +3,7 @@ name: synthesize-discovery
 description: >
   Distill interview notes, tickets, and research into insights with
   citations. Use when the user asks to synthesize discovery, cluster
-  interviews, turn research into insights, or /synthesize-discovery.
+  interviews, or turn research into insights.
   Do not invent personas, quotes, or a PRD.
 license: MIT
 metadata:

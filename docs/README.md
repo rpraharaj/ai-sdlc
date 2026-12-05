@@ -17,6 +17,8 @@ Wave 0–3 (pack files) are in the tree: context, skills, agents, playbooks, wor
 | Any-tool constraint | [portability](reference/portability.md) |
 | Context / skills / agents / workflows | [layers](reference/layers.md) |
 | How to write a skill | [skill-standard](reference/skill-standard.md) |
+| OKF-aligned document & task DAG standard | [document-standard](reference/document-standard.md) |
+| Two-Graph & project memory architecture | [graphs-and-memory](reference/graphs-and-memory.md) |
 | Nine permission profiles | [agent-standard](reference/agent-standard.md) |
 | Markdown workflows | [workflow-standard](reference/workflow-standard.md) |
 | What files hand off to what | [artifact-chain](reference/artifact-chain.md) |
@@ -29,15 +31,15 @@ Wave 0–3 (pack files) are in the tree: context, skills, agents, playbooks, wor
 
 ## Implemented in this repo
 
-- `context/` — Wave 0 templates
-- `skills/` — standalone catalog (Wave 1 + Wave 2 + core engineering)
-- `agents/` — nine profiles + personas
+- `context/` — Wave 0 templates (OKF `type: context`, ontology-lite glossary, solo/enterprise governance modes)
+- `skills/` — full standalone catalog (71 skills: onboarding, program, and core engineering) plus 4 stdlib helpers (`scan_repo.py`, `memory.py`, `work_graph.py`, `acceptance_guard.py`)
+- `agents/` — nine permission profiles + six optional personas
 - `playbooks/` — nine role cards
-- `workflows/` — six Markdown workflows
-- `adapters/` — pointer files (Claude, Cursor, Copilot, Gemini, Codex, generic)
-- `evals/` — fixtures + `cases.json`
-- `templates/consuming-AGENTS.md`, `INSTALL.md`, non-overwriting `scripts/install-pack.py`
-- `scripts/test-check-pack.py` — negative validator and installation regression tests
+- `workflows/` — eight Markdown workflows (including `idea-to-production` and `onboard-repo`)
+- `adapters/` — eight pointer adapters (Antigravity, Claude, Codex, Copilot, Cursor, Gemini, Kiro, generic)
+- `evals/` — fixtures + `cases.json` (37 static eval cases)
+- `templates/consuming-AGENTS.md`, `templates/docs-index.md`, `INSTALL.md`, `scripts/pack_files.py`, and non-overwriting `scripts/install-pack.py` (`--preset`, `--adapter`, `--plan-update`)
+- `scripts/test-check-pack.py`, `scripts/test-project-memory.py`, `scripts/test-scan-repo.py`, `scripts/test-work-graph.py`, and `scripts/test-acceptance-guard.py` — automated validator, installer, and helper test suites
 
 ## Not in this tree yet
 

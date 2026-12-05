@@ -3,7 +3,7 @@ name: spec-analytics
 description: >
   Specify analytics events, properties, and privacy notes without
   inventing baselines. Use when the user asks for event specs,
-  instrumentation, tracking plan, or /spec-analytics. Do not write
+  instrumentation, or tracking plan. Do not write
   product code.
 license: MIT
 metadata:

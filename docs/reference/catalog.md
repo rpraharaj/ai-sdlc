@@ -49,6 +49,8 @@ Legend:
 | Skill | Wave | Primary users | Produces |
 | --- | --- | --- | --- |
 | `explore-codebase` | Core | anyone | Repo map / AGENTS.md updates |
+| `onboard-codebase` | Core | anyone adopting on an existing repo | Deterministic codebase graph, God Nodes, baseline evaluation, and context drafts |
+| `onboard-codebase` | Core | anyone adopting pack in an existing repo | Deterministic codebase graph, baseline evaluation, context drafts |
 | `explain-code` | Core | anyone | How a path works |
 | `implement-change` | Core | UI, backend | The change |
 | `write-tests` | Core | implementer, QA | Tests at public seams |
@@ -92,7 +94,9 @@ Legend:
 | `write-runbook` | 1 | DevOps, backend | Diagnose → mitigate → escalate |
 | `incident-triage` | Core | DevOps | First response |
 | `fix-ci` | Core | DevOps, implementer | Green because the cause is fixed |
+| `setup-ci-cd` | Core | implementer, DevOps | Minimal CI gates and repeatable release path for new/legacy repos |
 | `review-pipeline` | 2 | DevOps | Flaky jobs, secrets, missing gates |
+| `setup-ci-cd` | Core | DevOps, implementer | Minimal CI verification gates and repeatable release path for a new or legacy repo |
 | `diff-environments` | 2 | DevOps | Config/version drift |
 | `spec-observability` | 2 | DevOps, backend | Logs/metrics/traces for a new failure mode |
 | `plan-rollback` | 2 | DevOps | One spoken sentence + steps |
@@ -109,7 +113,9 @@ Legend:
 | `draft-steerco` | 2 | program | Decisions asked, options, recommendation |
 | `map-dependencies` | 2 | program, architect | Team × system × date |
 | `handoff` | Core | anyone | Continuation brief |
+| `setup-context` | Core | anyone | Human-certified `context/*.md` and governance mode (`solo-small-team` or `enterprise-multi-role`) |
 | `project-memory` | Core | anyone | Durable work records and a graph of current evidence |
+| `setup-context` | Core | owner, planner | Human-certified `context/*.md` and solo vs enterprise governance mode |
 
 ## Wave 1 — implemented (twelve)
 

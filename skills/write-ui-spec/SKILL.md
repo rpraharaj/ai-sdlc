@@ -3,7 +3,7 @@ name: write-ui-spec
 description: >
   Specify UI states — happy, empty, error, loading — and accessibility
   notes that trace to requirements. Use when the user asks for a UI spec,
-  screen states, interaction spec, or /write-ui-spec. Do not implement.
+  screen states, or interaction spec. Do not implement.
   Do not invent journeys the PRD does not have.
 license: MIT
 metadata:
@@ -40,6 +40,8 @@ If there is no journey in a spec, **stop**. Do not spec a screen from a vibe.
 - Whether a state is in this slice
 
 ## Procedure
+
+Use [project memory](../project-memory/SKILL.md) to recall the work ID and upstream requirements, and capture the saved UI spec linked to those requirements.
 
 1. Read `AGENTS.md` if present. Read the PRD/requirements journeys (happy, empty, error).
 2. Find the home: first existing `docs/ui/`, or offer to create it. Name: `docs/ui/<slug>.md`.

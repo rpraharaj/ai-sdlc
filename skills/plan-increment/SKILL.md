@@ -2,8 +2,8 @@
 name: plan-increment
 description: >
   Plan an increment from stated capacity, dependencies, and existing
-  artifacts. Use when the user asks for a sprint plan, increment plan,
-  iteration plan, or /plan-increment. Do not invent headcount or dates
+  artifacts. Use when the user asks for a sprint plan, increment plan, or
+  iteration plan. Do not invent headcount or dates
   that are not on the baseline.
 license: MIT
 metadata:

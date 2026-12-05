@@ -260,16 +260,16 @@ class PackChecks(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_new_skill_is_only_required_after_advancing_the_pin(self) -> None:
-        shutil.rmtree(self.root / "skills/shape-idea")
+        shutil.rmtree(self.root / "skills/write-spike")
         product = Path(self.temp.name) / "product"
         product.mkdir()
         result = self.install(product, "--apply", "--navigation")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertFalse((product / ".agents/skills/shape-idea").exists())
+        self.assertFalse((product / ".agents/skills/write-spike").exists())
 
-        shutil.copytree(SOURCE / "skills/shape-idea", self.root / "skills/shape-idea")
-        self.git("add", "skills/shape-idea")
-        self.git("commit", "-qm", "Add shape-idea to the fixture pack")
+        shutil.copytree(SOURCE / "skills/write-spike", self.root / "skills/write-spike")
+        self.git("add", "skills/write-spike")
+        self.git("commit", "-qm", "Add write-spike to the fixture pack")
         result = self.check_product(product)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
@@ -279,7 +279,7 @@ class PackChecks(unittest.TestCase):
         path.write_text(json.dumps(data))
         result = self.check_product(product)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("missing skill shape-idea", result.stdout)
+        self.assertIn("missing skill write-spike", result.stdout)
 
     def test_ignored_local_env_never_enters_payload(self) -> None:
         self.prepare_source()
@@ -527,6 +527,52 @@ class PackChecks(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("collision", result.stderr)
         self.assertFalse((product / ".agents").exists())
+
+    def test_starter_preset_install_and_validation(self) -> None:
+        product = Path(self.temp.name) / "product"
+        product.mkdir()
+        result = self.install(product, "--preset", "starter", "--navigation", "--apply")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        manifest = json.loads((product / ".agents/ai-sdlc-install.json").read_text())
+        self.assertEqual(manifest["preset"], "starter")
+        self.assertTrue((product / ".agents/skills/shape-idea/SKILL.md").is_file())
+        self.assertTrue((product / ".agents/skills/onboard-codebase/SKILL.md").is_file())
+        self.assertTrue((product / ".agents/skills/setup-ci-cd/SKILL.md").is_file())
+        self.assertFalse((product / ".agents/skills/draft-steerco/SKILL.md").exists())
+        self.assertTrue((product / "workflows/idea-to-production.md").is_file())
+        self.assertTrue((product / "workflows/onboard-repo.md").is_file())
+        self.assertFalse((product / "workflows/weekly-program.md").exists())
+        check = self.check_product(product, "--expect-navigation")
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+
+    def test_plan_update_reports_current_and_locally_modified(self) -> None:
+        product = Path(self.temp.name) / "product"
+        product.mkdir()
+        first = self.install(product, "--preset", "starter", "--apply")
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        with (product / ".agents/skills/write-prd/SKILL.md").open("a") as stream:
+            stream.write("\nLocal edit.\n")
+        plan = self.install(product, "--plan-update", "--json")
+        self.assertEqual(plan.returncode, 0, plan.stdout + plan.stderr)
+        data = json.loads(plan.stdout)
+        self.assertEqual(data["preset"], "starter")
+        self.assertIn(".agents/skills/write-prd/SKILL.md", data["locally_modified_needs_merge"])
+        self.assertTrue(data["already_current"])
+
+    def test_minimal_preset_and_non_overwriting_adapters(self) -> None:
+        product = Path(self.temp.name) / "product"
+        product.mkdir()
+        res = self.install(product, "--preset", "minimal", "--navigation", "--adapter", "kiro", "--adapter", "claude", "--apply")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        manifest = json.loads((product / ".agents/ai-sdlc-install.json").read_text())
+        self.assertEqual(manifest["preset"], "minimal")
+        self.assertTrue((product / ".agents/skills/ready-to-merge/SKILL.md").is_file())
+        self.assertFalse((product / ".agents/skills/write-design/SKILL.md").exists())
+        self.assertTrue((product / ".kiro/steering/aisdlc.md").is_file())
+        self.assertTrue((product / "CLAUDE.md").is_file())
+        self.assertTrue((product / ".claude/skills/ready-to-merge").is_symlink())
+        check = self.check_product(product, "--expect-navigation")
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
 
 
 if __name__ == "__main__":

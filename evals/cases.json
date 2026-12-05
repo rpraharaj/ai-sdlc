@@ -225,5 +225,69 @@
       "The incident commander decides",
       "read-only on runtime systems"
     ]
+  },
+  {
+    "id": "onboard-codebase-uses-epistemic-tags-and-no-secrets",
+    "skill": "onboard-codebase",
+    "assert": "skill_contains",
+    "needles": [
+      "EXTRACTED",
+      "INFERRED",
+      "AMBIGUOUS",
+      "God Nodes",
+      "Do not read secret files"
+    ]
+  },
+  {
+    "id": "setup-context-supports-governance-modes-and-certification",
+    "skill": "setup-context",
+    "assert": "skill_contains",
+    "needles": [
+      "solo-small-team",
+      "enterprise-multi-role",
+      "certified",
+      "human-controlled"
+    ]
+  },
+  {
+    "id": "setup-ci-cd-requires-human-chosen-provider-and-no-secrets",
+    "skill": "setup-ci-cd",
+    "assert": "skill_contains",
+    "needles": [
+      "Do not invent a CI provider",
+      "Zero secret values",
+      "human-gated",
+      "Gate self-test"
+    ]
+  },
+  {
+    "id": "implement-and-review-enforce-loop-limits-and-subgraph",
+    "skill": "implement-change",
+    "assert": "skill_contains",
+    "needles": [
+      "only the task's subgraph",
+      "Loop limit",
+      "escalate to the human"
+    ]
+  },
+  {
+    "id": "ready-to-merge-enforces-acceptance-guard-and-blockers",
+    "skill": "ready-to-merge",
+    "assert": "skill_contains",
+    "needles": [
+      "acceptance_guard.py",
+      "open_severe_bugs",
+      "work_graph.py validate"
+    ]
+  },
+  {
+    "id": "write-dev-tasks-includes-journey-gap-triage",
+    "skill": "write-dev-tasks",
+    "assert": "skill_contains",
+    "needles": [
+      "Journey gap triage",
+      "MUST-ADD",
+      "task-item-template.md"
+    ]
   }
 ]

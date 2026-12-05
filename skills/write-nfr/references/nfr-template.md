@@ -1,3 +1,18 @@
+---
+type: nfr
+title: "<title>"
+description: "<measurable quality targets and missed-target behaviors>"
+status: draft
+stale_after: "<YYYY-MM-DD>"
+tags: [nfr]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # NFR: <title>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent numbers.

@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Unit tests for skills/project-memory/scripts/work_graph.py (OKF validator + task DAG)."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WG = ROOT / "skills/project-memory/scripts/work_graph.py"
+
+
+def run_wg(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(WG), *args, "--root", str(repo)],
+        capture_output=True, text=True, timeout=30,
+    )
+
+
+def write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+class WorkGraphTests(unittest.TestCase):
+    def build_valid_bundle(self, repo: Path) -> None:
+        write(repo / "docs/requirements/checkout.md", """---
+type: requirements
+title: "Checkout requirements"
+description: "Testable checkout behavior."
+status: stable
+stale_after: "2027-06-01"
+verified:
+  - by: "owner"
+    at: "2026-11-01"
+    evidence: "PR #12"
+x-sdlc-id: "REQ-CHK-01"
+x-sdlc-work: "work:chk-1"
+---
+
+# Checkout requirements
+
+| Id | Statement | Priority | Traces to | Acceptance | Accountable |
+| --- | --- | --- | --- | --- | --- |
+| R-1 | Compute cart total | Must | G-1 | returns sum | owner |
+| R-2 | Reject negative qty | Must | G-1 | returns 400 | owner |
+
+```gherkin
+@SC-01 @R-1 @POS
+Scenario: Compute total
+  Given two items
+  When totaled
+  Then exact sum is returned
+```
+""")
+        write(repo / "docs/tasks/TASK-CHK-01.md", """---
+type: task
+title: "Cart total API"
+description: "Implement cart total calculation."
+status: stable
+verified:
+  - by: "owner"
+    at: "2026-11-02"
+x-sdlc-id: "TASK-CHK-01"
+x-sdlc-work: "work:chk-1"
+x-sdlc-kind: "dev"
+x-sdlc-track: "backend"
+x-sdlc-task-status: "done"
+x-sdlc-depends-on: []
+x-sdlc-covers: [R-1, SC-01]
+x-sdlc-files-to-touch: [src/cart.py]
+x-sdlc-evidence: ["commit:abcdef1", "pytest: pass"]
+---
+
+# TASK-CHK-01 — Cart total API
+""")
+        write(repo / "docs/tasks/TASK-CHK-02.md", """---
+type: task
+title: "Reject negative quantities"
+description: "Validate cart quantities."
+status: draft
+x-sdlc-id: "TASK-CHK-02"
+x-sdlc-work: "work:chk-1"
+x-sdlc-kind: "dev"
+x-sdlc-track: "backend"
+x-sdlc-task-status: "in_progress"
+x-sdlc-depends-on: [TASK-CHK-01]
+x-sdlc-covers: [R-2]
+x-sdlc-files-to-touch: [src/cart.py]
+x-sdlc-evidence: []
+---
+
+# TASK-CHK-02 — Reject negative quantities
+""")
+        write(repo / "docs/tasks/TASK-CHK-03.md", """---
+type: task
+title: "Web cart summary"
+description: "Display cart summary in UI."
+status: draft
+x-sdlc-id: "TASK-CHK-03"
+x-sdlc-work: "work:chk-1"
+x-sdlc-kind: "dev"
+x-sdlc-track: "web"
+x-sdlc-task-status: "ready"
+x-sdlc-depends-on: [TASK-CHK-01]
+x-sdlc-covers: [SC-01]
+x-sdlc-files-to-touch: [web/cart.tsx]
+x-sdlc-evidence: []
+---
+
+# TASK-CHK-03 — Web cart summary
+""")
+        write(repo / "docs/tasks/TASK-CHK-04.md", """---
+type: task
+title: "Conflicting cart helper"
+description: "Touches same file as in-progress backend task."
+status: draft
+x-sdlc-id: "TASK-CHK-04"
+x-sdlc-work: "work:chk-1"
+x-sdlc-kind: "dev"
+x-sdlc-track: "data"
+x-sdlc-task-status: "ready"
+x-sdlc-depends-on: [TASK-CHK-01]
+x-sdlc-covers: []
+x-sdlc-files-to-touch: [src/cart.py]
+x-sdlc-evidence: []
+---
+
+# TASK-CHK-04 — Conflicting cart helper
+""")
+
+    def test_validate_next_coverage_impact_and_view(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            self.build_valid_bundle(repo)
+
+            val = run_wg(repo, "validate", "--today", "2026-12-01", "--json")
+            self.assertEqual(val.returncode, 0, val.stdout + val.stderr)
+            vdata = json.loads(val.stdout)
+            self.assertEqual(vdata["errors"], [])
+            self.assertEqual(vdata["tasks_checked"], 4)
+
+            # Expired stale_after warns
+            stale = run_wg(repo, "validate", "--today", "2028-01-01", "--json")
+            self.assertEqual(stale.returncode, 0)
+            self.assertEqual(len(json.loads(stale.stdout)["stale_docs"]), 1)
+
+            # next: TASK-CHK-03 is parallel_safe (web, disjoint file), TASK-CHK-04 overlaps src/cart.py
+            nxt = run_wg(repo, "next", "--json")
+            self.assertEqual(nxt.returncode, 0, nxt.stderr)
+            ndata = json.loads(nxt.stdout)
+            rec_ids = [item["id"] for item in ndata["recommended"]]
+            self.assertEqual(rec_ids, ["TASK-CHK-03"])
+            by_id = {item["id"]: item for item in ndata["ready"]}
+            self.assertFalse(by_id["TASK-CHK-04"]["parallel_safe"])
+            self.assertIn("TASK-CHK-02", by_id["TASK-CHK-04"]["file_overlaps_with_in_flight"])
+
+            # coverage
+            cov = json.loads(run_wg(repo, "coverage", "--json").stdout)
+            self.assertEqual(cov["total_items"], 3)  # R-1, R-2, SC-01
+            self.assertEqual(cov["covered"], 3)
+            self.assertEqual(cov["verified"], 2)  # R-1 and SC-01 on done TASK-CHK-01
+
+            # impact
+            imp = json.loads(run_wg(repo, "impact", "TASK-CHK-01", "--json").stdout)
+            ds = {t["id"] for t in imp["downstream_tasks"]}
+            self.assertEqual(ds, {"TASK-CHK-01", "TASK-CHK-02", "TASK-CHK-03", "TASK-CHK-04"})
+
+            # view mermaid
+            view = run_wg(repo, "view", "--format", "mermaid")
+            self.assertEqual(view.returncode, 0)
+            self.assertIn("flowchart LR", view.stdout)
+            self.assertIn("TASK_CHK_01 --> TASK_CHK_03", view.stdout)
+
+    def test_anti_shortcut_rejects_unverified_stable_placeholders_cycles_and_evidence_less_done(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            # 1. stable doc with no verified + TBD placeholder
+            write(repo / "docs/prd/bad.md", """---
+type: prd
+title: "Bad PRD"
+status: stable
+verified: []
+---
+
+# Bad PRD
+
+Owner: TBD
+""")
+            # 2. done task without evidence + cyclic tasks
+            write(repo / "docs/tasks/T1.md", """---
+type: task
+title: "T1"
+status: draft
+x-sdlc-id: "T1"
+x-sdlc-task-status: "done"
+x-sdlc-depends-on: [T2]
+x-sdlc-evidence: []
+---
+# T1
+""")
+            write(repo / "docs/tasks/T2.md", """---
+type: task
+title: "T2"
+status: draft
+x-sdlc-id: "T2"
+x-sdlc-task-status: "ready"
+x-sdlc-depends-on: [T1]
+x-sdlc-evidence: []
+---
+# T2
+""")
+            res = run_wg(repo, "validate", "--json")
+            self.assertEqual(res.returncode, 1)
+            errs = "\n".join(json.loads(res.stdout)["errors"])
+            self.assertIn("requires at least one human 'verified'", errs)
+            self.assertIn("unfilled placeholder", errs)
+            self.assertIn("without x-sdlc-evidence", errs)
+            self.assertIn("cycle detected", errs)
+
+
+if __name__ == "__main__":
+    unittest.main()

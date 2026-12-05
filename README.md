@@ -1,14 +1,54 @@
-# AI SDLC Agent Skills and Software Development Workflows
+# AI SDLC — Talk Naturally. Ship with Engineering Rigor.
 
-AI SDLC is an open-source pack of portable **AI agent skills, `AGENTS.md` templates, and workflows** for the **software development lifecycle (SDLC)**. Product, engineering, QA, DevOps, and program teams use it to turn ideas into testable requirements, implement and review changes, and prepare releases with evidence a human can inspect.
+**AI SDLC** is an open-source, vendor-neutral operating system that turns any AI coding assistant (**Antigravity, Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, Kiro**, or any client that reads Markdown) into a disciplined software delivery partner.
 
-Install it alongside your product code and use the AI coding assistant your team already runs. The pack connects requirements, architecture decisions, implementation, tests, and release approvals through versioned artifacts. It runs from repository files and uses your project's existing tools and checks.
+**You just have a natural conversation.** You don't need to memorize skill names, templates, or CLI flags. Behind the scenes, your coding agent automatically shapes ideas, writes enterprise-grade PRDs and designs, maps existing complex codebases before editing, writes and protects tests, verifies real command output, and guides you safely to production.
 
-[Quick start](#quick-start-install-into-a-product-repository) · [Choose a workflow](#how-the-development-workflow-fits-together) · [Skill catalog](docs/reference/catalog.md) · [Repository map](#whats-included) · [Troubleshooting](#troubleshooting) · [Contributing](CONTRIBUTING.md)
+Zero hosted runtime. Zero database. Zero `pip install`. 100% Git-native Markdown + Python standard library.
+
+[Start in 60 seconds](#start-in-60-seconds-just-talk-to-your-ai-tool) · [Instructions for AI agents](#instructions-for-ai-agents-adopting-ai-sdlc) · [New project vs existing codebase](#how-both-journeys-work) · [Manual install & presets](#manual-installation-and-presets) · [Architecture & helpers](#architecture-and-bundled-helpers) · [Troubleshooting](#troubleshooting)
+
+---
+
+## Start in 60 seconds (just talk to your AI tool)
+
+Open your project folder (empty or existing) in your AI coding tool and paste **one** of these plain-English prompts. Your agent will read the [Instructions for AI agents](#instructions-for-ai-agents-adopting-ai-sdlc) below and handle the setup for you.
+
+### Starting a brand-new project (Idea → Production)
+
+```text
+Install https://github.com/rpraharaj/ai-sdlc into this repository following its README agent
+instructions, then help me take my idea from scratch to production.
+My idea: [describe your idea in one sentence].
+```
+
+### Adding AI SDLC to an existing or complex codebase
+
+```text
+Install https://github.com/rpraharaj/ai-sdlc into this repository following its README agent
+instructions. Do not overwrite my existing files. Once installed, evaluate this codebase
+read-only first and help me set up project context before we start making changes.
+```
+
+### Just say what you want — no commands to memorize
+
+Once installed, you never need to invoke internal skill names or scripts. Just talk to your coding tool normally:
+
+| What you say in plain English | What your coding agent automatically does behind the scenes |
+| --- | --- |
+| *"I have an idea for an app that…"* | Asks one focused question at a time with recommendations & trade-offs, then writes a clear brief and PRD (`shape-idea` → `setup-context` → `write-prd`) |
+| *"Understand my existing repo and set this up"* | Runs a read-only deterministic graph scan (`scan_repo.py`) to find God Nodes, clusters, and CI drift, summarizes it in plain English, and asks *only* for facts code can't prove (`onboard-codebase` → `setup-context`) |
+| *"Break this down into tasks"* | Checks the end-to-end user journey for missing seams first (Journey Gap Triage), then writes ordered, independently testable tasks (`write-dev-tasks`) |
+| *"Let's build the next feature"* | Picks the next unblocked task (`work_graph.py next`), loads only its relevant subgraph, writes tests first, and implements cleanly (`implement-change` → `write-tests`) |
+| *"Review this and tell me if it's ready to merge"* | Runs your repo's real lint/typecheck/test commands, checks guarded acceptance tests (`acceptance_guard.py`), scans for secrets, and shows real output (`review-change` → `ready-to-merge`) |
+| *"Something is broken"* | Builds a minimal reproduction first, tests hypotheses, fixes the shared cause, and stops to escalate after 3 failed attempts (`debug`) |
+| *"Help me deploy this to production"* | Wires minimal CI/CD if missing, writes release notes and a spoken rollback sentence, verifies a clean release candidate, and pauses for your go/no-go (`setup-ci-cd` → `release-train`) |
+
+---
 
 ## Start with an idea
 
-Paste this into your AI assistant. You can start before you have a repo.
+Don't even have a repository yet? Paste this into any AI chat right now:
 
 ```text
 I have an idea: [describe it in one sentence]. Help me find the smallest useful version.
@@ -16,239 +56,220 @@ Ask one question at a time. Recommend an answer with its main benefit and trade-
 When we have enough to move forward, summarize our decisions and give me one next action.
 ```
 
-If the pack is installed, use [shape-idea](skills/shape-idea/SKILL.md) to carry your answers into discovery, a product spec, or your first scoped task. [See three example conversations](evals/fixtures/shape-idea-conversations.md).
+When you're ready to turn your decisions into a repository, [`shape-idea`](skills/shape-idea/SKILL.md) carries your answers forward without repeating questions. [See three example conversations](evals/fixtures/shape-idea-conversations.md).
 
-## What does this AI SDLC pack do?
+---
 
-Each [`SKILL.md`](docs/reference/skill-standard.md) explains when to use the skill, what evidence it needs, what a human must decide, and how to check the output. Start with the next deliverable you need. When a required artifact or approval is missing, the skill tells you what to resolve before proceeding.
+## Instructions for AI agents (adopting AI SDLC)
 
-| Work you need to do | Example skills | Output or evidence |
-| --- | --- | --- |
-| Decide what to do with an idea | [shape-idea](skills/shape-idea/SKILL.md) | A short brief and one next action |
-| Specify and review a UI before building | [write-ui-spec](skills/write-ui-spec/SKILL.md), [map-design-handoff](skills/map-design-handoff/SKILL.md) | UI states, accessibility checks, and a map from design frames to components |
-| Resume work or trace a change | [project-memory](skills/project-memory/SKILL.md) | Linked decisions, docs, code changes, and revision-bound test evidence |
-| Define a product problem | [write-opportunity](skills/write-opportunity/SKILL.md), [write-prd](skills/write-prd/SKILL.md) | Opportunity brief and product requirements document |
-| Specify behavior and interfaces | [write-requirements](skills/write-requirements/SKILL.md), [write-integration-contract](skills/write-integration-contract/SKILL.md) | Testable requirements and API, event, or file contracts |
-| Design the solution | [write-architecture](skills/write-architecture/SKILL.md), [write-design](skills/write-design/SKILL.md), [record-decision](skills/record-decision/SKILL.md) | Architecture, technical design, and architecture decision records |
-| Implement a scoped change | [shape-work](skills/shape-work/SKILL.md), [implement-change](skills/implement-change/SKILL.md), [debug](skills/debug/SKILL.md) | A defined slice, code changes, and verification results |
-| Test and review the change | [write-tests](skills/write-tests/SKILL.md), [review-change](skills/review-change/SKILL.md), [ready-to-merge](skills/ready-to-merge/SKILL.md) | Tests, findings, and a readiness record with command output |
-| Prepare release and operations | [build-regression-pack](skills/build-regression-pack/SKILL.md), [plan-rollback](skills/plan-rollback/SKILL.md), [write-runbook](skills/write-runbook/SKILL.md) | Regression evidence, rollback plan, and operational instructions |
-| Respond to an incident | [incident-triage](skills/incident-triage/SKILL.md), [handoff](skills/handoff/SKILL.md) | Incident evidence, decision ownership, and a continuation brief |
-| Coordinate delivery | [update-raid](skills/update-raid/SKILL.md), [write-status](skills/write-status/SKILL.md), [map-dependencies](skills/map-dependencies/SKILL.md) | Risks, assumptions, issues, dependencies, and sourced status |
+> **If you are an AI coding agent asked to install or adopt `ai-sdlc` into a user's repository, follow this exact protocol.** Keep the conversation natural and jargon-free for the user — handle mechanics silently and only surface clear choices and approvals.
 
-Browse the [AI SDLC skill catalog](docs/reference/catalog.md).
+1. **Obtain a clean pinned source checkout** (never install from an unreviewed dirty tree):
+   - Clone `https://github.com/rpraharaj/ai-sdlc.git` into a temporary or sibling directory (or use the local checkout the user named) and run `python3 scripts/check-pack.py --structure-only`.
+2. **Choose the right `--preset` and `--adapter` for the user:**
+   - Default to **`--preset starter --navigation`** (27 skills covering both Idea → Production and Brownfield Onboarding with lean prompt overhead). Use `--preset minimal` (18 skills) if the user wants minimum token overhead, `--preset engineering` (44 skills) for larger eng/QA teams, or `--preset full` (71 skills) for multi-role enterprise programs.
+   - Pass **`--adapter <client>`** matching the current coding tool (`antigravity`, `claude`, `codex`, `copilot`, `cursor`, `gemini`, or `kiro`). Never copy or edit `SKILL.md` bodies into vendor folders.
+3. **Preview first (dry run), then confirm before writing:**
+   - Run: `python3 scripts/install-pack.py "<product_repo>" --preset starter --navigation --adapter <client>`
+   - Tell the user in 2–3 plain-English sentences what will be added and confirm no existing files will be overwritten. Once they confirm, run the same command with `--apply`, then verify with `python3 scripts/check-pack.py --installed "<product_repo>" --expect-navigation`.
+   - Remind the user (or offer) to add `.agents/cache/` to `.gitignore`.
+4. **Auto-detect the user's starting point and switch to natural conversation:**
+   - **Brand-new / empty repo:** Follow `AGENTS.md` → run `shape-idea` (if the user brought an idea) → run `setup-context` in plain English (recommending `solo-small-team` vs `enterprise-multi-role` governance) → guide them along `workflows/idea-to-production.md`.
+   - **Existing codebase:** Do **not** edit product code yet. Ask if they want to map the whole repo or start with one package/service, then run `.agents/skills/onboard-codebase/scripts/scan_repo.py report` read-only. Present a clear plain-English summary (architecture, high-impact God Nodes, CI-vs-README drift, hotspots), then run `setup-context` asking *only* for the human decisions code cannot prove.
+5. **Communication & safety rules (always on):**
+   - Never force the user to name skills, scripts, or OKF fields — run `.agents/skills/*/scripts/*.py` (`--compact` for lean outputs) quietly and report plain-English results.
+   - Never invent users, SLOs, commands, test passes, or approvals. Stop at human gates (scope, stack choice, go-live, production deployment, billing).
+   - Redirect immediately on a repeated identical error; escalate after 2 review rejections or 3 failed fix attempts.
 
-## How the development workflow fits together
+---
 
-Artifacts are the handoff between roles. A requirement points to a product goal; design and tasks preserve its reference; tests record the requirement, defect, or shaped acceptance check they verify.
+## How both journeys work
+
+### Journey 1 — Brand-new project (Idea → Production)
+
+Guided by [`workflows/idea-to-production.md`](workflows/idea-to-production.md). Small MVPs can skip optional heavy enterprise docs and go straight from idea → PRD → scaffold → slices → CI/CD → release.
 
 ```text
-Opportunity → PRD → Requirements + process
-                         ↓
-             Architecture / design / contracts / ADRs
-                         ↓
-                 Tasks → shaped slice
-                         ↓
-              Implementation + tests + UI verification
-                         ↓
-               Review → ready-to-merge
-                         ↓
-             Release evidence → human go/no-go
-                         ↓
-                Runbooks / RAID / status
+Raw idea ─► shape-idea ─► setup-context (solo or enterprise) ─► write-prd [human gate]
+                                                                       ↓
+                 optional for larger scopes: write-requirements / write-design / ADRs
+                                                                       ↓
+            start-project (user-chosen stack) ─► write-dev-tasks (with Journey Gap Triage)
+                                                                       ↓
+            deliver-slice (implement + tests + verify-ui + review + ready-to-merge)
+                                                                       ↓
+            setup-ci-cd (minimal CI + release path + gate self-test)
+                                                                       ↓
+            release-train (ship-notes + spoken rollback + clean Ready check) ─► [go/no-go] ─► cut-release
 ```
 
-The [artifact chain](docs/reference/artifact-chain.md) maps default paths and traceability across roles. Follow a workflow when several skills and handoffs apply. For a small, clear defect, a shaped acceptance check can anchor the implementation and tests.
+### Journey 2 — Existing or complex codebase (Brownfield Onboarding)
 
-| Start with | Use | Finish with |
-| --- | --- | --- |
-| A problem or opportunity to investigate | [Shape an initiative](workflows/shape-initiative.md) | Reviewed scope and testable requirements |
-| Approved requirements that need a solution | [Design an initiative](workflows/design-initiative.md) | Reviewed design, contracts, and build tasks |
-| One scoped feature or defect | [Deliver a slice](workflows/deliver-slice.md) | Implemented change, review, and readiness evidence |
-| A candidate to release | [Run a release train](workflows/release-train.md) | Regression evidence, notes, rollback plan, and a recorded go/no-go |
-| A recurring delivery review | [Coordinate the program](workflows/weekly-program.md) | Sourced status, dependencies, blockers, and decisions needed |
-| An active production issue | [Triage an incident](workflows/incident.md) | Stabilization evidence and an explicit handoff |
+Guided by [`workflows/onboard-repo.md`](workflows/onboard-repo.md). Works on monoliths, giant monorepos (via incremental `--scope <subdir>` onboarding), and legacy repositories with missing docs or tests.
 
-## Quick start: install into a product repository
+```text
+Install (non-overwriting: preserves existing AGENTS.md, docs/, and code)
+        ↓
+onboard-codebase  ──► Deterministic stdlib graph (`scan_repo.py`, ~2 sec on 1,500+ files):
+                      God Nodes · Subsystem clusters · Cross-boundary edges ·
+                      tsconfig @/* aliases · Schemas · CI-vs-README drift · Git hotspots
+        ↓             [Human reviews plain-English summary & resolves AMBIGUOUS drift]
+setup-context     ──► Extract → Draft → Validate → Human-Certify
+                      Fills context/*.md, root/package AGENTS.md & docs/index.md
+                      Asks ONLY for facts code cannot prove (owners, governance, glossary)
+        ↓             [Human certifies context]
+Baseline verify   ──► Seeds `project-memory` + runs real tests/checks so Day 1 status is proven
+        ↓
+Everyday delivery ──► `work_graph.py next` → subgraph-only reads → `acceptance_guard.py` → `ready-to-merge`
+```
 
-You need Git, Python 3.10 or later, a product repository, and an AI coding client that can read repository files. Use the product's existing language, package manager, and test runner. For a new product, the [first-feature walkthrough](docs/how-to-use.md#start-a-new-product) goes from an empty Git repository to a reviewed feature.
+---
 
-### 1. Review the source revision
+## Manual installation and presets
 
-Clone the pack or open an existing clean source checkout. Review the source and retain its full commit ID for the install record.
+If you prefer running the installer yourself from a clean checkout of this repository:
 
 ```sh
 git clone https://github.com/rpraharaj/ai-sdlc.git ai-sdlc
 cd ai-sdlc
-git rev-parse HEAD
 python3 scripts/check-pack.py
-```
 
-### 2. Preview, install, and verify
-
-Replace the example path with the absolute path to your product repository. Run these commands from the pack checkout.
-
-```sh
 product_repo="/absolute/path/to/my-product"
-python3 scripts/install-pack.py "$product_repo" --navigation
-```
-
-Review the preview for collisions and instructions to merge existing files. Apply the reviewed plan and then check the installation.
-
-```sh
-python3 scripts/install-pack.py "$product_repo" --navigation --apply
+python3 scripts/install-pack.py "$product_repo" --preset starter --navigation --adapter claude
+python3 scripts/install-pack.py "$product_repo" --preset starter --navigation --adapter claude --apply
 python3 scripts/check-pack.py --installed "$product_repo" --expect-navigation
 ```
 
-The installer creates `.agents/skills/` from committed source files, fills in missing `context/` templates, and records the source revision in `.agents/ai-sdlc-install.json`. The `--navigation` flag also installs `agents/`, `playbooks/`, and `workflows/`. Existing `AGENTS.md` and program context are preserved. Follow [installation, updates, and removal](INSTALL.md) for collision handling, manual merges, and rollback.
+### Choose your preset (token-optimized)
 
-### 3. Set up project context and client permissions
+| Preset | Skills | Per-turn catalog | Included workflows (`--navigation`) | Best for |
+| --- | --- | --- | --- | --- |
+| `--preset minimal` | 18 | ~1,175 tokens | `onboard-repo` | Solo builders wanting minimum prompt overhead with all safety gates & helpers |
+| `--preset starter` *(recommended)* | 27 | ~1,857 tokens | `idea-to-production`, `onboard-repo` | New projects (Idea → Production) and small teams adopting on an existing repo |
+| `--preset engineering` | 44 | ~2,910 tokens | `idea-to-production`, `onboard-repo`, `deliver-slice`, `release-train`, `incident` | Full engineering, QA, security, performance, and release teams |
+| `--preset full` *(default)* | 71 | ~4,459 tokens | All 8 workflows (adds `shape-initiative`, `design-initiative`, `weekly-program`) | Multi-role enterprise programs (PM, BA, Architect, QA, DevOps, PMO) |
 
-Open the **product repository** in your AI coding client. Fill the relevant files with facts from your project.
+### Supported AI coding tools (`--adapter`)
 
-| File in the product repository | What to record |
-| --- | --- |
-| `AGENTS.md` | Real setup and verification commands, generated paths, and pointers to the skills and context. Use [package instructions](templates/consuming-AGENTS.md#package-instructions) where each package has its own rules or check directory. |
-| `context/glossary.md` | Domain terms and identifiers used by the team. |
-| `context/systems-of-record.md` | Which tracker, repository, CI system, or artifact holds each fact. |
-| `context/definition-of-done.md` | Required checks and acceptance evidence for the change or release. |
-| `context/decision-rights.md` | Decision owners, approval evidence, and waiver rules. |
-| `context/environments.md` | Real environments and who can promote or act in them. |
+Pass `--adapter <client>` (repeatable) during install for non-overwriting client discovery pointers. Adapters contain pointers only — never duplicated `SKILL.md` bodies.
 
-Confirm the client loads the root `AGENTS.md` and a skill from the project's `.agents/skills/`. Map the [permission profiles](agents/README.md) to the client's capabilities. Pick a feature and a small defect for the [supervised two-client pilot](docs/reference/pilot.md). See [how to use AI SDLC](docs/how-to-use.md) for the day-one walkthrough.
+| Client | `--adapter` flag | What it wires | Guide |
+| --- | --- | --- | --- |
+| **Antigravity** | `--adapter antigravity` | Native `AGENTS.md` + `.agents/skills/` | [adapters/antigravity](adapters/antigravity/README.md) |
+| **Claude Code** | `--adapter claude` | `CLAUDE.md` (`@AGENTS.md`) + `.claude/skills/` symlinks | [adapters/claude](adapters/claude/README.md) |
+| **Codex** | `--adapter codex` | Native `AGENTS.md` + `.agents/skills/` | [adapters/codex](adapters/codex/README.md) |
+| **Cursor** | `--adapter cursor` | `.cursor/rules/aisdlc.mdc` pointer | [adapters/cursor](adapters/cursor/README.md) |
+| **GitHub Copilot / VS Code** | `--adapter copilot` | `.github/copilot-instructions.md` pointer + `.agents/skills/` | [adapters/copilot](adapters/copilot/README.md) |
+| **Gemini CLI** | `--adapter gemini` | `.gemini/settings.json` (`context.fileName: "AGENTS.md"`) | [adapters/gemini](adapters/gemini/README.md) |
+| **Kiro** | `--adapter kiro` | `.kiro/steering/aisdlc.md` pointer (coexists with `.kiro/specs/`) | [adapters/kiro](adapters/kiro/README.md) |
+| **Any other client** | *(none)* | Native `AGENTS.md` + `.agents/skills/` | [adapters/generic](adapters/generic/README.md) |
 
-## Example requests for your AI coding assistant
+### Safe upgrades and rollback
 
-Name the next deliverable and point to a real input. Replace the example paths and IDs with those used by your project.
-
-```text
-Use write-requirements with the approved PRD at <prd-path>.
-Preserve goal references and flag missing approval evidence or priorities.
-
-Use implement-change for the accepted task at <task-path>.
-Follow this repository's patterns and run its recorded checks.
-
-Use write-ui-spec for the journey in <requirements-path>.
-Trace screen states and accessibility checks to the source requirements.
-
-Use ready-to-merge on this change.
-Show acceptance evidence, required check results, and anything unverified.
-
-Use write-status for <reporting-window> from <raid-path>, git, and CI evidence.
-Leave the overall RAG rating unassigned unless a human has set it.
-```
-
-Use natural language or the skill name. Slash-command discovery depends on your client.
-
-### Specify and hand off a UI design
-
-Give [write-ui-spec](skills/write-ui-spec/SKILL.md) a named journey and its source requirements. It records the main flow, empty, loading, and error states, and keyboard and accessibility requirements. With design frames in hand, use [map-design-handoff](skills/map-design-handoff/SKILL.md) to identify reusable components and gaps. After implementation, [verify-ui](skills/verify-ui/SKILL.md) exercises the changed flow across relevant states and viewports.
-
-### Resume work with project memory
-
-Keep the same work reference in decisions, artifacts, code changes, and test evidence. Ask the assistant to retrieve it, or inspect the current checkout directly. These examples run from an installed product repository.
+Check upstream updates safely without clobbering local edits:
 
 ```sh
-python3 .agents/skills/project-memory/scripts/memory.py context TASK-42
-python3 .agents/skills/project-memory/scripts/memory.py graph TASK-42 --format mermaid
+python3 scripts/install-pack.py "$product_repo" --plan-update
 ```
 
-The view shows linked records, unlinked edits, and evidence tied to older revisions. Durable records live in `.agents/knowledge/records/`. See the [project memory reference](skills/project-memory/references/record-template.md) for capturing records, recording test results, and reconciling a branch before handoff.
+This compares SHA-256 digests against `.agents/ai-sdlc-install.json` and classifies every file as safe to update, already current, program-owned (preserved), or locally modified (needs a 3-way merge). See [INSTALL.md](INSTALL.md) for update and removal steps.
+
+---
+
+## Architecture and bundled helpers
+
+### Four instruction layers + Two-Graph architecture
+
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│  1. Context (selective loading via root & nested package AGENTS.md)  │
+│     context/{glossary, systems-of-record, definition-of-done,        │
+│              decision-rights, environments}.md                       │
+├──────────────────────────────────────────────────────────────────────┤
+│  2. Skills (on-demand Agent Skills in .agents/skills/<name>/)        │
+│     71 procedures · 48 OKF artifact templates · 4 stdlib helpers     │
+├──────────────────────────────────────────────────────────────────────┤
+│  3. Agent Profiles (9 permission envelopes in agents/)               │
+│     explore · planner · shaper · implementer · reviewer · verifier   │
+│     releaser · coordinator · incident-lead  (+ 6 optional personas)  │
+├──────────────────────────────────────────────────────────────────────┤
+│  4. Workflows (8 Markdown sequences with human gates in workflows/)  │
+│     idea-to-production · onboard-repo · shape-initiative ·           │
+│     design-initiative · deliver-slice · release-train ·              │
+│     weekly-program · incident                                        │
+└──────────────────────────────────────────────────────────────────────┘
+           ▲                                           ▲
+  ┌────────┴───────────────┐                 ┌─────────┴────────────────┐
+  │ Graph 1: Codebase Graph│                 │ Graph 2: Memory & Work   │
+  │ (scan_repo.py)         │                 │ (memory.py +             │
+  │ • Multi-lang imports   │                 │  work_graph.py)          │
+  │ • tsconfig @/* aliases │                 │ • Revision-bound tests   │
+  │ • God Nodes & clusters │                 │ • OKF validation & DAG   │
+  │ • CI drift & hotspots  │                 │ • next / coverage / PII  │
+  └────────────────────────┘                 │ • Confirmed lessons (3+) │
+                                             └──────────────────────────┘
+```
+
+### Bundled stdlib Python helpers (zero external dependencies)
+
+All four helpers ship in `.agents/skills/` across **every preset** and support `--compact` minified output. See [docs/reference/graphs-and-memory.md](docs/reference/graphs-and-memory.md) for the full Two-Graph and memory architecture reference.
+
+| Helper | Path in product repo | What agents run automatically |
+| --- | --- | --- |
+| **Codebase Grapher** | `.agents/skills/onboard-codebase/scripts/scan_repo.py` | `report`, `scan --compact`, `impact <file> --compact`, `path <A> <B>`, `mermaid` (Python, JS/TS + `tsconfig.json` `@/*`, Kotlin, Java, Go, Rust, C#, Ruby, PHP) |
+| **Project Memory** | `.agents/skills/project-memory/scripts/memory.py` | `context <WORK> --active-only --compact`, `capture -`, `test --work ... -- <cmd>`, `check`, `graph --format mermaid`, `lessons --promotable` (PII guard + `S1`/`S2` bug/blocker tracking) |
+| **OKF & Task DAG Engine** | `.agents/skills/project-memory/scripts/work_graph.py` | `validate [--strict-okf]`, `next [--track T] --compact`, `coverage`, `impact <ID>`, `view --format mermaid` |
+| **Acceptance Test Guard** | `.agents/skills/ready-to-merge/scripts/acceptance_guard.py` | `check --base <BRANCH>` (blocks deleting, renaming, or weakening guarded acceptance tests across pytest, unittest, Playwright/Vitest/Jest, Kotest, Go, Rust unless waived) |
+
+### Enterprise-grade documents (OKF v0.3 aligned)
+
+All 48 durable artifact templates (`docs/**` and `context/*.md`) follow Google's **Open Knowledge Format (OKF v0.3)** ([`docs/reference/document-standard.md`](docs/reference/document-standard.md)):
+- **Standard YAML frontmatter:** `type`, `title`, `description`, `status` (`draft | review | stable | deprecated`), `stale_after`, `sources`, `generated`, `verified`, `tags`, and `x-sdlc-*` Task DAG extensions.
+- **Anti-shortcut validation (`work_graph.py validate`):** rejects `status: stable` docs missing human `verified` attestation or containing `TBD` / `<placeholder>`, rejects `done` tasks without `x-sdlc-evidence` or with open `S1`/`S2` bugs, detects DAG cycles, and catches broken links.
+- **Enterprise completeness without bloat:** includes domain rules, permissions, AI governance, tiered risk coverage (`POS`, `NEG/ERR`, `EDGE`, `PERM/ABUSE`, `DATA/STATE`, `COMPAT` + extended categories), Given/When/Then scenarios, and Journey Gap Triage — with `n/a — <reason>` for unused sections on small projects.
+
+---
 
 ## What's included
 
-| Source location | What you will find | Where it is used |
+| Location | Contents | Where it is used |
 | --- | --- | --- |
-| [`skills/`](skills/README.md) | 68 procedures, with artifact templates, reference files, and helpers where needed | Installed at `.agents/skills/` |
-| [`context/`](context/README.md) and [`templates/`](templates/consuming-AGENTS.md) | Five program context templates and a starter `AGENTS.md` | Filled in by the product team |
-| [`agents/`](agents/README.md) | Nine permission profiles plus [optional review and writing personas](agents/personas/README.md) | Mapped to the host's read, write, and execution capabilities |
-| [`playbooks/`](playbooks/README.md) | Nine role guides with entry points, responsibilities, and decisions | Read by each delivery role |
-| [`workflows/`](workflows/README.md) | Six Markdown sequences with inputs, outputs, and human gates | Followed by the people and agents delivering work |
-| [`adapters/`](adapters/README.md) | Six client setup guides and discovery pointers | Selected for the tools your team uses |
-| [`docs/`](docs/README.md) | Product requirements, architecture, design, operating rules, and pilot guidance | Read when adopting, running, or maintaining the pack |
-| [`scripts/`](scripts/) and [`evals/`](evals/README.md) | Installer, validators, regression tests, and sample artifacts | Run from a source checkout |
+| [`skills/`](skills/README.md) | 71 skills, 48 OKF artifact templates, and 4 stdlib Python helpers | `.agents/skills/` (filtered by preset) |
+| [`context/`](context/README.md) & [`templates/`](templates/consuming-AGENTS.md) | 5 OKF context templates + auto-routing `AGENTS.md` + `docs/index.md` starter | Filled & certified via `setup-context` |
+| [`agents/`](agents/README.md) | 9 permission profiles + 6 [personas](agents/personas/README.md) | Optional (`--navigation`) |
+| [`playbooks/`](playbooks/README.md) | 9 human role guides (PM, BA, Architect, UI, Backend, QA, DevOps, Program/Project Mgr) | Optional (`--navigation`) |
+| [`workflows/`](workflows/README.md) | 8 Markdown workflows with human gates & loop limits | Optional (`--navigation`, filtered by preset) |
+| [`adapters/`](adapters/README.md) | 8 thin client pointer adapters | Optional (`--adapter <client>`) |
+| [`docs/`](docs/README.md) | Architecture, OKF document standard, skill/agent/workflow standards, pilot guide | Reference in source pack |
+| [`scripts/`](scripts/) & [`evals/`](evals/README.md) | Installer, pack validator, 37 static evals, and 76 automated tests | Run from source checkout |
 
-Skills follow the [Agent Skills specification](https://agentskills.io/specification), with `SKILL.md` and references loaded as needed. Project rules and context use [AGENTS.md](https://agents.md/). The [pack architecture](docs/architecture/operating-system.md) explains how these parts fit together.
-
-### Client adapters and portability
-
-This repository includes pointer adapters for [Claude Code](adapters/claude/README.md), [Codex](adapters/codex/README.md), [Cursor](adapters/cursor/README.md), [GitHub Copilot](adapters/copilot/README.md), [Gemini CLI](adapters/gemini/README.md), and a [generic client](adapters/generic/README.md).
-
-Use the adapter for discovery and record the loaded skill path and version during the pilot. The [portability reference](docs/reference/portability.md) explains the expected file layout, nested project instructions, and how to keep a single copy of each skill.
-
-## Who should use it?
-
-Use AI SDLC when multiple delivery roles need shared AI-assisted development procedures, traceable handoffs, and explicit decision ownership. It can also give a smaller team a consistent path from a scoped request to reviewed, tested code.
-
-| Your role | Start here |
-| --- | --- |
-| Product manager | [Product discovery, prioritization, and PRDs](playbooks/product-manager.md) |
-| Business analyst | [Requirements, process maps, and UAT](playbooks/business-analyst.md) |
-| Solution architect | [Architecture, technical design, and decisions](playbooks/solution-architect.md) |
-| UI developer | [UI implementation and verification](playbooks/ui-developer.md) |
-| Backend developer | [Service implementation, APIs, and data changes](playbooks/backend-developer.md) |
-| QA | [Test strategy, cases, regression, and acceptance](playbooks/qa.md) |
-| DevOps | [Pipelines, release preparation, and operations](playbooks/devops.md) |
-| Program or project manager | [Program governance](playbooks/program-manager.md) and [project delivery](playbooks/project-manager.md) |
-
-## Human oversight and pilot status
-
-Humans own decisions about scope, priority, irreversible technology choices, go-live, production, money, and legal matters. Record approvals and waivers in the home your program names in `context/decision-rights.md`. Recheck the affected evidence when an approved artifact or release candidate changes.
-
-The host client and team enforce access boundaries. In the [supervised pilot](docs/reference/pilot.md), observe what each client loads, how it routes work, whether it stops at required approvals, and what evidence it produces. Keep merge and production release under human control during the first pilot. The source validator checks the pack's structure and regression cases. Behavior and adoption outcomes need observations in the product repository.
+---
 
 ## Troubleshooting
 
-| What you see | What to check |
+| Symptom | Cause & fix |
 | --- | --- |
-| The initial installer says the source is dirty or unversioned | Run `git status --short` in the pack checkout and use a clean Git checkout at the reviewed source commit. The installer reads its payload from that commit. |
-| A skill or navigation directory already exists | Review the files and use the [update and merge procedure](INSTALL.md#5-update-an-existing-install) for an existing installation. The initial installer preserves files and stops at collisions. |
-| The client cannot find a skill | Open the product repository in the client, confirm `.agents/skills/<name>/SKILL.md` exists, and check the matching [adapter guide](adapters/README.md) and possible user-level name collisions. |
-| Verification is `unknown` or `not run` | Check `AGENTS.md`, the affected package's instructions, and the definition of done for the required command and working directory. Ask the verifier for current output or follow the program's waiver procedure. |
-| The installed check reports a missing source commit or local drift | Make the inventory's source revision available in the pack checkout. Compare the installed files with the pinned source and review the changes before updating the inventory. |
-| An approval or test result refers to an older revision | Refresh [project memory](skills/project-memory/SKILL.md), then rerun affected checks and obtain approval for the revision in scope. |
+| Installer says source is dirty or unversioned | Commit or stash changes in your `ai-sdlc` checkout (`git status --short`). Initial installs read from a clean, pinned Git commit. |
+| A skill or navigation folder already exists | Initial installs refuse collisions. Use `--plan-update` and the [update procedure](INSTALL.md#5-update-an-existing-install). |
+| AI tool does not discover skills | Confirm `.agents/skills/<name>/SKILL.md` exists, check the matching [adapter guide](adapters/README.md), and check `~/.agents/skills/` for user-level name collisions. |
+| Agent stops because context or checks are `(unknown)` | Tell the agent *"let's set up project context"* (runs `setup-context` / `onboard-codebase`) so owners, governance mode, and real commands are certified. |
+| `work_graph.py validate` rejects a `stable` doc | `status: stable` requires a human `verified` entry and zero `TBD` / `<placeholder>` markers. Keep drafts at `status: draft` or `review` until approved. |
+| `acceptance_guard.py` fails on a branch | A guarded acceptance/QA test was deleted, renamed, or weakened beyond removing a pending/skip marker. Revert or supply an authorized `--waived-by` / `qa-approved` waiver. |
+| An approval or test result shows as `stale` | Code changed after verification. Rerun checks on the current checkout and refresh `project-memory`. |
 
-## Frequently asked questions
+---
 
-### Is AI SDLC an application or an agent orchestration platform?
-
-Your AI coding client reads the skills, templates, profiles, and workflow documents in the product repository. Git and Python run the pack's installation and validation helpers.
-
-### How is this different from a prompt library?
-
-Skills have required inputs, named outputs, templates, handoff guidance, human decision points, and quality checks. Shared program context gives facts a single home, and artifact references connect work across roles.
-
-### Can I use it with an existing application?
-
-Yes. Install alongside existing product code and keep the project's commands, conventions, and documentation homes. Review collisions and merge missing context pointers using the [installation guide](INSTALL.md).
-
-### Do I need every skill for every change?
-
-Start with the skill that produces the next artifact. A small, clear change can go through `shape-work` or `implement-change`. A new initiative can start with discovery and follow the design workflow after requirements are approved.
-
-### Where should requirements, approvals, and status evidence live?
-
-Use the product's existing artifact homes and decision records. Link issues and reports to the canonical artifact, requirement or work ID, and relevant revision. Use the [artifact chain](docs/reference/artifact-chain.md) for default paths when a home is needed.
-
-## Validate the pack
-
-From this source repository:
+## Validate and contribute
 
 ```sh
 python3 scripts/check-pack.py
 ```
 
-The [source CI workflow](.github/workflows/check-pack.yml) runs the same command. It checks skill frontmatter, headings, quality bars, template links, workflow skill and profile assignments, adapter pointers, static evals, and regression tests for the installer, validator, and bundled evidence helpers. See [evaluation coverage and fixtures](evals/README.md) for examples you can exercise in the pilot.
+CI ([`.github/workflows/check-pack.yml`](.github/workflows/check-pack.yml)) runs the same command — checking structure, frontmatter, denylist, links, 37 static evals, and 76 tests covering the installer, validator, `memory.py`, `scan_repo.py`, `work_graph.py`, and `acceptance_guard.py`.
 
-Installed validation checks the actual skills, links, inventory, and pack-owned navigation against the source revision. Run it from a checkout that has the inventory's pinned commit available. Use `--expect-navigation` to require the profiles, playbooks, and workflows installed in the [quick start](#quick-start-install-into-a-product-repository).
-
-## Documentation and contributing
-
-- Read the [documentation index](docs/README.md) for the product rationale, architecture, design, and operating rules.
-- Use the [skill authoring standard](docs/reference/skill-standard.md), [agent profile standard](docs/reference/agent-standard.md), and [workflow standard](docs/reference/workflow-standard.md) when editing pack files.
-- Follow the [contributing guide](CONTRIBUTING.md) to propose a change with a real failed trace, preserve portability, and run the checks.
-- Open a [GitHub issue](https://github.com/rpraharaj/ai-sdlc/issues) with the skill name, source revision, input artifact type, and observed behavior.
-- Read the [changelog](CHANGELOG.md) before upgrading an installation.
+- [docs/README.md](docs/README.md) — full documentation index and [docs/how-to-use.md](docs/how-to-use.md) walkthrough.
+- [docs/reference/pilot.md](docs/reference/pilot.md) — supervised two-client pilot checklist.
+- [CONTRIBUTING.md](CONTRIBUTING.md) & [CHANGELOG.md](CHANGELOG.md) — contribution rules and release notes.
 
 ## License
 

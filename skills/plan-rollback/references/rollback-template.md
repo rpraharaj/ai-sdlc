@@ -1,3 +1,17 @@
+---
+type: rollback
+title: "Rollback: <what>"
+description: "<spoken rollback sentence, steps, data reversibility, and authorized operator>"
+status: draft
+tags: [rollback, release]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Rollback: <what>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent environments.

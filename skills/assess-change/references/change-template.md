@@ -1,3 +1,17 @@
+---
+type: govern
+title: "Change assessment: <slug>"
+description: "Scope, schedule, risk, and contract impact of a proposed change."
+status: draft
+tags: [govern, change]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Change assessment: <title>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent dates or capacity.

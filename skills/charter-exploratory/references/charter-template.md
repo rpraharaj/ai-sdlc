@@ -1,3 +1,17 @@
+---
+type: qa
+title: "Exploratory charter: <slug>"
+description: "Time-boxed exploratory testing charters and risk areas."
+status: draft
+tags: [qa, exploratory]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Charters: <slug>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent risks.

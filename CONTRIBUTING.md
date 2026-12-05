@@ -10,7 +10,7 @@ PRs and issues are welcome. This pack is procedures other programs will run — 
 
 ## How to change a skill
 
-Follow [docs/reference/skill-standard.md](docs/reference/skill-standard.md) and [docs/reference/portability.md](docs/reference/portability.md).
+Follow [docs/reference/skill-standard.md](docs/reference/skill-standard.md), [docs/reference/document-standard.md](docs/reference/document-standard.md) (for durable `docs/` artifact templates), and [docs/reference/portability.md](docs/reference/portability.md).
 
 A skill PR should include:
 
@@ -21,6 +21,8 @@ A skill PR should include:
 Rules that will get a PR sent back:
 
 - Vendor tool names or vendor-only frontmatter in `skills/` (those belong in `adapters/` as **pointers**, never a second `SKILL.md` body)
+- Client-specific `/<skill>` slash triggers in skill frontmatter descriptions
+- Durable `docs/` artifact templates missing OKF v0.3 frontmatter (`docs/reference/document-standard.md`)
 - Restating the glossary or Definition of Done inside a skill
 - Invented users, SLOs, or “typical” numbers in templates
 - Expand and contract of an artifact template in the same change
@@ -40,7 +42,7 @@ From the repo root:
 python3 scripts/check-pack.py
 ```
 
-It must exit 0. It includes static evals and the disposable-copy validator/installer regression suite (`scripts/test-check-pack.py`). New validator rules need both valid inputs and rejected mutations at the CLI boundary. CI runs the same command. That is the mechanical bar. Reviewers still apply the skill standard and portability denylist by reading the diff.
+It must exit 0. It includes structural validation, static evals (`scripts/check-evals.py`), and all five automated test suites (`scripts/test-check-pack.py`, `scripts/test-project-memory.py`, `scripts/test-scan-repo.py`, `scripts/test-work-graph.py`, and `scripts/test-acceptance-guard.py`). New validator rules need both valid inputs and rejected mutations at the CLI boundary. CI runs the same command. That is the mechanical bar. Reviewers still apply the skill standard, document standard, and portability denylist by reading the diff.
 
 ## Pull request
 

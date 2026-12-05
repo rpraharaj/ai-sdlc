@@ -1,3 +1,17 @@
+---
+type: design
+title: "UI spec: <slug>"
+description: "Screen flows, happy/empty/loading/error states, and accessibility traces."
+status: draft
+tags: [ui, design]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # UI spec: <title>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent journeys.

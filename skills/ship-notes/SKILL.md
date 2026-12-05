@@ -37,6 +37,8 @@ If this is not a git repo or the range is empty, **stop**.
 
 ## Procedure
 
+Use [project memory](../project-memory/SKILL.md) to cross-check linked work IDs and breaking/migration decisions in the range, and capture the release notes path once saved.
+
 1. `git log` / `git diff --stat` on the range.
 2. Detect format: `CHANGELOG.md` / fragments / host release body / reply-only Added/Changed/Fixed.
 3. Match heading, date, and version prefix from the last entry. Do not switch formats.

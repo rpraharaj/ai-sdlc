@@ -2,8 +2,7 @@
 name: write-spike
 description: >
   Time-box a technical question and state what will be thrown away.
-  Use when the user asks for a spike, spike brief, research ticket, or
-  /write-spike. Do not implement the production design. Do not invent
+  Use when the user asks for a spike, spike brief, or research ticket. Do not implement the production design. Do not invent
   the time box.
 license: MIT
 metadata:

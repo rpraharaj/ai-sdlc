@@ -1,3 +1,17 @@
+---
+type: govern
+title: "Status: <YYYY-MM-DD>"
+description: "Evidence-sourced delivery status with human-owned RAG rating."
+status: draft
+tags: [govern, status]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Status: <YYYY-MM-DD>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent progress.

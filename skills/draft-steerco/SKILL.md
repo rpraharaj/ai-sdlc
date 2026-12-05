@@ -2,8 +2,7 @@
 name: draft-steerco
 description: >
   Draft a steerco pack from status, RAID, and change assessments only.
-  Use when the user asks for a steerco deck, steering brief, or
-  /draft-steerco. Do not add facts that are not in those files. Do not
+  Use when the user asks for a steerco deck or steering brief. Do not add facts that are not in those files. Do not
   invent RAG.
 license: MIT
 metadata:

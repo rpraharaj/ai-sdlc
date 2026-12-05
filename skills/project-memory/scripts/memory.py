@@ -21,10 +21,13 @@ from urllib.parse import urlsplit
 
 STORE = ".agents/knowledge/records"
 KINDS = {"answer", "decision", "question", "document", "task", "implementation", "issue", "fix",
-         "review", "release", "checkpoint"}
+         "review", "release", "checkpoint", "lesson"}
 RELATIONS = {"informs", "constrains", "implements", "verifies", "fixes", "depends_on",
              "relates_to", "supersedes", "contains", "produced", "affects", "runs", "checks", "based_on"}
 EVENT_ID = re.compile(r"event:[0-9a-f]{64}")
+COMMIT_SHA = re.compile(r"[0-9a-f]{7,64}")
+SEVERITIES = {"S1", "S2", "S3", "S4"}
+PII_RE = re.compile(r"[\w.+-]+@[\w-]+\.[a-z]{2,}|\+\d[\d ()-]{8,}\d|\b\d{3}[ -]\d{3}[ -]\d{4}\b")
 REF = re.compile(r"[a-z][a-z0-9-]*:[^\s\x00-\x1f]+")
 REQUIREMENT_ID = re.compile(r"R-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*")
 REQUIREMENT_TABLE = re.compile(r"^ {0,3}\|\s*id\s*\|\s*statement\s*\|", re.IGNORECASE)
@@ -166,13 +169,20 @@ def list_field(value: dict, name: str) -> list:
 
 
 def capture_payload(raw: object) -> dict:
-    fields = {"work", "kind", "summary", "source", "paths", "artifacts", "links", "topic", "status", "supersedes"}
+    fields = {
+        "work", "kind", "summary", "source", "paths", "artifacts", "links",
+        "topic", "status", "supersedes", "severity", "blocks", "resolves",
+        "fix_commit", "regression_test", "contradicts",
+    }
     if not isinstance(raw, dict) or set(raw) - fields:
         raise ValueError("expected an object with documented capture fields")
     kind = raw.get("kind")
     if not isinstance(kind, str) or kind not in KINDS:
         raise ValueError("unknown record kind")
-    data = {"kind": kind, "work": work_ref(raw.get("work")), "summary": text(raw.get("summary"), "summary")}
+    summary = text(raw.get("summary"), "summary")
+    if PII_RE.search(summary):
+        raise ValueError("summary looks like personal data (email or phone); omit PII from project memory")
+    data = {"kind": kind, "work": work_ref(raw.get("work")), "summary": summary}
     if "source" in raw:
         data["source"] = source_ref(raw["source"])
     if kind == "decision":
@@ -187,8 +197,56 @@ def capture_payload(raw: object) -> dict:
             if status != "accepted" or not isinstance(item, str) or not EVENT_ID.fullmatch(item):
                 raise ValueError("only accepted decisions may supersede decision event IDs")
         data["supersedes"] = sorted(set(raw.get("supersedes", [])))
-    elif set(raw) & {"topic", "status", "supersedes"}:
-        raise ValueError("topic, status, and supersedes are decision fields")
+        if set(raw) & {"severity", "blocks", "resolves", "fix_commit", "regression_test"}:
+            raise ValueError("issue/fix fields are not valid on decision records")
+    elif kind == "issue":
+        if set(raw) & {"topic", "status", "supersedes", "fix_commit", "regression_test", "resolves"}:
+            raise ValueError("unsupported fields for issue record")
+        if "severity" in raw:
+            sev = raw["severity"]
+            if sev not in SEVERITIES:
+                raise ValueError("severity must be S1, S2, S3, or S4")
+            data["severity"] = sev
+        if "blocks" in raw:
+            data["blocks"] = sorted({reference(item) for item in list_field(raw, "blocks")})
+    elif kind == "fix":
+        if set(raw) & {"topic", "supersedes", "severity", "blocks"}:
+            raise ValueError("unsupported fields for fix record")
+        if "status" in raw:
+            if raw["status"] not in ("fixed", "verified"):
+                raise ValueError("fix status must be fixed or verified")
+            data["status"] = raw["status"]
+        if "fix_commit" in raw:
+            sha = text(raw["fix_commit"], "fix_commit", 64)
+            if not COMMIT_SHA.fullmatch(sha):
+                raise ValueError("fix_commit must be a 7-64 character lowercase hex commit SHA")
+            data["fix_commit"] = sha
+        if "regression_test" in raw:
+            data["regression_test"] = reference(raw["regression_test"])
+        if "resolves" in raw:
+            for item in list_field(raw, "resolves"):
+                if not isinstance(item, str) or not EVENT_ID.fullmatch(item):
+                    raise ValueError("resolves must contain event:<sha256> IDs")
+            data["resolves"] = sorted(set(raw["resolves"]))
+    elif kind == "review":
+        if set(raw) & {"topic", "status", "supersedes", "severity", "blocks", "fix_commit", "regression_test", "contradicts"}:
+            raise ValueError("unsupported fields for review record")
+        if "resolves" in raw:
+            for item in list_field(raw, "resolves"):
+                if not isinstance(item, str) or not EVENT_ID.fullmatch(item):
+                    raise ValueError("resolves must contain event:<sha256> IDs")
+            data["resolves"] = sorted(set(raw["resolves"]))
+    elif kind == "lesson":
+        if set(raw) & {"status", "supersedes", "severity", "blocks", "resolves", "fix_commit", "regression_test"}:
+            raise ValueError("unsupported fields for lesson record")
+        data["topic"] = text(raw.get("topic"), "lesson topic")
+        if "contradicts" in raw:
+            for item in list_field(raw, "contradicts"):
+                if not isinstance(item, str) or not EVENT_ID.fullmatch(item):
+                    raise ValueError("contradicts must contain lesson event:<sha256> IDs")
+            data["contradicts"] = sorted(set(raw["contradicts"]))
+    elif set(raw) & {"topic", "status", "supersedes", "severity", "blocks", "resolves", "fix_commit", "regression_test", "contradicts"}:
+        raise ValueError("topic, status, supersedes, severity, blocks, resolves, fix_commit, regression_test, and contradicts are restricted fields")
     data["paths"] = sorted({relpath(value) for value in list_field(raw, "paths")})
     artifacts = {}
     for item in list_field(raw, "artifacts"):
@@ -214,6 +272,10 @@ def capture_payload(raw: object) -> dict:
         links.add((reference(item["from"]), relation, reference(item["to"])))
     data["links"] = [{"from": start, "relation": relation, "to": end}
                      for start, relation, end in sorted(links)]
+    if kind == "fix" and data.get("status") == "verified":
+        has_test = bool(data.get("regression_test")) or any(l["relation"] == "verifies" for l in data["links"])
+        if not data.get("fix_commit") or not has_test:
+            raise ValueError("verified fix requires fix_commit and regression_test (or a verifies link)")
     return data
 
 
@@ -486,16 +548,44 @@ def project_view(root: Path, state: dict, records: list[dict], checks: list[dict
             edge(check["id"], "checks", commit, check["id"])
     changed = set(state["working_changes"]) | set(state["baseline_changes"])
     unlinked = [path for path in sorted(changed) if not covered[path] or file_state(root, path) not in covered[path]]
+    resolved_issues: set[str] = set()
+    for record in records:
+        rdata = record["data"]
+        if rdata.get("kind") == "review" or (rdata.get("kind") == "fix" and rdata.get("status") == "verified"):
+            for target in rdata.get("resolves", []):
+                resolved_issues.add(target)
+    open_blockers: dict[str, list[str]] = defaultdict(list)
+    open_severe_bugs: list[str] = []
+    for record in records:
+        ref = record["id"]
+        item = record["data"]
+        if item.get("kind") != "issue" or ref in resolved_issues:
+            continue
+        for blocked in item.get("blocks", []):
+            open_blockers[blocked].append(ref)
+        if item.get("severity") in {"S1", "S2"}:
+            open_severe_bugs.append(ref)
+    stale_evidence = sorted(
+        ref for ref, item in nodes.items()
+        if item.get("state") == "stale" or item.get("source_status") in {"changed", "missing"}
+    )
     return {"nodes": list(nodes.values()), "edges": edges, "unlinked_changes": unlinked,
             "decision_conflicts": conflicts, "artifact_conflicts": artifact_conflicts,
+            "open_blockers": {k: sorted(v) for k, v in sorted(open_blockers.items())},
+            "open_severe_bugs": sorted(open_severe_bugs),
+            "stale_evidence": stale_evidence,
             "missing_references": sorted(ref for ref, item in nodes.items() if item.get("state") == "missing"),
             "unverified_requirements": sorted(ref for ref, item in nodes.items()
                                               if ref.startswith("req:") and item.get("state") == "unverified"),
             "diagnostics": sorted(set(diagnostics))}
 
 
-def focus(view: dict, query: str, limit: int) -> dict:
-    index = {node["id"]: node for node in view["nodes"]}
+def focus(view: dict, query: str, limit: int, hops: int = 3, active_only: bool = False) -> dict:
+    index = {
+        node["id"]: node for node in view["nodes"]
+        if not (active_only and node.get("state") == "superseded")
+    }
+    edges = [edge for edge in view["edges"] if edge["from"] in index and edge["to"] in index]
     token = query.casefold()
     if query:
         exact = [ref for ref in index if ref.casefold() in {token, f"file:{token}"}]
@@ -504,13 +594,13 @@ def focus(view: dict, query: str, limit: int) -> dict:
     else:
         matched = [ref for ref in reversed(index) if not ref.startswith(("component:", "file:"))] or list(index)
     selected = set(matched[:limit])
-    for _ in range(3):
-        neighbors = {ref for edge in view["edges"] if (edge["source"] != "git:inventory" or token.startswith("component:"))
+    for _ in range(hops):
+        neighbors = {ref for edge in edges if (edge["source"] != "git:inventory" or token.startswith("component:"))
                      and (edge["from"] in selected or edge["to"] in selected)
                      for ref in (edge["from"], edge["to"])}
         selected.update(sorted(neighbors - selected)[:max(0, limit - len(selected))])
     return {**view, "nodes": [index[ref] for ref in sorted(selected)],
-            "edges": [edge for edge in view["edges"] if {edge["from"], edge["to"]} <= selected]}
+            "edges": [edge for edge in edges if {edge["from"], edge["to"]} <= selected]}
 
 
 def github_checks(repository: str, state: dict) -> list[dict]:
@@ -588,6 +678,44 @@ def mermaid(view: dict, state: dict) -> str:
     return "\n".join(lines)
 
 
+def dump_json(value: object, compact: bool = False) -> str:
+    return json.dumps(value, separators=(",", ":")) if compact else json.dumps(value, indent=2)
+
+
+def summarize_lessons(records: list[dict], min_confirmations: int = 3, promotable_only: bool = False) -> dict:
+    """Aggregate repo micro-skills (lessons): promote at >= min_confirmations distinct work IDs, retire on contradiction."""
+    retired: set[str] = set()
+    for rec in records:
+        if rec["data"].get("kind") == "lesson":
+            retired.update(rec["data"].get("contradicts", []))
+    by_topic: dict[str, dict] = {}
+    for rec in records:
+        item = rec["data"]
+        if item.get("kind") != "lesson" or rec["id"] in retired:
+            continue
+        topic = item["topic"]
+        bucket = by_topic.setdefault(topic, {"topic": topic, "summary": item["summary"], "works": set(), "events": []})
+        bucket["summary"] = item["summary"]
+        bucket["works"].add(item["work"])
+        bucket["events"].append(rec["id"])
+    entries = []
+    for topic in sorted(by_topic):
+        b = by_topic[topic]
+        count = len(b["works"])
+        promotable = count >= min_confirmations
+        if promotable_only and not promotable:
+            continue
+        entries.append({
+            "topic": topic,
+            "summary": b["summary"],
+            "confirmations": count,
+            "promotable": promotable,
+            "works": sorted(b["works"]),
+            "events": b["events"],
+        })
+    return {"min_confirmations": min_confirmations, "retired_count": len(retired), "lessons": entries}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -595,13 +723,20 @@ def main() -> int:
     new_id.add_argument("kind")
     entry = commands.add_parser("capture", help="capture a durable event from a JSON file or stdin (-)")
     entry.add_argument("input")
+    ls = commands.add_parser("lessons", help="list confirmed repo micro-skills (lessons) ready for promotion")
+    ls.add_argument("--promotable", action="store_true", help="only return lessons meeting confirmation threshold")
+    ls.add_argument("--min-confirmations", type=int, default=3)
+    ls.add_argument("--compact", action="store_true")
     for name in ("context", "graph", "check"):
         view = commands.add_parser(name)
         view.add_argument("--base", help="optional Git base for changes already committed on this branch")
         view.add_argument("--github", metavar="OWNER/REPO", help="read check runs from the existing GitHub CLI login")
+        view.add_argument("--compact", action="store_true", help="token-lean minified JSON output")
         if name != "check":
             view.add_argument("query", nargs="?", default="")
             view.add_argument("--limit", type=int, default=30)
+            view.add_argument("--hops", type=int, default=3, help="neighborhood hop depth around matched seeds")
+            view.add_argument("--active-only", action="store_true", help="prune superseded decisions from the returned view")
         if name == "graph":
             view.add_argument("--format", choices=("json", "mermaid"), default="json")
     test = commands.add_parser("test", help="run an existing check and record its exact checkout evidence")
@@ -625,6 +760,12 @@ def main() -> int:
             raw = json.load(sys.stdin) if args.input == "-" else json.loads(Path(args.input).read_text(encoding="utf-8"))
             print(json.dumps(capture(root, raw), indent=2))
             return 0
+        if args.action == "lessons":
+            if args.min_confirmations < 1:
+                raise ValueError("--min-confirmations must be positive")
+            records = read_records(root)
+            print(dump_json(summarize_lessons(records, args.min_confirmations, args.promotable), args.compact))
+            return 0
         if args.action == "test":
             return run_test(root, args)
         state = snapshot(root, args.base)
@@ -645,15 +786,18 @@ def main() -> int:
         if args.action == "check":
             report.pop("nodes")
             report.pop("edges")
-            print(json.dumps(report, indent=2))
+            print(dump_json(report, args.compact))
             return 1 if view["diagnostics"] or view["decision_conflicts"] or view["artifact_conflicts"] or unavailable else 0
-        if args.limit < 1:
-            raise ValueError("--limit must be positive")
-        selected = view if args.action == "graph" and not args.query else focus(view, args.query, args.limit)
+        if args.limit < 1 or args.hops < 1:
+            raise ValueError("--limit and --hops must be positive")
+        if args.action == "graph" and not args.query and not args.active_only:
+            selected = view
+        else:
+            selected = focus(view, args.query, args.limit, hops=args.hops, active_only=args.active_only)
         if args.action == "graph" and args.format == "mermaid":
             print(mermaid(selected, state))
         else:
-            print(json.dumps({**report, **selected}, indent=2))
+            print(dump_json({**report, **selected}, args.compact))
         return 0
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         print(f"project-memory: {exc}", file=sys.stderr)

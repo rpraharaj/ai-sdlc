@@ -1,0 +1,59 @@
+# Document standard (OKF-aligned)
+
+Project documents produced by this pack in a consuming repository (`docs/**` and `context/*.md`) follow the **Open Knowledge Format (OKF)** — plain Markdown files with standard YAML frontmatter — so both humans and AI agents can traverse, trust, and mechanically validate them without a database or proprietary SDK.
+
+*(Note: Skill files under `.agents/skills/*/SKILL.md` follow the [Agent Skills specification](skill-standard.md), not OKF.)*
+
+## OKF bundle layout
+
+A consuming repo's `docs/` directory is a traversable OKF knowledge bundle:
+
+- `docs/index.md` — bundle entry point listing canonical artifact homes (starter: `templates/docs-index.md`), including optional living homes for `docs/security/threat-model.md` and `docs/data/logical-model.md`.
+- Every artifact uses relative Markdown links (path-as-ID) to upstream and downstream documents.
+
+## Standard frontmatter
+
+Every enterprise artifact template starts with OKF-conformant YAML frontmatter:
+
+```yaml
+---
+type: prd                    # required by OKF: prd | requirements | architecture | design | decision | contract | nfr | task | runbook | rollback | evaluation | context | index
+title: "Checkout v2"         # human-readable title
+description: "Short abstract for agent relevance filtering."
+status: draft                # draft | review | stable | deprecated
+stale_after: "2027-01-01"    # optional ISO 8601 date for freshness checks (recommended for runbooks, context, evaluations, NFRs)
+tags: [checkout, payments]   # optional domain/subsystem labels
+sources:                     # optional upstream provenance
+  - path: docs/discover/2026-10-01-checkout.md
+    revision: "<git-sha>"
+generated:                   # present when drafted by an agent
+  by: "ai-session"
+  at: "2026-10-02"
+verified: []                 # human attestation entries: [{by: "<owner>", at: "YYYY-MM-DD", evidence: "<link-or-ref>"}]
+x-sdlc-id: "PRD-CHK-01"      # OKF x- extension namespace for SDLC metadata
+x-sdlc-work: "issue:CHK-42"  # shared work ID linking to project-memory
+---
+```
+
+### Task DAG extensions (`type: task`)
+
+Per-task spec files (and structured task batches) use OKF's `x-sdlc-*` extension namespace so the stdlib `work_graph.py` helper can compute `next`, `coverage`, `impact`, and Mermaid views without external YAML libraries:
+
+- `x-sdlc-id`: unique task ID (e.g. `TASK-CHK-01-01`)
+- `x-sdlc-kind`: `skeleton` | `dev` | `qa` | `gate` | `docs`
+- `x-sdlc-track`: `backend` | `web` | `mobile` | `data` | `infra` | `qa` | `fullstack`
+- `x-sdlc-task-status`: `draft` | `ready` | `in_progress` | `in_review` | `changes_requested` | `blocked` | `done`
+- `x-sdlc-depends-on`: list of upstream task IDs (must form an acyclic DAG)
+- `x-sdlc-covers`: list of requirement (`R-`) or scenario (`SC-`) IDs proven by this task
+- `x-sdlc-files-to-touch`: expected repository-relative paths (used to verify parallel-track safety)
+- `x-sdlc-evidence`: recorded commit SHAs, captured check commands/outputs, or report paths (required for `done`)
+
+## Anti-shortcut and trust rules
+
+Validated mechanically in consuming repos by `python3 .agents/skills/project-memory/scripts/work_graph.py validate`:
+
+1. **No self-certification:** An agent leaves `status: draft` or `status: review` and `verified: []`. Only human confirmation (per `context/decision-rights.md`, supporting both `solo-small-team` and `enterprise-multi-role` modes) populates `verified` and promotes a document to `status: stable`.
+2. **No placeholders in `stable` docs:** Unfilled angle-bracket prompts (`<title>`), `TBD`, or `(none yet)` fail validation on any `status: stable` document.
+3. **Explicit `n/a` with reason:** Keep every template heading. Unused sections are marked `n/a — <reason>`, never silently deleted.
+4. **Freshness (`stale_after`):** Expired `stale_after` dates surface as warnings/stale diagnostics so runbooks, evaluations, and context never rot silently.
+5. **Evidence before `done`:** A task with `x-sdlc-task-status: done` fails validation if `x-sdlc-evidence` is empty or if an open `S1`/`S2` bug or blocker references it in `project-memory`.

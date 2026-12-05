@@ -2,8 +2,7 @@
 name: diff-environments
 description: >
   Diff declared environments against what you can observe. Use when the
-  user asks for environment drift, env diff, config drift, or
-  /diff-environments. Do not invent production values. Do not change
+  user asks for environment drift, env diff, or config drift. Do not invent production values. Do not change
   any environment.
 license: MIT
 metadata:

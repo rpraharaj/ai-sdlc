@@ -2,8 +2,8 @@
 name: write-architecture
 description: >
   Write a system architecture document — boundaries, data, control flow,
-  and quality attributes. Use when the user asks for architecture,
-  system design of the durable shape, or /write-architecture. Do not
+  and quality attributes. Use when the user asks for architecture or
+  system design of the durable shape. Do not
   write product code. Do not architecture a local rename.
 license: MIT
 metadata:
@@ -42,6 +42,8 @@ If the ask is a single feature inside a settled system, say so and offer `write-
 - Irreversible vendor/store picks (draft options; `record-decision` after they choose)
 
 ## Procedure
+
+Use [project memory](../project-memory/SKILL.md) to recover the work ID, baseline evaluation, and prior ADRs, and capture the saved architecture document and revision.
 
 1. Read `AGENTS.md`. Map current apps, packages, stores from the tree.
 2. Find the home: first existing `docs/architecture/`, `docs/arch/`, `architecture/`, or a path `AGENTS.md` names. Name: `docs/architecture/<area>.md`.

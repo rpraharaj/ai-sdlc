@@ -2,8 +2,8 @@
 name: write-opportunity
 description: >
   Write a 1-2 page opportunity brief — problem, evidence, bets, non-goals,
-  and the ask. Use when the user wants an opportunity brief, a pitch, a
-  problem statement, or /write-opportunity. Do not write a PRD, requirements,
+  and the ask. Use when the user wants an opportunity brief, a pitch, or a
+  problem statement. Do not write a PRD, requirements,
   or product code.
 license: MIT
 metadata:
@@ -44,6 +44,8 @@ If there is **no** evidence — only a solution idea — stop and ask for the hu
 - Any numeric target that is not already measured
 
 ## Procedure
+
+Use [project memory](../project-memory/SKILL.md) to recall prior idea-brief answers and work ID, and capture the saved opportunity brief path under the same work ID.
 
 1. Read `AGENTS.md` if present. Read `context/` files it points at. Use terms as the glossary defines them.
 2. Find the home: first existing `docs/discover/`, a path `AGENTS.md` names, or offer to create `docs/discover/`.

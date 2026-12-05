@@ -1,3 +1,17 @@
+---
+type: design
+title: "Data migration plan: <slug>"
+description: "Expand-then-contract data migration phases, backfill, verification, and rollback."
+status: draft
+tags: [data, migration]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Migration: <title>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not combine expand and contract.

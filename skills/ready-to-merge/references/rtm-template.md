@@ -1,3 +1,17 @@
+---
+type: qa
+title: "Ready-to-merge: <id>"
+description: "Revision-bound verification verdict, check outputs, dispatches, and approvals."
+status: draft
+tags: [qa, ready-to-merge]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Ready to merge: yes | no
 
 - Mechanical:

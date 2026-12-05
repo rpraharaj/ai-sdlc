@@ -24,19 +24,19 @@ Role cards              which of the above a human should open
 | **Workflow** | A fixed multi-step path with a quality gate | A single skill already covers it |
 | **Role card** | Humans need a start-here page | You are tempted to encode the org chart as agents |
 
-## Context (always on)
+## Context (routed via AGENTS.md)
 
-Loaded through the consuming repo’s `AGENTS.md`. Keep `AGENTS.md` itself short: commands, do-not-edit paths, and **pointers** to:
+Pointed to from the consuming repo’s `AGENTS.md` and loaded selectively by work stage (so sessions load only the files needed for the current task rather than pasting every doc into every prompt). Keep `AGENTS.md` itself short: commands, first-session check, natural-conversation router, do-not-edit paths, and **pointers** to these OKF `type: context` files:
 
 | File | Owner | Contents |
 | --- | --- | --- |
-| `context/glossary.md` | BA + architect | Domain terms as **this program** uses them (20–40, not a thesaurus) |
+| `context/glossary.md` | BA + architect | Domain terms as **this program** uses them (20–40, not a thesaurus), with ontology-lite columns (`Source of truth`, `Not to be confused with`, `Status`) |
 | `context/systems-of-record.md` | PMO + architect | Tracker, wiki, git, design, CI, observability, identity — where truth lives |
 | `context/definition-of-done.md` | Eng + QA + DevOps | Story / release / hotfix done. Commands, not slogans |
-| `context/decision-rights.md` | Program manager | Who decides scope, date, architecture, go-live, prod access. What AI may draft vs what a human signs |
+| `context/decision-rights.md` | Program manager | Governance mode (`solo-small-team` or `enterprise-multi-role`), who decides scope, date, architecture, go-live, prod access, and what AI may draft vs what a human signs |
 | `context/environments.md` | DevOps | Dev / test / stage / prod, promotion path, who may deploy |
 
-`AGENTS.md` also records install / run / test / lint / typecheck / build for **that** repo. Never invent those commands in a skill.
+`AGENTS.md` also records install / run / test / lint / typecheck / build for **that** repo. Never invent those commands in a skill. For durable document structure (`docs/` artifacts and `docs/index.md`) and how repo graphs, work DAGs, and `.agents/knowledge/records/` project memory work alongside these layers, see [document-standard](document-standard.md) and [graphs-and-memory](graphs-and-memory.md).
 
 ## Skills (on demand)
 

@@ -42,14 +42,14 @@ A clear small change (one behavior, likely files obvious) does not need a shape 
 
 Use [project memory](../project-memory/SKILL.md) to retrieve the task, accepted decisions, and current unlinked changes before editing. Record actual changed paths and the requirements or issues they address at a meaningful checkpoint and before handoff.
 
-1. Read `AGENTS.md`. Use its commands.
+1. Read `AGENTS.md` and **only the task's subgraph** before editing: the task spec, linked requirements/contracts/ADRs (`work_graph.py impact` when present), `scan_repo.py impact` on target files, and active decisions/open issues (`memory.py context --active-only`). Use recorded commands from `AGENTS.md`.
 2. If the target has no runnable product yet, run `start-project` and verify the scaffold before implementing the shaped feature. Installed pack files and planning artifacts are bootstrap inputs. Hand off to the user if the scaffold needs a stack decision.
 3. If the request is vague, run `shape-work` and stop unless they already told you to implement the result.
 4. Load `../engineering-bar/SKILL.md`. Climb Minimum path. Search this repo for an existing helper first.
 5. Bug fix: find every caller; fix the shared cause once.
 6. Touch only files the request and its tests need. No drive-by refactors. Do not edit generated paths in `AGENTS.md`.
-   Preserve requirement/defect or shaped-work acceptance references through implementation and tests. Stop if the applicable approved baseline is missing, stale, or has unresolved blocking findings; check evidence using `context/decision-rights.md` when installed.
-7. Prove: focused test, then **Test**, then **Lint** / **Typecheck** if known. Never claim pass without this session’s output. Missing tests → `write-tests`. UI → `verify-ui`.
+   Preserve requirement/defect or shaped-work acceptance references through implementation and tests. Stop if the applicable approved baseline is missing, stale, or has unresolved blocking findings; check evidence using `context/decision-rights.md` when installed. When touching a high-fan-in module or certified glossary entity, check `scan_repo.py impact <path>` (if `onboard-codebase` is installed) and `context/glossary.md` so you do not break callers or conflate domain terms. When editing high-fan-in modules or certified domain entities named in `context/glossary.md`, check blast radius via `onboard-codebase`'s `scan_repo.py impact <path>` (if installed) and avoid silent cross-boundary coupling.
+7. Prove: focused test, then **Test**, then **Lint** / **Typecheck** if known. Never claim pass without this session’s output. Missing tests → `write-tests`. UI → `verify-ui`. **Loop limit:** after 3 failed fix or validator attempts on the same failure (or 2 failed review/QA rounds), stop, mark the task `blocked`, and escalate to the human owner with root-cause options instead of thrashing.
 8. Walk the diff against `engineering-bar`. Fix fails or get an explicit waiver.
 
 ## Output

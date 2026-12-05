@@ -37,6 +37,8 @@ Create one honest commit from what is actually in the tree. Do not push unless a
 
 ## Procedure
 
+Use [project memory](../project-memory/SKILL.md) to check for unlinked changes or pending memory records that belong in this commit.
+
 1. Inspect: `git status`, `git diff`, `git diff --cached`, `git log -8 --oneline`.
 2. Load `engineering-bar` Secret files. Any match → **stop**.
 3. Stage only files that belong to the request. Do not `git add .` unless they asked to commit all remaining changes and the secret check passed.

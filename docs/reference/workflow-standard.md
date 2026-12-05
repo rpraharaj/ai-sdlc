@@ -49,6 +49,8 @@ No orchestration language in this file.
 
 | Workflow | Steps (skill names) | Human gate |
 | --- | --- | --- |
+| `idea-to-production` | `shape-idea` → `setup-context` → `write-prd` → `write-design` → `start-project` → `write-dev-tasks` → `implement-change` → `ready-to-merge` → `setup-ci-cd` → `plan-rollback` → `cut-release` | Owner signs PRD, approach/stack, and go-live |
+| `onboard-repo` | `onboard-codebase` → `setup-context` → `project-memory` → `ready-to-merge` | Owner reviews baseline evaluation and certifies context |
 | `shape-initiative` | `write-opportunity` → `write-prd` → `write-requirements` | Product signs problem/success; business owner + BA accept requirements |
 | `design-initiative` | `write-architecture` (if shape changes) → `write-design` → `record-decision` → review → `write-dev-tasks` | Architect signs approach |
 | `deliver-slice` | `shape-work` → `implement-change` → `write-tests` → `review-change` → `ready-to-merge` | Author + reviewer |

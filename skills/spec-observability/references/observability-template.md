@@ -1,3 +1,17 @@
+---
+type: nfr
+title: "Observability spec: <slug>"
+description: "Logs, metrics, traces, and alert symptoms tied to systems of record."
+status: draft
+tags: [ops, observability]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Observability: <failure mode>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent vendors.

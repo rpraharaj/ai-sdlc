@@ -57,9 +57,9 @@ ai-sdlc/
   skills/
     <skill-name>/
       SKILL.md
-      references/           # templates, long notes (loaded on demand)
+      references/           # templates (OKF v0.3), long notes (loaded on demand)
       assets/               # only if a static file is required
-      scripts/              # only if a portable script is required
+      scripts/              # stdlib helpers: scan_repo.py, memory.py, work_graph.py, acceptance_guard.py
   agents/
     README.md
     <profile>.md            # capability envelope, Markdown
@@ -70,15 +70,24 @@ ai-sdlc/
     <role>.md               # human start-here
   adapters/
     README.md
-    claude/                 # pointers only
-    cursor/
-    copilot/
-    gemini/
+    antigravity/            # pointers only
+    claude/
     codex/
+    copilot/
+    cursor/
+    gemini/
+    kiro/
     generic/
   evals/                    # fixtures + static cases
-  templates/consuming-AGENTS.md
-  scripts/check-pack.py
+  templates/
+    consuming-AGENTS.md
+    docs-index.md
+  scripts/
+    check-pack.py           # structural validator + static evals + test runner
+    check-evals.py          # static eval suite
+    pack_files.py           # shared preset/file manifest
+    install-pack.py         # dry-run-first installer (--preset, --adapter, --plan-update)
+    test-*.py               # regression & helper unit suites
   docs/                     # this design set
 ```
 
@@ -86,12 +95,18 @@ ai-sdlc/
 
 ```text
 product/
-  AGENTS.md                 # pointers into context/ + engineering commands
-  context/                  # filled-in program facts
-  docs/prd|requirements|design|architecture|tasks|...
-  .agents/skills/
-    write-prd/SKILL.md      # installed from this pack
-    ...
+  AGENTS.md                 # natural-conversation router + selective context pointers + commands
+  context/                  # certified program facts (OKF type: context)
+  docs/
+    index.md                # living knowledge catalog
+    prd|requirements|design|architecture|tasks|...
+  .agents/
+    ai-sdlc-install.json    # provenance inventory (pack commit, preset, installed files)
+    skills/
+      write-prd/SKILL.md    # installed from this pack
+      ...
+    knowledge/records/      # append-only JSONL project memory (decisions, issues, lessons, checks)
+    cache/                  # gitignored incremental scan_repo.py cache
 ```
 
 Discovery: clients that follow the Agent Skills implementation guide scan `.agents/skills/` at project and user scope. Clients that also scan `.<vendor>/skills/` can keep a **symlink** from that folder to `../../.agents/skills/<name>` or to this pack. Procedure text is never duplicated.
@@ -102,12 +117,12 @@ Engineering skills (`implement-change`, `ready-to-merge`, …) live in this pack
 
 What a human or agent outside this repo sees:
 
-- `AGENTS.md` — always-on rules and pointers.
-- `.agents/skills/*/SKILL.md` — discovered by name + description; invoked by task match or `/<name>` where the client has slash commands.
+- `AGENTS.md` — always-on rules, first-session setup check, natural-conversation router, and selective context pointers.
+- `.agents/skills/*/SKILL.md` — discovered by name + description; triggered from natural conversation or by naming the skill directly.
 - `playbooks/<role>.md` — human navigation.
-- Artifact paths in the consuming repo (see [artifact chain](../reference/artifact-chain.md)).
+- Artifact paths in the consuming repo (see [artifact chain](../reference/artifact-chain.md) and [document standard](../reference/document-standard.md)).
 
-No HTTP API or runtime service. `scripts/install-pack.py` is a standard-library convenience for a dry-run-first, non-overwriting initial copy; usage, provenance, manual merge/update, and rollback are defined in [INSTALL.md](../../INSTALL.md). Consuming agents still read ordinary files.
+No HTTP API or runtime service. `scripts/install-pack.py` is a standard-library convenience for a dry-run-first, non-overwriting initial copy supporting `--preset minimal|starter|engineering|full`, `--adapter <client>`, `--navigation`, and read-only `--plan-update`; usage, provenance, manual merge/update, and rollback are defined in [INSTALL.md](../../INSTALL.md). Consuming agents still read ordinary files.
 
 ## Data and contracts
 
@@ -116,7 +131,9 @@ Contracts are file shapes, not schemas in a database.
 | Contract | Spec |
 | --- | --- |
 | Skill | [skill-standard](../reference/skill-standard.md) + [agentskills.io specification](https://agentskills.io/specification) |
-| Context | [layers](../reference/layers.md) — Markdown files named in `AGENTS.md` |
+| Context | [layers](../reference/layers.md) — OKF `type: context` Markdown files routed from `AGENTS.md` |
+| Durable documents & task DAG | [document-standard](../reference/document-standard.md) — OKF v0.3 frontmatter + `work_graph.py` invariants |
+| Graphs & project memory | [graphs-and-memory](../reference/graphs-and-memory.md) — `scan_repo.py`, `work_graph.py`, `memory.py` |
 | Agent profile | [agent-standard](../reference/agent-standard.md) |
 | Workflow | [workflow-standard](../reference/workflow-standard.md) |
 | Artifact types | [artifact-chain](../reference/artifact-chain.md) |
@@ -129,9 +146,9 @@ Expand then contract: add the shared path first; delete vendor copies of the sam
 2. Consuming repo updates its install (copy, submodule pin, or subtree).
 3. Human opens any compatible client in that repo.
 4. Client catalogs `name` + `description`.
-5. Human asks for the work or types `/write-requirements`.
-6. Client loads `SKILL.md`, which tells the agent to read `AGENTS.md` and the required previous artifact.
-7. Agent writes the next artifact into `docs/...` in the consuming repo.
+5. Human describes the work in natural language (for example, “Turn this PRD into requirements”) or names a skill directly.
+6. Client loads `SKILL.md`, which tells the agent to read `AGENTS.md`, the relevant `context/` files, the compact project-memory slice, and the required previous artifact.
+7. Agent writes the next OKF-formatted artifact into `docs/...` in the consuming repo and runs any bundled mechanical check (`work_graph.py`, `acceptance_guard.py`, `memory.py`).
 8. Human signs anything on the human-stop list.
 9. Status/RAID/release skills read git + tracker + CI; they do not invent progress.
 
@@ -161,7 +178,7 @@ n/a as a service. Progressive disclosure: short `SKILL.md`, long material in `re
 
 ## Observability
 
-n/a as a service. Static fixture graders live under `evals/` (`scripts/check-evals.py`). Live LLM runs against those fixtures are still human.
+n/a as a service. Static fixture graders live under `evals/` (`scripts/check-evals.py`), alongside automated unit/regression tests for the validator, installer, repo scanner, work graph, project memory, and acceptance guard (`scripts/test-*.py`). Live LLM runs against those fixtures are still human.
 
 ## Rollout and rollback
 
@@ -233,19 +250,19 @@ The following checks are required before a skill change is called done:
 - Blocking: none for writing more design docs.
 - Non-blocking:
   - First two clients for the install test.
-  - Whether a future update helper is justified by a real merge failure; initial non-overwriting installation is implemented in `scripts/install-pack.py`.
+  - Whether a future mutating update helper is justified by a real merge failure; initial non-overwriting installation, presets, adapter installation, and read-only `--plan-update` diff planning are implemented in `scripts/install-pack.py`.
 
 ## Delivery
 
 Ordered slices. Each must be independently reviewable. Detailed tickets live in a later task list.
 
-1. Documentation set — done.
-2. Wave 0 context templates — done.
-3. Wave 1 + Wave 2 + core engineering skills — done.
-4. Nine agent profiles + nine role cards — done.
-5. Markdown workflows — done.
-6. Pointer adapters — done (live two-client proof is still human).
-7. Static eval fixtures — done.
+1. Documentation set (including OKF document standard and graphs/memory architecture) — done.
+2. Wave 0 context templates (with ontology-lite glossary and governance modes) — done.
+3. Wave 1 + Wave 2 + core engineering + brownfield/greenfield onboarding skills — done.
+4. Nine agent profiles + six personas + nine role cards — done.
+5. Eight Markdown workflows (including `idea-to-production` and `onboard-repo`) — done.
+6. Pointer adapters (8 clients) + presets & `--plan-update` installer — done (live two-client proof is still human).
+7. Static eval fixtures + bundled stdlib helper test suites — done.
 
 ## Next
 

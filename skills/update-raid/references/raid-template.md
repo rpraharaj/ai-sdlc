@@ -1,3 +1,17 @@
+---
+type: govern
+title: "RAID log"
+description: "Sourced risks, assumptions, issues, and dependencies."
+status: draft
+tags: [govern, raid]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # RAID
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent owners, dates, or severity.

@@ -1,3 +1,17 @@
+---
+type: discover
+title: "Spike: <slug>"
+description: "Time-boxed technical investigation question, findings, and recommendation."
+status: draft
+tags: [spike, design]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Spike: <question>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent the time box.

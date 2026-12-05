@@ -2,8 +2,13 @@
 
 These rules apply in every session in this repository, in any coding agent.
 
+## How to work with the human
+
+- Let the human talk naturally; silently match requests to skills in `.agents/skills/` and run bundled helpers behind the scenes.
+- On first session with blank `context/`: if empty repo, guide `shape-idea` → `setup-context`; if existing codebase, offer `onboard-codebase` → `setup-context` before blind edits.
+
 - Do not claim tests, types, lint, or builds passed unless this session ran the command and captured the output.
-- Do not commit secrets, `.env` files, credentials, or private keys.
+- Do not commit secrets, `.env` files, credentials, private keys, or `.agents/cache/`.
 - Match this repository's tools and style. Do not introduce a new stack or formatter.
 - Smallest change that satisfies the request. Prefer reuse, the standard library, and native platform features over new code or new dependencies. No drive-by refactors.
 - Do not force-push shared branches. Do not amend other people's commits.
@@ -23,6 +28,7 @@ Run `ready-to-merge` before calling a change done. It applies `engineering-bar`.
 - **Lint:** (unknown)
 - **Typecheck:** (unknown)
 - **Build:** (unknown)
+- **Guarded acceptance tests:** (none)
 - **Layout:** (unknown)
 - **Do not edit:** (unknown)
 
@@ -36,8 +42,24 @@ See `context/glossary.md`; keep domain facts there.
 
 <!-- end-managed-by: explore-codebase-glossary -->
 
-## Program context
+## Program context (selective loading)
 
-Read `context/glossary.md`, `context/systems-of-record.md`, `context/definition-of-done.md`, `context/decision-rights.md`, and `context/environments.md` when installed. Missing facts stay unknown. The glossary has one home in `context/glossary.md`; do not maintain a second glossary here.
+Load only the context files your current stage needs (`glossary.md` + `definition-of-done.md` for coding/tests; `environments.md` + `decision-rights.md` for releases; `glossary.md` + `systems-of-record.md` for discovery/design). Load `context/decision-rights.md` and `context/environments.md` immediately whenever a task touches approvals, waivers, contracts, or deployment. Missing facts stay unknown. The glossary has one home in `context/glossary.md`; do not maintain a second glossary here.
 
-Replace `(unknown)` with commands evidenced by `explore-codebase` or the README / CI config. A planner may persist the proposed map; a verifier runs checks. Never infer pass from discovering a command. When updating an existing file, preserve its unmanaged text and context pointers. For legacy managed glossary blocks, move evidenced terms into `context/glossary.md` before replacing the duplicate block with a pointer.
+## Package instructions
+
+For each affected path, read the root and any nested `AGENTS.md` files that apply. Use the closest file for package-specific rules and keep all applicable repository-wide checks and approval gates. Run checks from their recorded working directories.
+
+## Skills
+
+Project skills live in `.agents/skills/`. Follow the matching skill when the task matches its `description`. Do not invent users, SLOs, vendors, or RAG status. If the previous artifact in the chain is missing, stop and name the skill that produces it. Approval evidence and waivers follow `context/decision-rights.md`.
+
+## Project memory & work graph
+
+Use `.agents/skills/project-memory/SKILL.md` before substantive work and at meaningful checkpoints (`--active-only --compact`). Reuse the task or issue ID across decisions, docs, code, tests, and reviews. Validate OKF frontmatter and task DAGs with `.agents/skills/project-memory/scripts/work_graph.py validate`, and surface recurring repo lessons via `memory.py lessons --promotable`.
+
+## Token & loop hygiene
+
+Read only the task's subgraph, redirect immediately on a repeated identical error (cap: 2 review rounds or 3 fix retries → `blocked` + escalate), keep failure excerpts focused on assertions/root frames instead of full passing logs, and keep `.agents/cache/` gitignored.
+
+Replace `(unknown)` with commands evidenced by `explore-codebase` / `onboard-codebase` or the README / CI config. A planner may persist the proposed map; a verifier runs checks. Never infer pass from discovering a command. When updating an existing file, preserve its unmanaged text and context pointers. For legacy managed glossary blocks, move evidenced terms into `context/glossary.md` before replacing the duplicate block with a pointer.

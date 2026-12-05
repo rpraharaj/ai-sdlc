@@ -1,3 +1,12 @@
+---
+type: context
+title: "Definition of done"
+description: "Required verification commands and release/hotfix acceptance criteria."
+status: draft
+tags: [context, quality]
+verified: []
+---
+
 # Definition of done
 
 Commands and observations, not slogans. Copy the exact commands from this consuming repo’s `AGENTS.md`. Write `(unknown)` if the repo has no command yet — do not invent `npm test`.

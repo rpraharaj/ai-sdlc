@@ -1,3 +1,17 @@
+---
+type: design
+title: "Design handoff: <slug>"
+description: "Mapping from design frames to reusable components and gaps."
+status: draft
+tags: [ui, handoff]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Design handoff: <slug>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent components.

@@ -93,10 +93,12 @@ This table is **guidance**, not a dependency list. Clients change. Prefer the cl
 
 | Client | Reads `AGENTS.md` | Typical extra instruction file | Skills discovery to aim at |
 | --- | --- | --- | --- |
+| Antigravity | Yes (native) | — | `.agents/skills/` (check workspace copy vs `~/.agents/skills/`) |
 | Codex | Yes (native) | — | `.agents/skills/` (and client-native dirs if documented) |
 | Cursor | Yes (commonly) | `.cursor/rules/*.mdc` | `.agents/skills/`, often also `.cursor/skills/` |
 | GitHub Copilot / VS Code | Yes (when enabled) | `.github/copilot-instructions.md` | `.agents/skills/` (VS Code quickstart uses this path) |
 | Claude Code | Version and instruction settings determine direct loading | `CLAUDE.md` with `@AGENTS.md` if needed | Link `.claude/skills/` entries to the canonical skill directories |
+| Kiro | Via steering pointer | `.kiro/steering/aisdlc.md` | `.agents/skills/` (or symlink `.kiro/skills/` where supported) |
 | Gemini CLI | Configurable (`context.fileName`) | `.gemini/settings.json` | Client skills dir + `.agents/skills/` where supported |
 | Windsurf, Goose, Amp, Factory, OpenCode, Roo, Grok, others | Varies | Varies | Prefer `.agents/skills/`; add a pointer adapter if needed |
 
@@ -118,7 +120,7 @@ If a host can fan-out sub-sessions, an adapter may automate the same steps. The 
 
 ## Progressive disclosure is part of portability
 
-Clients load `name` + `description` for every skill at startup, then the body on activation, then `references/` on demand. That behavior is in the spec. Skills that dump everything into `SKILL.md` hurt every client equally. Keep bodies short.
+Clients load `name` + `description` for every skill at startup, then the body on activation, then `references/` on demand. That behavior is in the spec. Skills that dump everything into `SKILL.md` hurt every client equally. Keep bodies short, use `--preset minimal` or `--preset starter` to keep startup catalogs lean, and pass `--compact` to bundled helpers when minimizing output tokens. Teams using clients with many host-level MCP tools may optionally run an external tool-pruning layer (such as `microsoft/TokenEconomizer`) alongside this pack without modifying canonical files.
 
 ## Validation
 

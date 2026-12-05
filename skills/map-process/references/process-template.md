@@ -1,3 +1,17 @@
+---
+type: concept
+title: "Process map: <slug>"
+description: "As-is and to-be process steps, handoffs, and system boundaries."
+status: draft
+tags: [process]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Process: <name>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent owners or systems.

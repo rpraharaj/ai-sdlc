@@ -1,3 +1,17 @@
+---
+type: discover
+title: "Idea brief: <slug>"
+description: "Short product idea brief with accepted decisions, evidence, assumptions, and one next action."
+status: draft
+tags: [discover, idea]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Idea brief
 
 Keep this short. Mark facts you cannot establish as `unknown`.

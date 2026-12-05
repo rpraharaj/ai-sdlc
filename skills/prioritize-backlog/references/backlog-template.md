@@ -1,3 +1,17 @@
+---
+type: discover
+title: "Backlog ranking: <YYYY-MM-DD>"
+description: "Ranked backlog options with explicit criteria and human-set priorities."
+status: draft
+tags: [discover, backlog]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Backlog rank: <YYYY-MM-DD>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent scores.

@@ -11,6 +11,8 @@ Keep every heading. Write `n/a` when a section does not apply. Do not invent ser
   - [Design](../design/2026-08-18-portable-pack.md)
   - [Layers](../reference/layers.md)
   - [Portability](../reference/portability.md)
+  - [Document standard](../reference/document-standard.md)
+  - [Graphs and memory](../reference/graphs-and-memory.md)
 
 ## Summary
 
@@ -43,7 +45,7 @@ This repo holds the operating system: `docs/`, `context/` templates, `skills/`, 
 
 **People:** program manager, project manager, product manager, business analyst, solution architect, UI developer, backend developer, QA, DevOps, enablement owner.
 
-**Runtimes (any one is enough):** an Agent Skills–compatible coding agent in a local or cloud workspace that can read the repo. Examples of clients that document support (not dependencies): Claude Code, Cursor, Codex, GitHub Copilot / VS Code, Gemini CLI, Windsurf, Goose, Amp, Factory, Grok, and others listed at [agentskills.io](https://agentskills.io/home) and [agents.md](https://agents.md/).
+**Runtimes (any one is enough):** an Agent Skills–compatible coding agent in a local or cloud workspace that can read the repo. Examples of clients that document support (not dependencies): Antigravity, Claude Code, Cursor, Codex, GitHub Copilot / VS Code, Gemini CLI, Kiro, Windsurf, Goose, Amp, Factory, Grok, and others listed at [agentskills.io](https://agentskills.io/home) and [agents.md](https://agents.md/).
 
 **External systems the pack talks *about*, not *as*:** work tracker, git host, CI, design tool, observability, chat. Named per program in context; reached via whatever the local agent already has (MCP, CLI). The pack does not ship those integrations.
 
@@ -53,13 +55,13 @@ This repo holds the operating system: `docs/`, `context/` templates, `skills/`, 
 
 | Boundary | What it is | Can fail / deploy apart |
 | --- | --- | --- |
-| **Context** | Always-on facts: glossary, systems of record, definition of done, decision rights, environments. Loaded via `AGENTS.md`. | Yes — a program can update context without changing skills. |
-| **Skills** | On-demand procedures. One skill = one artifact or one check. Agent Skills folders. | Yes — add/remove a skill without changing agents. |
+| **Context** | Program facts: glossary (with ontology-lite disambiguation), systems of record, definition of done, decision rights (`solo-small-team` or `enterprise-multi-role`), environments. Loaded selectively by stage via `AGENTS.md`. | Yes — a program can update context without changing skills. |
+| **Skills** | On-demand procedures. One skill = one artifact or one check. Agent Skills folders, including optional stdlib helper scripts (`scan_repo.py`, `memory.py`, `work_graph.py`, `acceptance_guard.py`). | Yes — add/remove a skill without changing agents. |
 | **Agent profiles** | Permission and tool envelopes (read / write docs / write code / execute / prod-gated). | Yes — same skills, different envelope. |
-| **Workflows** | Ordered skill sequences with human gates. Markdown playbooks. | Yes — optional; people can run skills one at a time. |
+| **Workflows** | Ordered skill sequences with human gates and bounded retry/review loops. Markdown playbooks. | Yes — optional; people can run skills one at a time. |
 | **Role cards** | Human index: which skills this role runs. | Yes — docs only; never executed as an agent. |
 | **Adapters** | Symlinks or one-line pointers for a specific client. | Yes — must not contain procedure text. |
-| **Core engineering skills** | Implement, test, review, merge, release, incident — folders under `skills/`. | Yes — same install path as program skills. |
+| **Core engineering skills** | Onboard, implement, test, review, merge, CI/CD, release, incident — folders under `skills/`. | Yes — same install path as program skills. |
 
 Things that are **not** boundaries: job titles, vendor products, individual teams.
 
@@ -69,9 +71,10 @@ There is no database. Durable data is files:
 
 | Kind | Owner | Moves how |
 | --- | --- | --- |
-| Program facts | Enablement + domain owners | Edited in `context/`; pointed to from `AGENTS.md` |
+| Program facts | Enablement + domain owners | Certified in `context/` (OKF `type: context`); routed selectively from `AGENTS.md` |
 | Procedures | Pack maintainers | Edited in `skills/<name>/SKILL.md` |
-| Artifacts a skill produces | The role that owns that artifact | Written into the *consuming* product repo (`docs/prd/`, etc.), not into this pack |
+| Artifacts a skill produces | The role that owns that artifact | Written into the *consuming* product repo (`docs/prd/`, `docs/tasks/`, `docs/index.md`, etc.) with [OKF v0.3 frontmatter](../reference/document-standard.md), not into this pack |
+| Graphs & project memory | Consuming repo contributors + agents | Structural repo graph (`scan_repo.py` + gitignored `.agents/cache/`), work-artifact DAG (`work_graph.py`), and append-only JSONL records under `.agents/knowledge/records/` (`memory.py`); see [graphs-and-memory](../reference/graphs-and-memory.md) |
 | Decision log / RAID / status | PMO | Consuming repo or agreed tracker; pack only defines shape |
 | Agent profile | Enablement | `agents/*.md` — capability, not persona prose |
 
@@ -81,12 +84,13 @@ One home per fact. Skills point at context; they do not restate the glossary or 
 
 There is no request server. Control flow is:
 
-1. Human states the work (or invokes a skill by name if the client supports it).
-2. Runtime discovers skills (catalog = name + description only).
-3. Runtime loads one `SKILL.md` when the task matches.
-4. Skill reads required inputs from the consuming repo. If missing, it **stops**.
-5. Skill writes or checks one artifact.
-6. Skill names the next skill. A workflow, if used, is just this sequence written down, with explicit human gates.
+1. Human states the work in natural language (or names a skill directly).
+2. Runtime reads `AGENTS.md` (including its first-session check and natural-conversation router) and discovers skills from `.agents/skills/` (catalog = name + description only).
+3. Runtime loads only the matching `SKILL.md` and the subgraph needed for that step: relevant `context/` files, current task + direct upstream/downstream dependencies, and the compact memory slice (`--hops`, `--active-only`).
+4. Skill reads required inputs from the consuming repo. If missing or unapproved, it **stops**.
+5. Skill writes or checks one artifact, running bundled mechanical guards where applicable (`scan_repo.py`, `work_graph.py validate`, `acceptance_guard.py`, `memory.py`).
+6. Bounded loops prevent runaway retries (max 2 review rounds per slice, max 3 fix retries per task before marking `blocked` and escalating to a human).
+7. Skill names the next skill. A workflow, if used, is just this sequence written down, with explicit human gates.
 
 Sync, human-paced. No background jobs in the pack itself.
 
@@ -100,7 +104,7 @@ Optional: Model Context Protocol servers the *host* already configured (tracker,
 
 ## Deployment and environments
 
-The pack is files in git. “Deploy” means: merge to the pack repo, pin a clean source commit, then install into a consuming repo’s `.agents/skills/` and commit the context pointers and provenance inventory. The initial helper refuses overwrites; updates merge local changes as described in `INSTALL.md`.
+The pack is files in git. “Deploy” means: merge to the pack repo, pin a clean source commit, then install into a consuming repo’s `.agents/skills/` (choosing a preset: `minimal`, `starter`, `engineering`, or `full`, plus optional `--adapter <client>` and `--navigation`) and commit the context pointers and provenance inventory (`.agents/ai-sdlc-install.json`). The initial helper refuses overwrites; updates inspect diffs with `--plan-update` and merge local changes as described in `INSTALL.md`.
 
 No regions, no runtime environment. Consuming programs have their own dev/test/stage/prod — described in *their* `context/environments.md`, not here.
 
@@ -160,7 +164,7 @@ Sticky choices that should get a one-page ADR if anyone later disagrees: skill i
 ## Risks and operability
 
 - Failure modes: a client ignores `.agents/skills/`; a skill invents facts; adapters drift; people bypass skills.
-- Observability: static fixture checks and negative validator/installer tests run today. Live artifact behavior is reviewed using the consuming-program pilot record.
+- Observability: static fixture checks (37 eval cases) plus unit and regression tests for the validator, installer, repo scanner, work-graph engine, project memory, and acceptance guard run today via `python3 scripts/check-pack.py`. Live artifact behavior is reviewed using the consuming-program pilot record.
 - Rollback: revert the pack commit in the consuming repo.
 - Disaster recovery (RPO/RTO if this repo has them): n/a
 

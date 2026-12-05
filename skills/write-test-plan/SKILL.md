@@ -2,8 +2,8 @@
 name: write-test-plan
 description: >
   Write test cases from requirements and contracts, each with data and
-  expected result. Use when the user asks for a test plan, test cases,
-  QA cases, or /write-test-plan. Do not invent requirements. Do not
+  expected result. Use when the user asks for a test plan, test cases, or
+  QA cases. Do not invent requirements. Do not
   implement product code.
 license: MIT
 metadata:

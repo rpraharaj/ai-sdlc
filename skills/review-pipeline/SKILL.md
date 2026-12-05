@@ -2,8 +2,8 @@
 name: review-pipeline
 description: >
   Review CI pipeline config for missing gates, secrets, and flakes —
-  from files you can read. Use when the user asks to review CI, review
-  the pipeline, or /review-pipeline. Do not invent jobs. Do not add YAML
+  from files you can read. Use when the user asks to review CI or review
+  the pipeline. Do not invent jobs. Do not add YAML
   unless asked to implement.
 license: MIT
 metadata:
@@ -41,7 +41,7 @@ If there is no CI file and no log, **stop**.
 
 1. Read `AGENTS.md` if present. Find CI configs (common names: `.github/workflows/`, `.gitlab-ci.yml`, `Jenkinsfile`, `azure-pipelines.yml`). Read what exists.
 2. Compare claimed checks in `AGENTS.md` to jobs you saw. Gaps are findings.
-3. Look for: secrets in the file, unbounded matrix, no test job, skip-on-failure of the required check.
+3. Look for: secrets in the file, unbounded matrix, no test job, skip-on-failure of the required check, and whether gates have planted-failure self-tests proving they actually fail on broken tests or weakened acceptance assertions.
 4. Find the home: `docs/ops/pipeline-review-YYYY-MM-DD.md`.
 5. Open [references/pipeline-review-template.md](references/pipeline-review-template.md). Copy every heading. Write `n/a` when unused.
 

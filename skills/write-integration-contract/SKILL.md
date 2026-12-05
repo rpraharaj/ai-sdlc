@@ -2,8 +2,8 @@
 name: write-integration-contract
 description: >
   Write an API, event, or file contract with compatibility rules. Use when
-  the user asks for an integration contract, API contract, event schema,
-  interface agreement, or /write-integration-contract. Do not implement.
+  the user asks for an integration contract, API contract, event schema, or
+  interface agreement. Do not implement.
   Do not break compatibility in the same change that adds a field.
 license: MIT
 metadata:

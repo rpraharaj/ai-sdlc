@@ -1,3 +1,17 @@
+---
+type: handoff
+title: "Handoff: <slug>"
+description: "Continuation brief with completed work, revision state, open items, and next step."
+status: draft
+tags: [handoff]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Handoff
 
 ## Goal

@@ -39,7 +39,7 @@ If you cannot name the command, **stop**.
 
 1. Identify the check from the log or workflow file.
 2. Reproduce locally with the same command or the closest AGENTS.md Test/Lint/Typecheck/Build.
-3. Fix the cause via `debug`. Forbidden: delete/skip/weaken the test, `continue-on-error`, `--no-verify` as the solution.
+3. Fix the cause via `debug`. Forbidden: delete/skip/weaken the test, `continue-on-error`, `--no-verify` as the solution. **Loop limit:** after 3 failed fix attempts on the same red check, stop, mark the task `blocked`, and escalate to the owner with root-cause options.
 4. Re-run the same local command. It must pass. Run neighboring checks if cheap.
 
 ## Output

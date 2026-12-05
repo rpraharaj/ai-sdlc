@@ -3,7 +3,7 @@ name: map-design-handoff
 description: >
   Map design frames to existing UI components and list gaps only. Use
   when the user asks for a design handoff, component map, Figma-to-code
-  map, or /map-design-handoff. Do not invent components. Do not implement.
+  map. Do not invent components. Do not implement.
 license: MIT
 metadata:
   pack: ai-sdlc

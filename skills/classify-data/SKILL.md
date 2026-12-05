@@ -3,7 +3,7 @@ name: classify-data
 description: >
   Classify data a change touches — PII, retention, residency — without
   inventing legal rules. Use when the user asks to classify data, mark
-  PII, data handling, or /classify-data. Do not write product code.
+  PII, or data handling. Do not write product code.
 license: MIT
 metadata:
   pack: ai-sdlc

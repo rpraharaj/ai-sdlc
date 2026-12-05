@@ -1,3 +1,17 @@
+---
+type: qa
+title: "UAT pack: <slug>"
+description: "User acceptance testing scenarios, sign-off criteria, and owners."
+status: draft
+tags: [qa, uat]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # UAT: <title>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent signers or live data.

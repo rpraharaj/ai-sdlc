@@ -1,3 +1,17 @@
+---
+type: task
+title: "Shaped slice: <slug>"
+description: "Single scoped work slice with in/out of scope and yes/no acceptance."
+status: draft
+tags: [task, slice]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Shaped work
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent acceptance or files.

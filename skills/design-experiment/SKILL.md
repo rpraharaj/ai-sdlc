@@ -3,7 +3,7 @@ name: design-experiment
 description: >
   Design an experiment with a hypothesis, an existing product metric,
   and a stop rule. Use when the user asks for an A/B test, experiment
-  design, hypothesis, or /design-experiment. Do not invent metrics or
+  design, or hypothesis. Do not invent metrics or
   baselines. Do not write product code.
 license: MIT
 metadata:

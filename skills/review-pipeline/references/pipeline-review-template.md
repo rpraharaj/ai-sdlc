@@ -1,3 +1,17 @@
+---
+type: evaluation
+title: "Pipeline review: <YYYY-MM-DD>"
+description: "CI pipeline gate, secret, flake, and self-test audit findings."
+status: draft
+tags: [ops, ci]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Pipeline review: <YYYY-MM-DD>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent jobs.

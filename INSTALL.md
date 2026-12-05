@@ -13,8 +13,10 @@ The installer requires Git and enforces a clean checkout rooted at the pack, for
 From this pack, with an existing product directory:
 
 ```sh
-python3 scripts/install-pack.py <product-repo> --navigation
+python3 scripts/install-pack.py <product-repo> --preset starter --navigation --adapter claude
 ```
+
+Choose a `--preset`: `minimal` (18 essential skills + all safety gates and helpers; smallest per-turn prompt footprint), `starter` (27 idea-to-production and brownfield onboarding skills), `engineering` (44 core engineering + onboarding + release skills), or `full` (all 71 skills; default when `--preset` is omitted). Add optional `--adapter <client>` (`antigravity`, `claude`, `codex`, `copilot`, `cursor`, `gemini`, `kiro`; repeatable) to wire non-overwriting client pointers. Add `.agents/cache/` to the product repo's `.gitignore` so local repo-graph caches are never committed.
 
 The default is a dry run. It checks collisions before copying anything. Inspect any existing skill with the same name, including user-level skills in each chosen client. Do not silently replace a team's procedures.
 
@@ -55,7 +57,7 @@ Follow [pilot.md](docs/reference/pilot.md) to verify actual client behavior, app
 The initial installer deliberately refuses repeat installs. Update through a reviewed product-repo diff:
 
 1. Keep the old source revision and `.agents/ai-sdlc-install.json`. Obtain the new reviewed source commit and run its checks.
-2. Compare each previously installed file against its recorded digest. Locally edited skill files need a three-way merge (old source, local copy, new source); do not overwrite them. Preserve filled context and existing `AGENTS.md`.
+2. Run `python3 scripts/install-pack.py <product-repo> --plan-update` (add `--json` for machine output) to compare each previously installed file against its recorded digest and classify files as already current, safe to update verbatim, new, removed, or locally modified needing a three-way merge (old source, local copy, new source). Do not overwrite locally modified files; preserve filled context and existing `AGENTS.md`.
 3. Stage new files and merge template additions. Retain old fields during expand-then-contract migration. Remove a retired skill only after checking references and local modifications.
 4. Review the merged content, then set the proposed inventory's `format` to `2` and `navigation` to `true` or `false` for the selected payload. Record the new clean source revision, all selected paths and current digests, and any preserved program-owned paths. Distinguish local merges from verbatim source copies in the update review. Run source checks with `--installed` against the proposed inventory, consuming-repo checks, and affected two-client smoke cases. Resolve any failures before committing the update.
 5. Commit the product update and provenance together. A failed update rolls back with that product commit; do not reset unrelated work.

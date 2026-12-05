@@ -1,3 +1,12 @@
+---
+type: context
+title: "Environments and promotion"
+description: "Real environments, deployment authority, commands/pipelines, and promotion rules."
+status: draft
+tags: [context, environments, release]
+verified: []
+---
+
 # Environments
 
 Promotion path for this program. Name real environments. Write `n/a` if a row does not exist. Do not invent a production URL or credentials.

@@ -13,7 +13,10 @@ from collections.abc import Collection
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from pack_files import NAVIGATION, is_secret_filename, payload_paths, program_owned, skill_names, tracked_paths
+from pack_files import (
+    NAVIGATION, PRESET_NAMES, is_secret_filename, payload_paths, program_owned,
+    skill_names, tracked_paths, workflow_names,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -61,6 +64,9 @@ WAVE2 = [
 CORE = [
     "project-memory",
     "shape-idea",
+    "setup-context",
+    "onboard-codebase",
+    "setup-ci-cd",
     "write-prd",
     "shape-work",
     "write-dev-tasks",
@@ -121,6 +127,8 @@ EXPECTED_PLAYBOOKS = [
 ]
 
 EXPECTED_WORKFLOWS = [
+    "idea-to-production",
+    "onboard-repo",
     "shape-initiative",
     "design-initiative",
     "deliver-slice",
@@ -130,10 +138,12 @@ EXPECTED_WORKFLOWS = [
 ]
 
 EXPECTED_ADAPTERS = [
+    "antigravity",
     "claude",
     "cursor",
     "copilot",
     "gemini",
+    "kiro",
     "codex",
     "generic",
 ]
@@ -181,12 +191,15 @@ NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 DENYLIST = [
     (re.compile(r"run_terminal_command"), "vendor tool name"),
     (re.compile(r"spawn_subagent"), "vendor tool name"),
+    (re.compile(r"\brun_command\b"), "vendor tool name"),
+    (re.compile(r"\bview_file\b"), "vendor tool name"),
+    (re.compile(r"\bwrite_to_file\b"), "vendor tool name"),
+    (re.compile(r"\bmcp__[a-z0-9_]+"), "vendor tool name"),
     (re.compile(r"^disable-model-invocation\s*:", re.M), "vendor frontmatter"),
     (re.compile(r"^when-to-use\s*:", re.M), "vendor frontmatter"),
     (re.compile(r"^user-invocable\s*:", re.M), "vendor frontmatter"),
-    (re.compile(r"You are Grok", re.I), "vendor persona"),
-    (re.compile(r"You are Claude", re.I), "vendor persona"),
-    (re.compile(r"You are Copilot", re.I), "vendor persona"),
+    (re.compile(r"^alwaysApply\s*:", re.M), "vendor frontmatter"),
+    (re.compile(r"You are (?:Grok|Claude|Copilot|Cursor|Antigravity|Kiro|Codex|Gemini)\b", re.I), "vendor persona"),
 ]
 
 SCAN_DIRS = ("skills", "context", "templates", "agents", "playbooks", "workflows")
@@ -199,7 +212,9 @@ PROFILE_REQUIREMENTS = {
     "write-tests": {"implementer"}, "implement-change": {"implementer"},
     "ready-to-merge": {"verifier"}, "cut-release": {"releaser"},
     "review-change": {"reviewer"}, "review-architecture": {"reviewer"},
-    "write-status": {"coordinator"}, "explore-codebase": {"explore"}, "a11y-pass": {"reviewer"},
+    "write-status": {"coordinator"}, "explore-codebase": {"explore"},
+    "onboard-codebase": {"explore"}, "setup-context": {"planner"},
+    "setup-ci-cd": {"implementer", "releaser"}, "a11y-pass": {"reviewer"},
 }
 
 
@@ -504,6 +519,9 @@ def check_installed(target: Path, errors: list[str], expect_navigation: bool = F
             navigation = any(rel.partition("/")[0] in NAVIGATION for rel in entries)
         if not isinstance(navigation, bool):
             raise ValueError("expected a navigation selection in format 2 inventory")
+        preset = data.get("preset", "full")
+        if preset not in PRESET_NAMES:
+            raise ValueError(f"unsupported preset in inventory: {preset!r}")
         if expect_navigation and not navigation and data["format"] == 2:
             errors.append("installed pack: navigation was expected but the inventory records navigation=false")
         navigation = navigation or expect_navigation
@@ -511,8 +529,9 @@ def check_installed(target: Path, errors: list[str], expect_navigation: bool = F
             tracked = tracked_paths(ROOT, revision + "^{commit}")
         except (OSError, subprocess.SubprocessError) as exc:
             raise ValueError(f"source commit {revision} is unavailable in the pack checkout") from exc
-        expected = payload_paths(tracked, navigation)
-        pinned_skills = sorted(skill_names(tracked))
+        expected = payload_paths(tracked, navigation, preset)
+        pinned_skills = sorted(skill_names(tracked, preset))
+        pinned_workflows = sorted(workflow_names(tracked, preset))
         covered = entries.keys() | preserved_paths
         for rel in sorted(covered - expected.keys()):
             errors.append(f"installed pack: unexpected inventory path {rel}")
@@ -544,7 +563,7 @@ def check_installed(target: Path, errors: list[str], expect_navigation: bool = F
     navigation_sections = (
         ("agents", EXPECTED_AGENTS, AGENT_SNIPPETS, "agent"),
         ("playbooks", EXPECTED_PLAYBOOKS, PLAYBOOK_SNIPPETS, "playbook"),
-        ("workflows", EXPECTED_WORKFLOWS, WORKFLOW_SNIPPETS, "workflow"),
+        ("workflows", pinned_workflows, WORKFLOW_SNIPPETS, "workflow"),
     )
     for name, names, snippets, label in navigation_sections:
         if not navigation:
@@ -575,6 +594,9 @@ def main() -> int:
     if not args.structure_only:
         run_check(ROOT / "scripts/check-evals.py", [], errors)
         run_check(ROOT / "scripts/test-project-memory.py", [], errors)
+        run_check(ROOT / "scripts/test-scan-repo.py", [], errors)
+        run_check(ROOT / "scripts/test-work-graph.py", [], errors)
+        run_check(ROOT / "scripts/test-acceptance-guard.py", [], errors)
         run_check(ROOT / "scripts/test-check-pack.py", [], errors, timeout=120)
     if errors:
         print(f"check-pack: {len(errors)} failure(s)")

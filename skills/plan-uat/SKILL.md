@@ -2,8 +2,8 @@
 name: plan-uat
 description: >
   Plan user acceptance testing — scope, data, scripts, and exit criteria.
-  Use when the user asks for a UAT plan, acceptance scripts, business
-  test pack, or /plan-uat. Do not invent sign-off. Do not write product code.
+  Use when the user asks for a UAT plan, acceptance scripts, or business
+  test pack. Do not invent sign-off. Do not write product code.
 license: MIT
 metadata:
   pack: ai-sdlc

@@ -3,7 +3,7 @@ name: assess-change
 description: >
   Assess impact of a scope, date, or design change against current
   artifacts. Use when the user asks for a change request, impact
-  assessment, re-plan, or /assess-change. Do not accept the change.
+  assessment, or re-plan. Do not accept the change.
   Do not invent capacity or dates.
 license: MIT
 metadata:

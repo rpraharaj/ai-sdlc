@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Regression tests for skills/onboard-codebase/scripts/scan_repo.py."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SCAN = ROOT / "skills/onboard-codebase/scripts/scan_repo.py"
+
+
+def run_scan(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(SCAN), *args, "--root", str(repo)],
+        capture_output=True, text=True, timeout=30,
+    )
+
+
+def build_sample_repo(base: Path) -> Path:
+    (base / "packages/core").mkdir(parents=True)
+    (base / "packages/api").mkdir(parents=True)
+    (base / "packages/web").mkdir(parents=True)
+    (base / "packages/api/tests").mkdir(parents=True)
+    (base / ".github/workflows").mkdir(parents=True)
+    (base / "docs/adr").mkdir(parents=True)
+    (base / "docs/adr/0001-init.md").write_text("# ADR 0001\n", encoding="utf-8")
+
+    (base / "package.json").write_text(json.dumps({
+        "name": "sample-monorepo",
+        "workspaces": ["packages/*"],
+        "scripts": {"test": "pytest", "lint": "ruff check ."},
+    }), encoding="utf-8")
+    (base / "README.md").write_text("Run `npm run old-test` locally.\n", encoding="utf-8")
+    (base / ".github/workflows/ci.yml").write_text(
+        "jobs:\n  test:\n    steps:\n      - run: pytest -q\n", encoding="utf-8"
+    )
+    (base / ".env").write_text("SECRET_TOKEN=do-not-read-me\n", encoding="utf-8")
+    (base / ".env.example").write_text("DATABASE_URL=\nAPP_ENV=dev\n", encoding="utf-8")
+    (base / "packages/core/db.py").write_text("def connect():\n    return True\n", encoding="utf-8")
+    (base / "packages/core/auth.py").write_text("from packages.core import db\n", encoding="utf-8")
+    (base / "packages/api/orders.py").write_text(
+        "from packages.core import db, auth\n", encoding="utf-8"
+    )
+    (base / "packages/api/billing.py").write_text(
+        "from packages.core import db\nfrom packages.api import orders\n", encoding="utf-8"
+    )
+    (base / "packages/api/tests/test_orders.py").write_text(
+        "from packages.api import orders\n", encoding="utf-8"
+    )
+    # Cross-boundary JS import in web
+    (base / "packages/web/shared.ts").write_text("export const x = 1;\n", encoding="utf-8")
+    (base / "packages/web/app.ts").write_text("import { x } from './shared';\n", encoding="utf-8")
+    (base / "packages/web/leak.py").write_text("from packages.core import db\n", encoding="utf-8")
+    (base / "packages/api/schema.sql").write_text("CREATE TABLE orders (id INT);\n", encoding="utf-8")
+    return base
+
+
+class ScanRepoTests(unittest.TestCase):
+    def test_scan_graph_god_nodes_drift_and_secret_exclusion(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = build_sample_repo(Path(tmp))
+            res = run_scan(repo, "scan")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            data = json.loads(res.stdout)
+            self.assertEqual(data["summary"]["languages"]["python"], 6)
+            self.assertEqual(data["summary"]["languages"]["typescript"], 2)
+            # Secret file is never scanned or leaked; .env.example keys ARE extracted
+            self.assertNotIn("do-not-read-me", res.stdout)
+            self.assertNotIn(".env", data["nodes"])
+            self.assertEqual(data["env_example_keys"][0]["keys"], ["APP_ENV", "DATABASE_URL"])
+            # God node is packages/core/db.py (highest fan-in)
+            self.assertEqual(data["god_nodes"][0]["node"], "packages/core/db.py")
+            self.assertGreaterEqual(data["god_nodes"][0]["in_degree"], 3)
+            # Surprising cross-boundary edge from packages/web to packages/core detected
+            self.assertTrue(any(
+                e["from"] == "packages/web/leak.py" and e["to"] == "packages/core/db.py"
+                for e in data["surprising_connections"]
+            ))
+            # CI vs README drift detected as AMBIGUOUS
+            self.assertTrue(data["command_drift"])
+            self.assertEqual(data["command_drift"][0]["status"], "AMBIGUOUS")
+            # Untested areas includes packages/core and packages/web, not packages/api
+            self.assertIn("packages/core", data["untested_areas"])
+            self.assertIn("packages/web", data["untested_areas"])
+            self.assertNotIn("packages/api", data["untested_areas"])
+            # Schemas and doc homes discovered
+            self.assertTrue(any(s["path"] == "packages/api/schema.sql" for s in data["schemas"]))
+            self.assertIn("docs", data["doc_homes"])
+
+    def test_impact_path_report_mermaid_and_scope(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = build_sample_repo(Path(tmp))
+            imp = run_scan(repo, "impact", "packages/core/db.py", "--hops", "2")
+            self.assertEqual(imp.returncode, 0, imp.stderr)
+            imp_data = json.loads(imp.stdout)
+            self.assertTrue(imp_data["is_god_node"])
+            callers = {item["node"] for item in imp_data["impacted_dependents"]}
+            self.assertIn("packages/api/orders.py", callers)
+            self.assertIn("packages/api/billing.py", callers)
+
+            pth = run_scan(repo, "path", "packages/api/billing.py", "packages/core/auth.py")
+            self.assertEqual(pth.returncode, 0, pth.stderr)
+            pth_data = json.loads(pth.stdout)
+            self.assertTrue(pth_data["found"])
+            self.assertEqual(
+                pth_data["path"],
+                ["packages/api/billing.py", "packages/api/orders.py", "packages/core/auth.py"],
+            )
+
+            rep = run_scan(repo, "report")
+            self.assertEqual(rep.returncode, 0, rep.stderr)
+            self.assertIn("## God Nodes", rep.stdout)
+            self.assertIn("CI vs README drift", rep.stdout)
+
+            mmd = run_scan(repo, "mermaid")
+            self.assertEqual(mmd.returncode, 0, mmd.stderr)
+            self.assertTrue(mmd.stdout.startswith("flowchart LR"))
+
+            scoped = run_scan(repo, "scan", "--scope", "packages/web")
+            self.assertEqual(scoped.returncode, 0, scoped.stderr)
+            scoped_data = json.loads(scoped.stdout)
+            self.assertEqual(scoped_data["scope"], "packages/web")
+            self.assertTrue(all(n.startswith("packages/web/") for n in scoped_data["nodes"]))
+
+    def test_incremental_cache_is_opt_in_and_reused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = build_sample_repo(Path(tmp))
+            cache = Path(".agents/cache/repo-graph.json")
+            # Read-only by default: cache file is not created without --write-cache
+            res1 = run_scan(repo, "scan", "--cache", str(cache))
+            self.assertEqual(res1.returncode, 0, res1.stderr)
+            self.assertFalse((repo / cache).exists())
+
+            # With --write-cache, cache is persisted and reused on second scan
+            res2 = run_scan(repo, "scan", "--cache", str(cache), "--write-cache")
+            self.assertEqual(res2.returncode, 0, res2.stderr)
+            self.assertTrue((repo / cache).is_file())
+            self.assertEqual(json.loads(res2.stdout)["summary"]["cache_hits"], 0)
+
+            res3 = run_scan(repo, "scan", "--cache", str(cache))
+            self.assertEqual(res3.returncode, 0, res3.stderr)
+            self.assertEqual(json.loads(res3.stdout)["summary"]["cache_hits"], 8)
+
+    def test_tsconfig_path_alias_and_compact_output(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / "web/src/lib").mkdir(parents=True)
+            (repo / "web/src/pages").mkdir(parents=True)
+            (repo / "web/tsconfig.json").write_text(
+                '// comment\n{"compilerOptions": {"baseUrl": ".", "paths": {"@/*": ["src/*"],}}}\n',
+                encoding="utf-8",
+            )
+            (repo / "web/src/lib/auth.ts").write_text("export const ok = true;\n", encoding="utf-8")
+            (repo / "web/src/pages/home.tsx").write_text("import { ok } from '@/lib/auth';\n", encoding="utf-8")
+            res = run_scan(repo, "scan")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            data = json.loads(res.stdout)
+            self.assertTrue(any(
+                e["from"] == "web/src/pages/home.tsx" and e["to"] == "web/src/lib/auth.ts"
+                for e in data["edges"]
+            ))
+            compact = run_scan(repo, "scan", "--compact")
+            self.assertEqual(compact.returncode, 0, compact.stderr)
+            cdata = json.loads(compact.stdout)
+            self.assertNotIn("nodes", cdata)
+            self.assertNotIn("edges", cdata)
+            self.assertLess(len(compact.stdout), len(res.stdout))
+
+
+if __name__ == "__main__":
+    unittest.main()

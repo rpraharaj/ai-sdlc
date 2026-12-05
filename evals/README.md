@@ -10,13 +10,16 @@ python3 scripts/check-evals.py
 
 ## What is automated
 
-- Skill bodies still contain the refuse language named in [cases.json](cases.json) (`stop`, next skill, `unknown`).
-- “Good” fixtures have the headings a stranger would need.
-- “Bad” fixtures keep their `eval-fail` markers so we do not accidentally clean them into passing docs.
-
-The source validator also runs negative CLI regression tests in `scripts/test-check-pack.py`: forbidden or malformed frontmatter, broken references, unknown workflow skills/profiles, incompatible test authorship, missing quality bars, and non-overwriting installation. Initial-install tests use disposable clean Git snapshots and verify ignored-file exclusion, tracked-secret refusal, dirty/unversioned-source refusal, and retained regular assets. Installed-content tests refresh inventory digests before checking invalid skills/workflows so a matching digest cannot conceal a bad merge.
-
-Installed-inventory tests also cover missing navigation rows and files, the legacy navigation flag, and the expected file set after a pin changes during an upgrade.
+- **Static eval cases (`evals/cases.json`, 37 cases):**
+  - Skill bodies keep required refusal and guardrail instructions (`stop`, next skill, `unknown`, loop limits, `acceptance_guard.py`, Journey Gap Triage, and onboarding/context/CI-CD checks for `onboard-codebase`, `setup-context`, and `setup-ci-cd`).
+  - “Good” fixtures keep the headings a stranger would need.
+  - “Bad” fixtures keep their `eval-fail` markers so we do not accidentally clean them into passing docs.
+- **Validator & installer regressions (`scripts/test-check-pack.py`):** forbidden or malformed frontmatter, broken references, unknown workflow skills/profiles, incompatible test authorship, missing quality bars, non-overwriting installation, `--preset` (`minimal`/`starter`/`engineering`/`full`), `--adapter`, read-only `--plan-update`, ignored-file exclusion, tracked-secret refusal, dirty/unversioned-source refusal, retained regular assets, refreshed inventory digests, navigation rows/files, and pin upgrades.
+- **Bundled stdlib helper suites:**
+  - `scripts/test-project-memory.py` — `--hops`, `--active-only`, `stale_evidence`, PII guard, resolution parity (`review` / `verified` `fix`), confirmed micro-skills (`kind: "lesson"` + `lessons --promotable`), and `--compact`.
+  - `scripts/test-scan-repo.py` — multi-language AST/import graph, God Nodes, clusters, CI-vs-README drift, `--scope`, `--cache`/`--write-cache`, and `--compact`.
+  - `scripts/test-work-graph.py` — OKF work-graph `validate`, `next`, `coverage`, `impact`, `view`, `status: stable` / `done` evidence gates, and cycle detection.
+  - `scripts/test-acceptance-guard.py` — guarded acceptance/QA test anti-tamper checks and explicit human waiver handling.
 
 ## What is not automated
 

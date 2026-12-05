@@ -1,0 +1,158 @@
+# Graphs and project memory
+
+How AI SDLC gives AI coding agents accurate structural awareness and durable institutional memory — using only Git, Markdown, and the Python standard library (zero databases, zero vector stores, zero external packages).
+
+---
+
+## 1. The Two-Graph model
+
+AI SDLC separates **what the codebase looks like right now** from **why decisions were made and what was verified**:
+
+```mermaid
+flowchart LR
+  Code["Source code, manifests,\nCI configs & schemas"] --> Scan["scan_repo.py\n(Codebase Graph)"]
+  Scan --> Cache[".agents/cache/repo-graph.json\n(optional, gitignored)"]
+  Scan --> Eval["docs/architecture/\nbaseline-evaluation.md"]
+
+  Docs["OKF docs & tasks\n(docs/** & context/*.md)"] --> WG["work_graph.py\n(OKF & Task DAG)"]
+  MemStore[".agents/knowledge/records/*.json\n(committed, content-addressed)"] --> Mem["memory.py\n(Project Memory)"]
+  MemStore --> WG
+  Git["Git HEAD + working tree\ncontent fingerprint"] --> Mem
+
+  Scan --> Agent["Coding agent\n(reads ONLY task subgraph)"]
+  WG --> Agent
+  Mem --> Agent
+```
+
+| Dimension | Graph 1: Codebase Graph (`scan_repo.py`) | Graph 2a: Project Memory (`memory.py`) | Graph 2b: OKF Work Graph (`work_graph.py`) |
+| --- | --- | --- | --- |
+| **Question answered** | *What exists, what depends on what, and what is the blast radius?* | *What was decided, what failed, what passed on this exact checkout?* | *Which docs are certified/stale, what is the next unblocked task, and what is covered?* |
+| **Source of truth** | Live repository files (AST, imports, manifests, CI, schemas, Git log) | Immutable JSON event files in `.agents/knowledge/records/` | OKF YAML frontmatter + Markdown links in `docs/**` and `context/*.md` |
+| **Storage in Git** | Generated on demand; optional cache in `.agents/cache/` (**gitignored**) | **Committed** alongside code in normal PRs/commits | **Never committed** as a giant JSON blob; computed on demand in milliseconds |
+| **Execution profile** | `explore` (read-only by default; `--write-cache` is opt-in) | `planner` / `implementer` / `verifier` (read-only `context` allowed in `explore`/`reviewer`) | Any profile (strictly read-only) |
+
+### Why this design (key invariants)
+- **No committed `work-graph.json` blob:** Committing a generated multi-megabyte graph file creates massive diff churn and merge conflicts on every PR. Generating views on demand keeps Git clean.
+- **Content-addressed per-event files (`event:<sha256>.json`), not sequential JSONL:** Two developers or parallel worktrees capturing decisions simultaneously will never collide on `DEC-0042` or conflict on the last line of a shared log file. Repeating an identical capture is idempotent.
+- **No vector store / fuzzy RAG chunking:** Deterministic edges (AST imports, typed `req:`/`file:`/`event:` references, `x-sdlc-depends-on`) give exact blast radius and provable traceability.
+
+---
+
+## 2. Storage layout and Git policy (in a consuming repo)
+
+| Path | Committed in Git? | Purpose |
+| --- | --- | --- |
+| `.agents/knowledge/records/<sha256>.json` | **Yes** | Immutable, content-addressed project memory events (decisions, links, test runs, issues, fixes, lessons) |
+| `.agents/cache/repo-graph.json` | **No (`.gitignore`)** | Optional local incremental file-hash cache for fast repeated `scan_repo.py` runs |
+| `docs/index.md`, `docs/**`, `context/*.md` | **Yes** | OKF-aligned human- and agent-readable specs, task DAGs, and certified program context |
+| `.agents/ai-sdlc-install.json` | **Yes** | Pack provenance inventory (pinned source commit, preset, navigation selection, SHA-256 digests) |
+
+---
+
+## 3. Graph 1 — Codebase Graph (`scan_repo.py`)
+
+Location in an installed product repo: `.agents/skills/onboard-codebase/scripts/scan_repo.py`
+
+### What it parses (100% Python stdlib)
+- **Languages & imports:** Python (`ast`, including `from pkg import submodule`), JavaScript/TypeScript (relative imports + `tsconfig.json`/`jsconfig.json` `compilerOptions.paths` aliases like `@/*` and `~/*`), Kotlin & Java (including `src/main/{kotlin,java}` and semicolon-optional Kotlin imports), Go, Rust, C#, Ruby, PHP.
+- **Workspaces & infra:** `package.json`, `pnpm-workspace.yaml`, `pyproject.toml`, `go.mod`/`go.work`, `Cargo.toml`, Gradle/Maven, `.csproj`/`.sln`, `Dockerfile`, Compose, Terraform, Wrangler, Serverless, `Makefile`, Nx/Turbo.
+- **CI, schemas & hotspots:** `.github/workflows/*.yml`, `.gitlab-ci.yml`, `Jenkinsfile`, SQL/Prisma/OpenAPI/GraphQL/Protobuf specs, generated/do-not-edit dirs, untested areas, and Git commit churn (last 200 commits).
+- **Security boundary:** Never reads `.env*` (except key *names* from `.env.example`) or private-key/credential files; never follows symlinks outside the repository.
+
+### Epistemic confidence tags
+Every discovered signal carries an explicit certainty label:
+- **`EXTRACTED`** — parsed deterministically from AST, manifests, schemas, CI configs, or Git history.
+- **`INFERRED`** — reasoned from naming, comments, or README commands (requires human confirmation before certification).
+- **`AMBIGUOUS`** — conflicting or missing evidence (for example, CI and README disagreeing on test commands; blocks certification until resolved by the owner).
+
+### Graph analytics & commands
+```sh
+# Human-readable Markdown report (God Nodes, clusters, surprising edges, CI drift, hotspots, Mermaid)
+python3 .agents/skills/onboard-codebase/scripts/scan_repo.py report [--scope <subdir>]
+
+# Blast radius before editing a file (upstream callers, cross-area dependents, God Node warning)
+python3 .agents/skills/onboard-codebase/scripts/scan_repo.py impact <path> --hops 2 --compact
+
+# Shortest directed import path between two modules
+python3 .agents/skills/onboard-codebase/scripts/scan_repo.py path <from> <to> --compact
+
+# Area-scoped incremental scan with optional local cache (add .agents/cache/ to .gitignore)
+python3 .agents/skills/onboard-codebase/scripts/scan_repo.py scan --scope packages/api \
+  --cache .agents/cache/repo-graph.json --write-cache --compact
+```
+
+*(Optional interop: if a repository already maintains `graphify-out/GRAPH_REPORT.md`, `scan_repo.py report` detects and surfaces it as an optional accelerator without depending on external tools.)*
+
+---
+
+## 4. Graph 2a — Project Memory (`memory.py`)
+
+Location in an installed product repo: `.agents/skills/project-memory/scripts/memory.py`
+
+### Record kinds & schema
+Each event is saved under `.agents/knowledge/records/<sha256>.json` with `schema: 1`, `id: "event:<sha256>"`, `data`, `paths` (file SHA-256 hashes at capture time), `source_state`, `basis`, and `snapshot` (`head`, `branch`, `fingerprint`, `dirty`).
+
+Supported `kind` values: `answer`, `decision`, `question`, `document`, `task`, `implementation`, `issue`, `fix`, `review`, `release`, `checkpoint`, `lesson`, plus internal `test-run` (created by `memory.py test`).
+
+### Trust, freshness & mechanical invariants
+1. **Tamper detection:** `read_records` recomputes every record's SHA-256 content ID on load; any hand-edited or tampered record fails `check` immediately.
+2. **Workspace fingerprinting (`stale_evidence`):** Local `test-run` records bind to a digest of `HEAD` + every tracked/non-ignored working-tree file. The instant a file changes (or a branch is squash-merged), earlier test runs automatically transition from `pass` to `stale` and appear in `stale_evidence`.
+3. **Point-in-time retrieval (`--hops`, `--active-only`):** `context` and `graph` traverse `--hops N` around the query seed and support `--active-only` to prune `superseded` decisions from the active view while retaining full history in records.
+4. **PII guard:** `capture` rejects summaries containing email addresses or phone numbers.
+5. **Shared `S1`/`S2` bug & blocker contract (aligned with `work_graph.py`):**
+   - `issue` records may declare `severity` (`S1`–`S4`) and `blocks: [<ref>]`.
+   - Open `S1`/`S2` issues and blockers appear in `open_severe_bugs` and `open_blockers` and block `ready-to-merge`, `cut-release`, and `work_graph.py validate` (`done` tasks).
+   - A `fix` with `status: "verified"` **requires** `fix_commit` (7–64 hex SHA) plus `regression_test` (or a `verifies` link).
+   - Only a `verified` `fix` or a `review` record listing the issue ID in `resolves` clears an open blocker or `S1`/`S2` bug — enforced identically in both `memory.py` and `work_graph.py`.
+6. **Confirmed micro-skills (`lesson`):**
+   - Agents capture concise 1-line repo gotchas (`kind: "lesson"`, `topic`, `summary`).
+   - `memory.py lessons --promotable` surfaces lessons confirmed across **3 or more distinct work IDs** for human review into `AGENTS.md`.
+   - Any later `lesson` listing `contradicts: ["event:..."]` automatically retires the outdated lesson.
+
+Full command syntax: [`skills/project-memory/references/record-template.md`](../../skills/project-memory/references/record-template.md).
+
+---
+
+## 5. Graph 2b — OKF Work Graph (`work_graph.py`)
+
+Location in an installed product repo: `.agents/skills/project-memory/scripts/work_graph.py`
+
+Parses OKF v0.3 YAML frontmatter across `docs/**` and `context/*.md` (stdlib-only parser, no `pyyaml`) and cross-checks `.agents/knowledge/records/`:
+
+- **`validate [--strict-okf] [--compact]`:** enforces valid OKF `type` and `status`, warns on expired `stale_after` dates, rejects `status: stable` without human `verified` attestation or with `TBD`/`<placeholder>` text, rejects `x-sdlc-task-status: done` without `x-sdlc-evidence` or with open `S1`/`S2` bugs/blockers, detects `x-sdlc-depends-on` cycles, and checks local Markdown links.
+- **`next [--track T] [--compact]`:** returns ready tasks whose dependencies are `done` and have no open blockers, flagging `parallel_safe: false` if `x-sdlc-files-to-touch` overlaps an in-flight task.
+- **`coverage [--compact]`:** maps `R-` requirements and `SC-` scenarios in `docs/` to covering and evidence-verified tasks.
+- **`impact <ID> [--compact]`:** returns all matching docs and downstream dependent tasks for any `x-sdlc-id`, work ID, or path.
+- **`view --format mermaid`:** renders a color-coded Mermaid task DAG on demand.
+
+Document schema & rules: [document-standard.md](document-standard.md).
+
+---
+
+## 6. Subgraph-only query recipe (how agents stay token-lean)
+
+Before implementing or reviewing a task, an agent runs at most three `--compact` commands instead of scanning the repo:
+
+```sh
+# 1. Active decisions, open blockers, and stale evidence for this work item
+python3 .agents/skills/project-memory/scripts/memory.py context WORK_ID --active-only --compact
+
+# 2. Downstream specs and dependent tasks in the OKF work graph
+python3 .agents/skills/project-memory/scripts/work_graph.py impact TASK_ID --compact
+
+# 3. Structural blast radius and God Node check for files about to be edited
+python3 .agents/skills/onboard-codebase/scripts/scan_repo.py impact path/to/file --compact
+```
+
+---
+
+## 7. Troubleshooting
+
+| Symptom | Cause & resolution |
+| --- | --- |
+| `record ID does not match its content` | A file under `.agents/knowledge/records/` was edited by hand. Restore it from Git; capture a new `supersedes`/`resolves` event instead of mutating history. |
+| Earlier test shows `state: stale` | A tracked or non-ignored file changed (or a squash merge changed `HEAD`). Re-run the test on the clean target checkout via `memory.py test`. |
+| `missing requirement` diagnostic in `memory.py check` | A linked `R-` ID was removed or renamed in its Markdown requirements file. Restore the ID or capture a new record pointing to the updated requirement locator. |
+| `scan_repo.py` misses `@/` TypeScript imports | Confirm the package's `tsconfig.json` / `jsconfig.json` defines `compilerOptions.paths` and is inside the scanned `--scope`. |
+| `work_graph.py validate` blocks `done` on a fixed bug | Ensure the resolving `fix` record has `status: "verified"`, `fix_commit`, `regression_test`, and `resolves: ["event:..."]` (unverified `status: "fixed"` records do not clear `S1`/`S2` blockers). |
+| Local cache looks out of sync | Delete `.agents/cache/repo-graph.json` (gitignored) and re-run `scan_repo.py report`. |

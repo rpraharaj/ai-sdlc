@@ -1,3 +1,17 @@
+---
+type: contract
+title: "<title>"
+description: "<producer/consumer interface contract, compatibility policy, and error shapes>"
+status: draft
+tags: [contract]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Contract: <title>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent auth or error codes this repo does not use.

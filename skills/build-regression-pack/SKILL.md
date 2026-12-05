@@ -2,8 +2,7 @@
 name: build-regression-pack
 description: >
   Name the tests that must run for this release train, from evidence.
-  Use when the user asks for a regression pack, release test set, or
-  /build-regression-pack. Do not invent tests that do not exist. Do not
+  Use when the user asks for a regression pack or release test set. Do not invent tests that do not exist. Do not
   claim they passed unless this session ran them.
 license: MIT
 metadata:
@@ -37,6 +36,8 @@ Do not invent tests. Do not claim pass without command output.
 - What may be skipped this train (waiver)
 
 ## Procedure
+
+Use [project memory](../project-memory/SKILL.md) to recover the release work ID and prior test links, and capture executed regression evidence bound to the exact candidate revision.
 
 1. Read `AGENTS.md` if present. List test commands it records.
 2. Read the commit range or the user-named features. Map to existing test files or plan ids.

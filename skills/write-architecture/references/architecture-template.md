@@ -1,13 +1,28 @@
+---
+type: architecture
+title: "<system or area>"
+description: "<durable system boundaries, data ownership, control flow, and quality attributes>"
+status: draft
+stale_after: "<YYYY-MM-DD>"
+tags: []
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Architecture: <system or area>
 
-Keep every heading. Write `n/a` when a section does not apply. Do not invent services, SLOs, or vendors.
+Keep every heading. Write `n/a — <reason>` when a section does not apply. Do not invent services, SLOs, or vendors.
 
-- **Status:** draft | accepted | superseded
+- **Status:** draft | review | stable | deprecated
 - **Date:** <YYYY-MM-DD>
-- **Source revision / approval evidence:** <revision and reference in the home named by context/decision-rights.md, or unassigned; status stays draft/review until evidenced>
+- **Source revision / approval evidence:** <revision and reference in the home named by context/decision-rights.md, or unassigned; status stays draft/review until evidenced and recorded in `verified`>
 - **Author:** <names or "this session">
 - **Reviewers:** <names or none>
-- **Related:** <PRD / design / ADR paths, or none>
+- **Related:** <PRD / design / ADR / threat-model / logical-model paths, or none>
 
 ## Summary
 
@@ -29,11 +44,19 @@ Keep every heading. Write `n/a` when a section does not apply. Do not invent ser
 
 ## Current state
 
-<what exists today, with real paths/services — or greenfield>
+<what exists today, with real paths/services — link `docs/architecture/baseline-evaluation.md` if brownfield, or greenfield>
 
 ## Actors and systems
 
 <people, apps, and external systems that talk to this area — or n/a>
+
+## System diagram
+
+```mermaid
+flowchart LR
+  %% Replace with real components and trust boundaries, or write n/a
+  Client["Client"] --> Service["Service"]
+```
 
 ## Proposed shape
 
@@ -43,19 +66,25 @@ Keep every heading. Write `n/a` when a section does not apply. Do not invent ser
 
 ### Data
 
-<stores, who owns them, how data moves>
+<stores, who owns them, how data moves — link `docs/data/logical-model.md` if present>
 
 ### Control flow
 
 <request path, jobs, events, sync vs async>
 
-### Identity and tenancy
+### Identity, tenancy, and trust boundaries
 
-<authn/authz, tenant isolation — or n/a>
+<authn/authz, tenant isolation, trust-boundary crossings — link `docs/security/threat-model.md` if present, or n/a>
 
 ### External
 
 <third parties, auth, payments — or none>
+
+## Architectural invariants and fitness functions
+
+Rules that CI or architecture tests must enforce (for example: no cross-module DB joins, no circular package imports, API-only module boundaries — or `n/a`).
+
+- ...
 
 ## Deployment and environments
 

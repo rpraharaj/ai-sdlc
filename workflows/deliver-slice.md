@@ -44,7 +44,7 @@ Why or how is still open — `shape-initiative` or `design-initiative`. Do not s
 
 ## Failure
 
-Missing command output → not ready. Deleted test to go green → fail. Unverified UI → fail.
+Missing command output → not ready. Deleted or weakened acceptance test (`acceptance_guard.py`) → fail. Unverified UI → fail. Open `S1`/`S2` bug or blocker in `project-memory` → fail. **Loop limits:** after 2 `changes_requested` review/QA rounds or 3 failed fix/validator retries on the same task, mark the task `blocked` and escalate to the human owner with root-cause options; require explicit human reopen before resuming.
 
 ## Done
 

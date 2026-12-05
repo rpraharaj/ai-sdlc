@@ -4,6 +4,8 @@ Ordered skills with named human gates. Optional — anyone can run the skills on
 
 | Workflow | Outcome |
 | --- | --- |
+| [idea-to-production](idea-to-production.md) | Brand-new idea → certified context → PRD → build → CI/CD → release |
+| [onboard-repo](onboard-repo.md) | Complex existing repo → deterministic graph → baseline evaluation → certified context |
 | [shape-initiative](shape-initiative.md) | Opportunity → PRD → requirements |
 | [design-initiative](design-initiative.md) | Architecture / design / ADRs / tasks |
 | [deliver-slice](deliver-slice.md) | Shaped slice merge-ready |

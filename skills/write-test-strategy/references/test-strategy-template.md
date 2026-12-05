@@ -1,3 +1,17 @@
+---
+type: qa
+title: "Test strategy: <slug>"
+description: "Test levels, risk focus, environments, and quality gates for an initiative."
+status: draft
+tags: [qa, strategy]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Test strategy: <title>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent environments or commands.

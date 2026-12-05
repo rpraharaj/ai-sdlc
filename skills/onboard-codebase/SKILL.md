@@ -1,0 +1,86 @@
+---
+name: onboard-codebase
+description: >
+  Evaluate an existing codebase with a deterministic structural and dependency
+  graph, identify God Nodes, clusters, cross-boundary edges, CI drift, and
+  risks, and draft evidence-backed context and package AGENTS.md proposals.
+  Use when adopting this pack in an existing or complex repository, or when
+  the user says evaluate this project, understand this codebase, map this
+  existing repo, or set up context on an existing app. Do not edit product
+  code or invent facts.
+license: MIT
+metadata:
+  pack: ai-sdlc
+  version: "0.1.0"
+  stage: "40-build"
+---
+
+# Onboard codebase
+
+Evaluate an **existing repository** from observed evidence so humans and agents can work safely without guessing architecture, blast radius, or commands. This is not `start-project` (empty repo) and not `implement-change`.
+
+Do not edit product code. Do not read secret files or invent missing owners, environments, or SLOs.
+
+## Is this the right skill?
+
+| Signal | Do this instead |
+| --- | --- |
+| Quick shallow map of a small repo | `explore-codebase` |
+| Empty repo with no app yet | `start-project` |
+| How one specific feature works | `explain-code` |
+| Ready to interview the owner and certify context files | `setup-context` |
+| Shape a change in a mapped repo | `shape-work` |
+
+## Required inputs
+
+- An existing codebase with files you can read
+- Scope decision for large monorepos: full repository or one target subdirectory (`--scope <path>`)
+- Existing `AGENTS.md` and `context/` files if present (read to preserve, never overwrite)
+
+If the repository has no runnable product code yet, **stop** and route to `setup-context` or `start-project`.
+
+## Human decisions (do not invent)
+
+- Whether to onboard the entire repository now or scope to one service/package first
+- Resolving CI-vs-README command drift or conflicting existing docs
+- Certifying any `INFERRED` or `AMBIGUOUS` domain terms, boundaries, or owners
+
+## Procedure
+
+Use [project memory](../project-memory/SKILL.md) to check for an existing baseline record before scanning. Run the scanner read-only in an `explore` session; hand persistence of the evaluation report and drafts to `planner`, and baseline command execution to `verifier`.
+
+1. Check size and structure. If the repo is a multi-package monorepo, ask whether to scan the whole tree or start with one target area (`--scope <subdir>`).
+2. Run the deterministic read-only graph scanner from the repo root:
+   - `python3 .agents/skills/onboard-codebase/scripts/scan_repo.py report` (add `--scope <subdir>` when area-scoped; pass `--cache .agents/cache/repo-graph.json` to reuse an existing cache — keep `.agents/cache/` in `.gitignore` so local caches are never committed).
+   - If the repo already maintains `graphify-out/GRAPH_REPORT.md` or an architecture doc, read it as supplemental input and verify claims against the tree.
+3. Inspect the scanner output and read only the key entry points, manifests, CI configs, and schemas it identifies:
+   - **God Nodes** (highest fan-in modules = blast-radius hotspots)
+   - **Subsystem clusters** and **surprising cross-boundary connections**
+   - **CI vs README command drift**, **untested areas**, **generated/do-not-edit paths**, and **Git churn hotspots**
+4. Tag every discovered fact with its epistemic confidence:
+   - `EXTRACTED` — parsed directly from code, manifests, schemas, or CI
+   - `INFERRED` — reasoned from naming, docs, or comments (needs human review)
+   - `AMBIGUOUS` — conflicting or missing evidence (blocks certification until a human resolves it)
+5. Open [references/evaluation-template.md](references/evaluation-template.md). Draft the **Project Baseline Evaluation** and concrete proposals for:
+   - Root `AGENTS.md` (and nested package `AGENTS.md` for distinct monorepo packages)
+   - Pre-filled drafts of `context/glossary.md`, `context/systems-of-record.md`, `context/definition-of-done.md`, `context/environments.md`, and open gaps for `context/decision-rights.md`
+6. Hand off to `planner` to save the evaluation report (without overwriting existing product docs), then run `setup-context` to certify `INFERRED` and `AMBIGUOUS` items with the owner, and optionally `verifier` to run discovered baseline checks.
+
+## Output
+
+- Path: `docs/architecture/baseline-evaluation.md` (or the repo's existing architecture home; reply-only in a read-only `explore` session)
+- Template: [references/evaluation-template.md](references/evaluation-template.md)
+
+## Quality bar
+
+- [ ] Every command, package, schema, and God Node cites a real file path in the repository
+- [ ] Every drafted context fact is tagged `EXTRACTED`, `INFERRED`, or `AMBIGUOUS`
+- [ ] CI-vs-README drift, untested areas, and generated paths are called out explicitly
+- [ ] No secret files were read and no invented owners, SLOs, or environments appear
+- [ ] Existing `AGENTS.md`, `docs/`, and `context/` rules are preserved
+
+## Done
+
+1. Evaluation report path (or full draft if read-only)
+2. Top God Nodes, cluster summary, and count of `EXTRACTED` / `INFERRED` / `AMBIGUOUS` items
+3. Next skill: `setup-context` to certify the drafted context, then `verifier` for baseline checks

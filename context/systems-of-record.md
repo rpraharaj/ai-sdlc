@@ -1,3 +1,12 @@
+---
+type: context
+title: "Systems of record"
+description: "Canonical tools and homes for tracking, specs, source, CI, design, identity, and observability."
+status: draft
+tags: [context, systems]
+verified: []
+---
+
 # Systems of record
 
 Where truth lives for this program. Name the real tool and the URL or workspace the team already uses. Do not invent a vendor. Write `none` if the program does not have that kind of system.

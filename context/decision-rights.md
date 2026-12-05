@@ -1,6 +1,23 @@
+---
+type: context
+title: "Decision rights and governance mode"
+description: "Governance mode (solo-small-team vs enterprise-multi-role), human signers, approval home, and waiver rules."
+status: draft
+tags: [context, governance, approvals]
+verified: []
+---
+
 # Decision rights
 
 Who decides. Skills draft; they do not take these decisions.
+
+## Governance mode
+
+Choose one mode during `setup-context` (do not invent):
+
+- **Mode:** `(unknown)` — set to `solo-small-team` or `enterprise-multi-role`
+- **`solo-small-team`:** One owner (or a small team of 2–5) may hold several roles below. An explicit human confirmation in chat, a PR review, or a commit referencing the artifact revision satisfies approval evidence for scope, requirements, and design. Hard safety rows (production deploy, money/billing, legal, no secrets, no skipped failing tests) remain strictly human-controlled.
+- **`enterprise-multi-role`:** Separate named signers own each role below and record approvals in the named approval home with exact revision and evidence link before dependent work proceeds.
 
 | Decision | Human role | AI may | AI must not |
 | --- | --- | --- | --- |

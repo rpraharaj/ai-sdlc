@@ -41,6 +41,13 @@ Default paths in a **consuming** repo. If that repo already has a home (`docs/pr
 | Artifact | Default path | Produced by | Consumed by |
 | --- | --- | --- | --- |
 | Idea brief (optional starting point) | Conversation, or `docs/discover/<slug>-idea.md` when saved | `shape-idea` | Discover evidence, `write-prd`, or `shape-work` |
+| Baseline evaluation (existing repo) | `docs/architecture/baseline-evaluation.md` | `onboard-codebase` | `setup-context`, `write-architecture`, `shape-work` |
+| Certified program context | `context/*.md` + `AGENTS.md` | `setup-context` | Every downstream skill |
+| Baseline evaluation (brownfield) | `docs/architecture/baseline-evaluation.md` | `onboard-codebase` | `setup-context`, `write-architecture`, `shape-work` |
+| Certified program context | `context/*.md` + `AGENTS.md` | `setup-context` | All downstream skills |
+| OKF bundle index (optional) | `docs/index.md` | `setup-context` | All agents & humans |
+| Living threat model (optional) | `docs/security/threat-model.md` | `security-pass` | `write-architecture`, `write-design`, `ready-to-merge` |
+| Living logical data model (optional) | `docs/data/logical-model.md` | `write-architecture` / `classify-data` | `write-prd`, `write-requirements`, `write-design`, `data-change` |
 | Opportunity brief | `docs/discover/YYYY-MM-DD-<slug>.md` | `write-opportunity` | `write-prd` |
 | Discovery synthesis | `docs/discover/YYYY-MM-DD-<slug>-synthesis.md` | `synthesize-discovery` | `write-prd`, `prioritize-backlog` |
 | Backlog rank | `docs/discover/backlog-YYYY-MM-DD.md` | `prioritize-backlog` | `write-prd`, `write-dev-tasks` |
@@ -74,9 +81,11 @@ Default paths in a **consuming** repo. If that repo already has a home (`docs/pr
 | Release notes | repo’s existing notes path | `ship-notes` | comms, support |
 | Runbook | `docs/runbooks/<name>.md` | `write-runbook` | incident, release |
 | Pipeline review | `docs/ops/pipeline-review-YYYY-MM-DD.md` | `review-pipeline` | `fix-ci` |
+| Minimal CI/CD & release plan | CI/release config + `context/environments.md` | `setup-ci-cd` | `review-pipeline`, `plan-rollback`, `cut-release` |
 | Environment diff | `docs/ops/env-diff-YYYY-MM-DD.md` | `diff-environments` | DevOps |
 | Observability spec | `docs/ops/observability-<slug>.md` | `spec-observability` | runbook |
 | Rollback plan | `docs/ops/rollback-<slug>.md` | `plan-rollback` | `cut-release` |
+| Minimal CI/CD & release plan | CI config + `context/environments.md` | `setup-ci-cd` | `review-pipeline`, `cut-release` |
 | RAID | `docs/govern/raid.md` | `update-raid` | status, change |
 | Status | `docs/govern/status-YYYY-MM-DD.md` | `write-status` | steerco |
 | Change assessment | `docs/govern/change-YYYY-MM-DD-<slug>.md` | `assess-change` | decision-rights owner |

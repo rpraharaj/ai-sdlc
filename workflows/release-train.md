@@ -41,13 +41,11 @@ If release preparation changes files that will ship, the release owner gets thos
 5. Skill: `ready-to-merge` if matching Ready evidence does not already exist
    Agent profile: `verifier`
    Stop if: checks or required approvals are missing for the candidate. Pass the release base, exact candidate, and target environment. Verify the candidate after squash or merge changes its commit ID. Save the Ready record outside the candidate commit.
-6. Skill: `build-regression-pack`
-   Agent profile: `verifier`
-7. Skill: `build-regression-pack` (execute the existing list and attach results)
+6. Skill: `build-regression-pack` (draft the revision-scoped regression list, then execute every required item on the clean candidate checkout and attach command output)
    Agent profile: `verifier`
    Stop if: required items fail, are unknown or not run, or coverage gaps lack an authorized revision-bound waiver
-8. **Human gate:** DevOps + product go/no-go for the exact release revision and environment, with Ready evidence, executed regression output, notes, and rollback. Record evidence using `context/decision-rights.md`.
-9. Skill: `cut-release`
+7. **Human gate:** DevOps + product go/no-go for the exact release revision and environment, with Ready evidence, executed regression output, notes, and rollback. Record evidence using `context/decision-rights.md`.
+8. Skill: `cut-release`
    Agent profile: `releaser`
    Stop if: the gate was not signed; do not unattended-prod
 

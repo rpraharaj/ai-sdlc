@@ -50,7 +50,7 @@ If **kind is change**, several decisions are open, and they asked to think it th
 
 Use [project memory](../project-memory/SKILL.md) to recover the work ID, decisions, and open questions. Capture the shaped slice under that ID with its acceptance references and artifact location if saved.
 
-1. Read `AGENTS.md`. Skim only the files needed to name a real approach.
+1. Read `AGENTS.md` and certified terms in `context/glossary.md` if present. Skim only the files needed to name a real approach. In a complex repo with `onboard-codebase` installed, run `scan_repo.py impact <path>` on candidate files to surface God Nodes and cross-boundary blast radius before slicing.
 2. Decide the kind (table above). Ask at most a few **blocking** questions. Non-blocking go in the doc.
 3. Large ambiguous **change**: decision pass — frontier questions with recommended answers; wait; do not invent lookup-able facts.
 4. Write the document from [references/shaped-work-template.md](references/shaped-work-template.md). Every acceptance check is yes/no. No “works well.”

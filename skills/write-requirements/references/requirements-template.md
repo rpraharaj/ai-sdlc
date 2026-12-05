@@ -1,13 +1,30 @@
+---
+type: requirements
+title: "<title>"
+description: "<testable functional contract and Given/When/Then scenarios tracing to the approved PRD>"
+status: draft
+tags: []
+sources:
+  - path: "<prd-path-or-waiver>"
+    revision: "<git-sha-or-unknown>"
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-id: "REQ-<AREA>-01"
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Requirements: <title>
 
-Keep every heading. Write `n/a` when a section does not apply. Do not invent users, SLAs, or priority.
+Keep every heading. Write `n/a — <reason>` when a section does not apply. Do not invent users, SLAs, or priority.
 
-- **Status:** draft | review | accepted
+- **Status:** draft | review | stable | deprecated
 - **Date:** <YYYY-MM-DD>
-- **Source revision / approval evidence:** <revision and reference in the home named by context/decision-rights.md, or unassigned; status stays draft/review until evidenced>
+- **Source revision / approval evidence:** <revision and reference in the home named by context/decision-rights.md, or unassigned; status stays draft/review until evidenced and recorded in `verified`>
 - **Author:** <names or "this session">
 - **PRD:** <path or `waived: <reason>`>
-- **Related:** <process map / NFR / design / none>
+- **Related:** <process map / NFR / design / threat-model / logical-model / none>
 
 ## Summary
 
@@ -22,11 +39,63 @@ Keep every heading. Write `n/a` when a section does not apply. Do not invent use
 
 - … or `none`
 
+## Actors and use cases
+
+| UC | Actor | Use case | Traces to PRD goal / rule |
+| --- | --- | --- | --- |
+| UC-01 | | | G-1 |
+
 ## Functional requirements
 
 | Id | Statement | Priority | Traces to | Acceptance | Accountable |
 | --- | --- | --- | --- | --- | --- |
-| R-1 | | Must / Should / Later / unassigned | PRD goal … | yes/no check | role or `unassigned` |
+| R-1 | | Must / Should / Later / unassigned | PRD goal / AC-01 | yes/no check | role or `unassigned` |
+
+## Tiered risk coverage checklist
+
+Check all **Core 6** categories on every specification; check **Extended** categories when applicable or record an explicit `n/a` reason.
+
+| Tier | Category | Scenarios (`SC-`) | N/A reason (required if empty) |
+| --- | --- | --- | --- |
+| Core | `POS` (happy path) | SC-01 | |
+| Core | `NEG/ERR` (invalid input, errors, failures) | | |
+| Core | `EDGE` (boundaries, empty, limits) | | |
+| Core | `PERM/ABUSE` (authz, tenant isolation, abuse) | | |
+| Core | `DATA/STATE` (transitions, persistence, idempotency) | | |
+| Core | `COMPAT` (backward/forward compatibility, migrations) | | |
+| Extended | `CONC` (races, locking, retries) | | |
+| Extended | `PRIV` (PII, masking, consent, retention) | | |
+| Extended | `A11Y` (keyboard, screen reader, contrast) | | |
+| Extended | `PERF` (budgets, pagination, scale) | | |
+| Extended | `INTL` (locale, timezone, formatting) | | |
+| Extended | `OFF` (offline / degraded network) | | |
+| Extended | `OBS` (audit logs, metrics, alerts) | | |
+
+## Testable scenarios (Given / When / Then)
+
+Expand key requirements into executable scenarios. Reference as `<doc-slug>.SC-01`.
+
+```gherkin
+@SC-01 @R-1 @POS
+Scenario: <one observable behavior>
+  Given <precondition>
+  When <action>
+  Then <exact observable outcome>
+```
+
+## Permissions and boundaries
+
+| Action | Required permission / role | Scope / tenant boundary | Expected deny result |
+| --- | --- | --- | --- |
+| | | | |
+
+## API and event surface
+
+High-level interactions only (detailed schemas belong in `write-integration-contract`). Write `n/a — <reason>` if none.
+
+| Kind | Name / endpoint / event | Traces to | Contract path |
+| --- | --- | --- | --- |
+| | | | |
 
 ## Non-functional pointers
 
@@ -36,7 +105,7 @@ Point at `write-nfr` output. Do not hide SLOs here.
 
 ## Data and privacy notes
 
-<what personal data this change touches, or `n/a` / `unknown`>
+List entities/fields touched, sensitivity classification (public / internal / confidential / PII / restricted), retention, and link `docs/data/logical-model.md` if present (or `n/a` / `unknown`).
 
 ## Open questions
 

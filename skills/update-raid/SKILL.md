@@ -2,8 +2,8 @@
 name: update-raid
 description: >
   Update the RAID log — risks, assumptions, issues, dependencies — from
-  evidence. Use when the user asks to update RAID, add a risk, refresh
-  assumptions, or /update-raid. Do not invent severity or green status.
+  evidence. Use when the user asks to update RAID, add a risk, or refresh
+  assumptions. Do not invent severity or green status.
 license: MIT
 metadata:
   pack: ai-sdlc

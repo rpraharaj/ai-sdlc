@@ -1,0 +1,80 @@
+---
+type: task
+title: "<Task title>"
+description: "<one-sentence summary of the single deliverable slice>"
+status: draft
+tags: []
+sources:
+  - path: "<requirements-or-design-path>"
+    revision: "<git-sha-or-unknown>"
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-id: "TASK-<AREA>-01"
+x-sdlc-work: "<work-or-issue-id>"
+x-sdlc-kind: "dev"
+x-sdlc-track: "backend"
+x-sdlc-task-status: "draft"
+x-sdlc-depends-on: []
+x-sdlc-covers: []
+x-sdlc-files-to-touch: []
+x-sdlc-evidence: []
+---
+
+# <TASK-ID> — <Task title>
+
+Write section 2 before section 3, and section 3 before code (red → green → refactor). Keep every heading; write `n/a — <reason>` when unused.
+
+## 1. Goal
+
+<one or two sentences describing the change and its boundaries>
+
+## 2. Test cases (write first)
+
+### 2.1 Tiered coverage checklist
+
+Check **Core 6** on every task; check **Extended** categories when applicable or write an explicit `n/a` reason.
+
+| Tier | Category | Test cases (`TC-`) | N/A reason |
+| --- | --- | --- | --- |
+| Core | `POS` | TC-01 | |
+| Core | `NEG/ERR` | | |
+| Core | `EDGE` | | |
+| Core | `PERM/ABUSE` | | |
+| Core | `DATA/STATE` | | |
+| Core | `COMPAT` | | |
+| Extended | `CONC` / `PRIV` / `A11Y` / `PERF` / `INTL` / `OFF` / `OBS` | | |
+
+### 2.2 Test cases
+
+| TC | Category | Level | Given | When | Then (exact expected result) | Proves (`R-` / `SC-`) |
+| --- | --- | --- | --- | --- | --- | --- |
+| TC-01 | POS | unit | | | | |
+
+## 3. Done criteria
+
+| DC | Criterion (yes/no) | Proven by |
+| --- | --- | --- |
+| DC-01 | | TC-01 |
+
+## 4. Implementation notes & subgraph
+
+- **Subgraph to read:** linked requirements/design, contracts, ADRs, `scan_repo.py impact` on target files, and `memory.py context --active-only`.
+- **Out of scope:** <what must not sneak into this task>
+
+## 5. Likely files (`files_to_touch`)
+
+- `<path>` — <why>
+
+## 6. Evidence & verification
+
+- [ ] Every TC was written first and seen failing (for behavioral changes)
+- [ ] Every TC passes and every DC is met with captured command output
+- [ ] Guarded acceptance tests were not weakened (`acceptance_guard.py` clean if configured)
+- [ ] `x-sdlc-evidence` populated with commit SHA + command results before `x-sdlc-task-status: done`
+
+## 7. Open questions
+
+- Blocking: none
+- Non-blocking: none

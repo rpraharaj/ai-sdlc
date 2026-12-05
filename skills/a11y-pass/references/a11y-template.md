@@ -1,3 +1,17 @@
+---
+type: qa
+title: "Accessibility pass: <slug>"
+description: "Keyboard, screen-reader, contrast, and WCAG checks for changed UI."
+status: draft
+tags: [qa, a11y]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # A11y pass: <diff or slug>
 
 Keep every heading. Write `n/a` when a section does not apply. Diff only.

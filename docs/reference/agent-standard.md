@@ -40,8 +40,8 @@ No “you are a senior architect with 20 years…”.
 
 | Profile | Mode | MCP / CLI kinds | Used by | Must not |
 | --- | --- | --- | --- | --- |
-| `explore` | read-only (+ search commands if the host allows) | docs, git (read) | everyone | edit files |
-| `planner` | write-docs + read/search; managed AGENTS map allowed | docs, git (read) | architect, tech lead (plans and specs) | implement product code |
+| `explore` | read-only (+ read-only search/repo scanners like `scan_repo.py` without `--write-cache` if the host allows) | docs, git (read) | everyone | edit files or write caches |
+| `planner` | write-docs + read/search; managed `AGENTS.md` map, certified `context/*.md`, `docs/index.md`, `baseline-evaluation.md`, and `project-memory` baseline records allowed | docs, git (read) | architect, tech lead (plans, onboarding, specs) | implement product code |
 | `shaper` | write-docs + read/search | docs, git (read), tracker (read) | PM, BA | change product code |
 | `implementer` | write-code + execute | docs, git, CI (read), browser (verify) | UI + backend | merge; prod deploy |
 | `reviewer` | read-only product; separate review reports | docs, git (read), browser (inspect) | anyone reviewing | edit the diff it reviews |
@@ -77,6 +77,6 @@ Personas (in `agents/personas/`):
 | `coordinator` | docs write + read tracker/git/CI; fresh checks handed to verifier |
 | `incident-lead` | observability MCP + incident doc write |
 
-`write-tests` authorship requires implementer. Explore reports a map; planner can persist it, verifier runs checks, and implementer installs dependencies. Reviewer reports must not modify reviewed inputs. Releaser may change approved release metadata, but fix-ci and functional/pipeline edits require implementer. All skills must respect the profile envelope; a skill invocation cannot grant itself more rights.
+`write-tests` authorship requires `implementer`. `explore` reports a map or runs read-only repo scans (`scan_repo.py` without `--write-cache`); `planner` persists `AGENTS.md` maps, `docs/architecture/baseline-evaluation.md`, human-certified `context/*.md`, `docs/index.md`, and `project-memory` baseline records (`onboard-codebase`, `setup-context`); `verifier` runs checks; and `implementer` installs dependencies. `reviewer` reports must not modify reviewed inputs. `releaser` may change approved release metadata and (alongside `implementer`) author CI/CD pipeline configuration via `setup-ci-cd` with human approval for deployment gates, while `fix-ci` and functional code edits require `implementer`. All skills must respect the profile envelope; a skill invocation cannot grant itself more rights.
 
 Before a pilot, record the mapping in each host using [pilot.md](pilot.md). If the host cannot express a necessary restriction, keep that action human-controlled and record the limitation.

@@ -2,8 +2,7 @@
 name: triage-blockers
 description: >
   Cluster blockers, name an owner, and escalate per decision-rights.
-  Use when the user asks to triage blockers, stand-up blockers, or
-  /triage-blockers. Do not invent owners. Update RAID rather than a
+  Use when the user asks to triage blockers or stand-up blockers. Do not invent owners. Update RAID rather than a
   second list.
 license: MIT
 metadata:

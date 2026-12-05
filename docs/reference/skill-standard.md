@@ -23,8 +23,8 @@ Only [Agent Skills spec](https://agentskills.io/specification) fields in the can
 name: write-requirements
 description: >
   Turn an approved PRD into testable functional requirements with traces
-  and acceptance. Use when the user asks for requirements, a BRD,
-  functional spec, or /write-requirements. Do not write product code.
+  and acceptance. Use when the user asks for requirements, a BRD, or a
+  functional spec. Do not write product code.
 license: MIT
 metadata:
   pack: ai-sdlc
@@ -33,7 +33,7 @@ metadata:
 ---
 ```
 
-`description` must include **what** and **when**, plus trigger phrases. Max 1024 characters. This is how clients auto-invoke. “Helps with requirements” is invalid.
+`description` must include **what** and **when**, plus natural-language trigger phrases. Max 1024 characters. This is how clients auto-invoke. “Helps with requirements” is invalid. Do not put client-specific `/<skill>` slash commands in `description`.
 
 Do not add vendor-only keys here. See [portability](portability.md).
 
@@ -92,6 +92,7 @@ Yes/no checks a stranger can apply. At least one would fail today.
 
 - Point at `context/` and `AGENTS.md`. Do not paste the glossary or DoD.
 - Keep `SKILL.md` under 500 lines. Put the template in `references/`. Tell the agent **when** to open each reference file.
+- Durable `docs/` artifact templates in `references/` use OKF v0.3 frontmatter; `SKILL.md` itself stays strictly on the Agent Skills spec frontmatter subset above. See [document-standard](document-standard.md).
 - Prefer a default tool (“use the tracker CLI this repo already has”) over a menu of vendors.
 - If a script is bundled, it must be self-contained and fail with a clear stderr.
 - Do not implement product code unless the skill’s job is implementation (`implement-change` and the other `40-build` skills).

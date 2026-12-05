@@ -1,3 +1,17 @@
+---
+type: discover
+title: "Discovery synthesis: <topic>"
+description: "Evidence-cited synthesis of discovery notes and user findings."
+status: draft
+tags: [discover, research]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Discovery synthesis: <title>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent personas, quotes, or percentages.

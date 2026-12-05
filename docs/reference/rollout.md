@@ -6,8 +6,8 @@ The live acceptance record, two-client cases, measurements, and exit/stop criter
 
 ## Wave 0 — one week, no new skills
 
-- Write the five [context](layers.md) files for **one** live workstream (not templates-for-their-own-sake).
-- Install this pack’s skills into that workstream’s `.agents/skills/`.
+- Install this pack’s skills into one live workstream’s `.agents/skills/` (starting with `--preset starter` or `--preset minimal` keeps the initial skill footprint small; widen to `engineering` or `full` as needed).
+- For an existing codebase, run `onboard-codebase` first to get a baseline structural map, then certify the five [context](layers.md) files (and `docs/index.md`) via `setup-context` for **that** workstream (not templates-for-their-own-sake).
 - Publish three role cards: product manager, business analyst, implementer.
 - Point the consuming repo `AGENTS.md` at the context files.
 
@@ -30,13 +30,13 @@ Measure:
 
 ## Wave 2
 
-Done in this pack repo: Wave 2 skills, nine agent profiles, nine playbooks, six Markdown workflows.
+Done in this pack repo: Wave 2 skills, nine agent profiles, nine playbooks, eight Markdown workflows.
 
 Still per consuming program: complete two-client behavior checks; adapters only if a client failed that test.
 
 ## Wave 3
 
-Done in this pack repo: pointer adapters (`adapters/`) and static eval fixtures (`evals/`, `python3 scripts/check-evals.py`).
+Done in this pack repo: pointer adapters (`adapters/`), static eval fixtures (`evals/`, `python3 scripts/check-evals.py`), and automated validator/helper test suites (`python3 scripts/check-pack.py`).
 
 Still per consuming program: two-client behavior checks; adapters only if discovery failed; kill skills unused in a 30-day pilot.
 

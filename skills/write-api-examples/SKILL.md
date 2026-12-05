@@ -2,8 +2,7 @@
 name: write-api-examples
 description: >
   Write request and response examples from an existing integration
-  contract. Use when the user asks for API examples, sample payloads,
-  or /write-api-examples. Do not create a second contract. Do not
+  contract. Use when the user asks for API examples or sample payloads. Do not create a second contract. Do not
   implement.
 license: MIT
 metadata:

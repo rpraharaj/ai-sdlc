@@ -48,14 +48,14 @@ Use [project memory](../project-memory/SKILL.md) to retrieve the work ID and acc
 
 1. Read `AGENTS.md`, applicable requirements, and the named PRD/design. Check revision-bound prerequisite approvals from `context/decision-rights.md`. Stop for unapproved design, unresolved blocking review findings, or missing applicable requirements; use `shape-work` for an explicitly small change.
 2. Find the home: first existing `docs/tasks/`, `docs/dev/`, a path `AGENTS.md` names, or a sibling of the design. Name: `docs/tasks/<slug>.md`.
-3. Open [references/dev-tasks-template.md](references/dev-tasks-template.md). Copy every heading. Write `n/a` when unused.
+3. Open [references/dev-tasks-template.md](references/dev-tasks-template.md). Copy every heading. Write `n/a — <reason>` when unused. For multi-task features or releases, complete the **Journey gap triage** table (`NOT A GAP` / `MUST-ADD` / `DEFER`) before slicing so missing API bridges, seed wiring, or UI seams are caught up front. For multi-track DAG execution, optionally create per-task OKF spec files from [references/task-item-template.md](references/task-item-template.md) and validate with `python3 .agents/skills/project-memory/scripts/work_graph.py validate` and `next`.
 4. Each task: one kind, one next skill, yes/no acceptance, real likely files or “could not find”, and traces to applicable requirement ids and design slice (or shaped-work id for a small change), qualified by artifact path and revision. No drive-by world refactor inside a feature task.
 5. Order is dependency-real (expand before readers). Parallel only with no shared contract.
 
 ## Output
 
-- Path: `docs/tasks/<slug>.md`
-- Template: `references/dev-tasks-template.md`
+- Path: `docs/tasks/<slug>.md` (or per-task OKF files under `docs/tasks/<slug>/TASK-*.md`)
+- Template: `references/dev-tasks-template.md` (and optional per-task `references/task-item-template.md`)
 
 ## Quality bar
 

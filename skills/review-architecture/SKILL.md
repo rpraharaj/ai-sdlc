@@ -2,8 +2,8 @@
 name: review-architecture
 description: >
   Adversarially review an architecture document; fail closed without
-  evidence. Use when the user asks to review architecture, challenge a
-  system shape, or /review-architecture. Do not edit the architecture
+  evidence. Use when the user asks to review architecture or challenge a
+  system shape. Do not edit the architecture
   file. Do not implement.
 license: MIT
 metadata:

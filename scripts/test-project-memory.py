@@ -220,6 +220,90 @@ class ProjectMemoryTests(unittest.TestCase):
         path.write_text(json.dumps(payload))
         self.assertIn("record ID does not match its content", self.memory("check", status=1).stderr)
 
+    def test_hops_active_only_and_stale_evidence(self):
+        self.write("src/app.py", "v = 1\n")
+        self.write("docs/brief.md", "# Brief\n")
+        self.git("add", "src/app.py", "docs/brief.md")
+        self.git("commit", "-m", "initial")
+        old = self.capture("decision", "Use CSV export.", topic="export", status="accepted",
+                           source="file:docs/brief.md")
+        new = self.capture("decision", "Use JSON export.", topic="export", status="accepted",
+                           source="file:docs/brief.md", supersedes=[old["id"]])
+        self.memory("test", "--work", WORK, "--case", "test:smoke", "--label", "smoke",
+                    "--environment", "local", "--", sys.executable, "-c", "pass")
+        # Modify tracked file so earlier test becomes stale
+        self.write("src/app.py", "v = 2\n")
+        full_view = json.loads(self.memory("context", WORK).stdout)
+        full_ids = {n["id"] for n in full_view["nodes"]}
+        self.assertIn(old["id"], full_ids)
+        self.assertIn(new["id"], full_ids)
+        self.assertTrue(full_view["stale_evidence"])
+
+        active_view = json.loads(self.memory("context", WORK, "--active-only", "--hops", "1").stdout)
+        active_ids = {n["id"] for n in active_view["nodes"]}
+        self.assertNotIn(old["id"], active_ids)
+        self.assertIn(new["id"], active_ids)
+
+    def test_pii_guard_and_severe_bug_and_blocker_invariants(self):
+        # PII in summary is rejected
+        self.memory("capture", "-", status=1, data={
+            "work": WORK, "kind": "issue", "summary": "Contact alice@example.com for details.",
+        })
+        self.memory("capture", "-", status=1, data={
+            "work": WORK, "kind": "issue", "summary": "Call +1 555-123-4567 to debug.",
+        })
+        # Capture an S1 blocking issue
+        bug = self.capture("issue", "Cross-tenant leak on export endpoint.",
+                           severity="S1", blocks=["task:export-01"])
+        view = json.loads(self.memory("check").stdout)
+        self.assertIn(bug["id"], view["open_severe_bugs"])
+        self.assertIn(bug["id"], view["open_blockers"].get("task:export-01", []))
+
+        # Verified fix without fix_commit or regression_test fails
+        self.memory("capture", "-", status=1, data={
+            "work": WORK, "kind": "fix", "summary": "Fixed leak.", "status": "verified",
+            "resolves": [bug["id"]],
+        })
+        # Verified fix WITH fix_commit and regression_test succeeds and clears open_severe_bugs & open_blockers
+        self.capture("fix", "Enforced tenant filter on export.", status="verified",
+                     fix_commit="1234567abcdef", regression_test="test:export#SC-01",
+                     resolves=[bug["id"]])
+        after = json.loads(self.memory("check").stdout)
+        self.assertEqual(after["open_severe_bugs"], [])
+        self.assertEqual(after["open_blockers"], {})
+
+    def test_lessons_confirmation_threshold_contradiction_and_compact(self):
+        # Confirm same topic across 3 distinct work IDs
+        l1 = json.loads(self.memory("capture", "-", data={
+            "work": "work:w1", "kind": "lesson", "topic": "pytest-flags",
+            "summary": "Run pytest with -o addopts= locally.",
+        }).stdout)
+        self.memory("capture", "-", data={
+            "work": "work:w2", "kind": "lesson", "topic": "pytest-flags",
+            "summary": "Run pytest with -o addopts= locally.",
+        })
+        not_yet = json.loads(self.memory("lessons", "--promotable", "--compact").stdout)
+        self.assertEqual(not_yet["lessons"], [])
+
+        self.memory("capture", "-", data={
+            "work": "work:w3", "kind": "lesson", "topic": "pytest-flags",
+            "summary": "Run pytest with -o addopts= locally.",
+        })
+        ready_res = self.memory("lessons", "--promotable", "--compact")
+        self.assertNotIn("\n  ", ready_res.stdout)  # minified compact JSON
+        ready = json.loads(ready_res.stdout)
+        self.assertEqual(len(ready["lessons"]), 1)
+        self.assertEqual(ready["lessons"][0]["confirmations"], 3)
+
+        # Contradicting retires the earlier lesson record
+        self.memory("capture", "-", data={
+            "work": "work:w4", "kind": "lesson", "topic": "pytest-flags",
+            "summary": "Default pytest now works without overrides.",
+            "contradicts": [l1["id"]],
+        })
+        after = json.loads(self.memory("lessons").stdout)
+        self.assertEqual(after["retired_count"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

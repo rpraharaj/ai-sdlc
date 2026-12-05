@@ -2,8 +2,8 @@
 name: map-dependencies
 description: >
   Map team × system × date dependencies from process, contracts, and
-  RAID. Use when the user asks for a dependency map, cross-team
-  dependencies, or /map-dependencies. Do not invent dates or teams.
+  RAID. Use when the user asks for a dependency map or cross-team
+  dependencies. Do not invent dates or teams.
 license: MIT
 metadata:
   pack: ai-sdlc

@@ -3,7 +3,7 @@ name: prioritize-backlog
 description: >
   Rank backlog items from written evidence only, and list what you
   rejected. Use when the user asks to prioritize, rank a backlog, apply
-  RICE or WSJF, or /prioritize-backlog. Do not invent scores. Do not
+  RICE or WSJF. Do not invent scores. Do not
   write product code.
 license: MIT
 metadata:

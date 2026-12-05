@@ -1,10 +1,78 @@
-"""Shared filename policy for portable pack payloads, using the standard library."""
+"""Shared filename and preset policy for portable pack payloads, using the standard library."""
 
 import subprocess
 from pathlib import Path, PurePosixPath
 
 
 NAVIGATION = ("agents", "playbooks", "workflows")
+
+PRESET_NAMES = ("full", "starter", "engineering", "minimal")
+
+MINIMAL_SKILLS = frozenset({
+    "shape-idea",
+    "setup-context",
+    "onboard-codebase",
+    "explore-codebase",
+    "start-project",
+    "write-prd",
+    "shape-work",
+    "implement-change",
+    "write-tests",
+    "debug",
+    "review-change",
+    "engineering-bar",
+    "ready-to-merge",
+    "setup-ci-cd",
+    "plan-rollback",
+    "cut-release",
+    "project-memory",
+    "commit",
+})
+
+STARTER_SKILLS = MINIMAL_SKILLS | frozenset({
+    "explain-code",
+    "write-requirements",
+    "write-design",
+    "record-decision",
+    "write-dev-tasks",
+    "verify-ui",
+    "open-pr",
+    "ship-notes",
+    "handoff",
+})
+
+ENGINEERING_SKILLS = STARTER_SKILLS | frozenset({
+    "write-architecture",
+    "refactor-safely",
+    "data-change",
+    "lean-review",
+    "security-pass",
+    "performance",
+    "production-pass",
+    "a11y-pass",
+    "build-regression-pack",
+    "write-runbook",
+    "spec-observability",
+    "incident-triage",
+    "fix-ci",
+    "write-docs",
+    "revert-change",
+    "triage-defect",
+    "review-pipeline",
+})
+
+PRESET_WORKFLOWS: dict[str, frozenset[str] | None] = {
+    "full": None,
+    "minimal": frozenset({"onboard-repo"}),
+    "starter": frozenset({"idea-to-production", "onboard-repo"}),
+    "engineering": frozenset({
+        "idea-to-production",
+        "onboard-repo",
+        "deliver-slice",
+        "release-train",
+        "incident",
+    }),
+}
 
 
 def tracked_paths(root: Path, revision: str) -> set[str]:
@@ -15,19 +83,42 @@ def tracked_paths(root: Path, revision: str) -> set[str]:
     return set(result.stdout.split("\0")) - {""}
 
 
-def skill_names(tracked: set[str]) -> set[str]:
-    return {
+def skill_names(tracked: set[str], preset: str = "full") -> set[str]:
+    if preset not in PRESET_NAMES:
+        raise ValueError(f"unknown preset {preset!r}; choose from {', '.join(PRESET_NAMES)}")
+    all_skills = {
         path.parts[1] for path in map(PurePosixPath, tracked)
         if len(path.parts) == 3 and path.parts[0] == "skills" and path.name == "SKILL.md"
     }
+    if preset == "minimal":
+        return all_skills & MINIMAL_SKILLS
+    if preset == "starter":
+        return all_skills & STARTER_SKILLS
+    if preset == "engineering":
+        return all_skills & ENGINEERING_SKILLS
+    return all_skills
 
 
-def payload_paths(tracked: set[str], navigation: bool) -> dict[str, str]:
+def workflow_names(tracked: set[str], preset: str = "full") -> set[str]:
+    if preset not in PRESET_NAMES:
+        raise ValueError(f"unknown preset {preset!r}; choose from {', '.join(PRESET_NAMES)}")
+    all_workflows = {
+        path.stem for path in map(PurePosixPath, tracked)
+        if len(path.parts) == 2 and path.parts[0] == "workflows" and path.suffix == ".md" and path.name != "README.md"
+    }
+    allowed = PRESET_WORKFLOWS[preset]
+    return all_workflows if allowed is None else (all_workflows & allowed)
+
+
+def payload_paths(tracked: set[str], navigation: bool, preset: str = "full") -> dict[str, str]:
     """Map install paths to their canonical paths in the source revision."""
+    if preset not in PRESET_NAMES:
+        raise ValueError(f"unknown preset {preset!r}; choose from {', '.join(PRESET_NAMES)}")
     starter = "templates/consuming-AGENTS.md"
     if starter not in tracked:
         raise ValueError(f"source revision is missing {starter}")
-    skills = skill_names(tracked)
+    skills = skill_names(tracked, preset)
+    workflows = workflow_names(tracked, preset)
     payload = {}
     for source in sorted(tracked):
         path = PurePosixPath(source)
@@ -35,6 +126,11 @@ def payload_paths(tracked: set[str], navigation: bool) -> dict[str, str]:
         if folder == "skills" and len(path.parts) > 2 and path.parts[1] in skills:
             payload[f".agents/{source}"] = source
         elif navigation and folder in NAVIGATION and len(path.parts) > 1:
+            if folder == "workflows":
+                if path.name == "README.md" and preset != "full":
+                    continue
+                if path.name != "README.md" and path.stem not in workflows:
+                    continue
             payload[source] = source
         elif path.parent == PurePosixPath("context") and path.suffix == ".md":
             payload[source] = source

@@ -1,3 +1,18 @@
+---
+type: decision
+title: "<short title>"
+description: "<one-sentence summary of the irreversible technical choice>"
+status: draft
+tags: [adr]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-id: "ADR-0001"
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # ADR: <short title>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent the choice.

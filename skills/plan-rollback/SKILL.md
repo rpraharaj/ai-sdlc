@@ -2,7 +2,7 @@
 name: plan-rollback
 description: >
   Write a rollback plan that starts with one spoken sentence plus steps.
-  Use when the user asks for a rollback plan, backout, or /plan-rollback.
+  Use when the user asks for a rollback plan or backout.
   Do not invent environments. Do not perform the rollback.
 license: MIT
 metadata:
@@ -38,6 +38,8 @@ If there is no named artifact to undo, **stop**.
 - Data rollback vs forward-fix when contract already contracted (default: say if data rollback is impossible)
 
 ## Procedure
+
+Use [project memory](../project-memory/SKILL.md) to recall the release work ID and candidate revision, and capture the saved rollback plan path.
 
 1. Read `AGENTS.md` if present. Read environments and decision-rights.
 2. Find the home: `docs/ops/rollback-<slug>.md`.

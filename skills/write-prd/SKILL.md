@@ -3,7 +3,7 @@ name: write-prd
 description: >
   Write a product requirements document — problem, audience, goals,
   non-goals, and testable success. Use when the user asks for a PRD,
-  product spec, requirements of what to build, or /write-prd. Do not
+  product spec, or requirements of what to build. Do not
   write product code. Do not PRD a one-line bug.
 license: MIT
 metadata:

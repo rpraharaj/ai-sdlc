@@ -1,3 +1,18 @@
+---
+type: runbook
+title: "<failure mode>"
+description: "<diagnose, mitigate, rollback, and escalation steps for one operational failure mode>"
+status: draft
+stale_after: "<YYYY-MM-DD>"
+tags: [runbook, operations]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Runbook: <failure mode>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent dashboards, on-call, or credentials.

@@ -1,8 +1,22 @@
+---
+type: design
+title: "<initiative>"
+description: "<technical approach, contracts, failure modes, security, and ordered delivery slices>"
+status: draft
+tags: []
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Design: <initiative>
 
-Keep every heading. Write `n/a` when a section does not apply. Do not invent APIs, SLOs, or files.
+Keep every heading. Write `n/a — <reason>` when a section does not apply. Do not invent APIs, SLOs, or files.
 
-- **Status:** draft | review | accepted
+- **Status:** draft | review | stable | deprecated
 - **Date:** <YYYY-MM-DD>
 - **Author:** <names or "this session">
 - **Reviewers:** <names or none>
@@ -10,7 +24,7 @@ Keep every heading. Write `n/a` when a section does not apply. Do not invent API
 - **Architecture:** <path or none>
 - **ADRs:** <paths or none>
 - **Requirements / NFRs / contracts:** <applicable paths and source revisions, or small-change reason>
-- **Approval evidence:** <reference in the home named by context/decision-rights.md, or unassigned>
+- **Approval evidence:** <reference in the home named by context/decision-rights.md, or unassigned; status stays draft/review until recorded in `verified`>
 
 ## Requirement coverage
 
@@ -50,7 +64,7 @@ Keep every heading. Write `n/a` when a section does not apply. Do not invent API
 
 ## Data and contracts
 
-<schema / API / events. Expand then contract — name data-change if a stored shape moves>
+<schema / API / events. Name exact contract and migration paths updated in the same change. Expand then contract — name `data-change` if a stored shape moves>
 
 ## Sequence
 
@@ -66,7 +80,7 @@ Keep every heading. Write `n/a` when a section does not apply. Do not invent API
 
 ## Security
 
-<authz, untrusted input, secrets, PII — or n/a and why>
+<authz, untrusted input, secrets, PII, abuse/threat cases linked to `docs/security/threat-model.md` if present — or n/a and why>
 
 ## Performance
 
@@ -78,7 +92,7 @@ Keep every heading. Write `n/a` when a section does not apply. Do not invent API
 
 ## Rollout and rollback
 
-<flag, default, how to undo in production>
+<flag, default, spoken rollback sentence, how to undo in production>
 
 ## Compatibility and migration
 
@@ -90,7 +104,7 @@ Keep every heading. Write `n/a` when a section does not apply. Do not invent API
 
 ## Testing
 
-<seams and cases that would fail before this ships>
+Map scenarios (`SC-`) / requirements (`R-`) to test seams and levels (unit, integration, e2e, a11y) that fail before this ships.
 
 ## Alternatives
 
@@ -108,7 +122,7 @@ Keep every heading. Write `n/a` when a section does not apply. Do not invent API
 
 ## Risks
 
-- Blast radius:
+- Blast radius (cite God Nodes from `scan_repo.py` if brownfield):
 - Data / compatibility:
 - Security / privacy:
 

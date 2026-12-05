@@ -1,3 +1,17 @@
+---
+type: govern
+title: "Dependency map"
+description: "Cross-team and cross-system dependencies with contracts and gaps."
+status: draft
+tags: [govern, dependencies]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Dependencies
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent dates.

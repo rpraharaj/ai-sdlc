@@ -1,3 +1,17 @@
+---
+type: qa
+title: "Defect triage: <id>"
+description: "Severity, blast radius, reproduction, and ownership for a reported defect."
+status: draft
+tags: [qa, defect]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Defect: <id or title>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent repro or blame.

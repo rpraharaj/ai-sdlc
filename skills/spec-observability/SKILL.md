@@ -3,7 +3,7 @@ name: spec-observability
 description: >
   Specify logs, metrics, or traces for a named failure mode using
   systems this program already has. Use when the user asks for an
-  observability spec, instrumentation for ops, or /spec-observability.
+  observability spec or instrumentation for ops.
   Do not invent dashboards or SLOs.
 license: MIT
 metadata:

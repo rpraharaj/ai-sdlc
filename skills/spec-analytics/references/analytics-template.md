@@ -1,3 +1,17 @@
+---
+type: concept
+title: "Analytics spec: <slug>"
+description: "Tracking events, properties, privacy rules, and ownership."
+status: draft
+tags: [analytics]
+sources: []
+generated:
+  by: "this-session"
+  at: "<YYYY-MM-DD>"
+verified: []
+x-sdlc-work: "<work-or-issue-id>"
+---
+
 # Analytics spec: <title>
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent baselines.
