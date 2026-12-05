@@ -36,6 +36,8 @@ A successful copy is not a completed onboarding. Fill context for the real progr
 
 When upgrading or preserving an existing `AGENTS.md`, merge the Project memory section from [the consuming template](templates/consuming-AGENTS.md). The memory helper ships with the skill. It requires Git and Python 3.10 or later. Records appear on the first authorized capture in the product repo.
 
+For repositories with separate packages, also merge the Package instructions section and keep existing package-level `AGENTS.md` files.
+
 ## 4. Verify the consuming repo
 
 ```sh

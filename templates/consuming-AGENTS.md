@@ -13,6 +13,12 @@ Instructions for coding agents working in **this** product repository. Humans re
 
 Do not invent these commands. If a command is unknown, write `(unknown)` and stop claiming that check passed. Required unknown or unrun checks block Ready without an authorized revision-bound waiver; `n/a` needs a reason.
 
+## Package instructions
+
+For each affected path, read the root and any nested `AGENTS.md` files that apply. Use the closest file for package-specific rules and keep all applicable repository-wide checks and approval gates. Run checks from their recorded working directories.
+
+If a package has distinct rules, put its boundaries, links to existing design or engineering docs, and verification commands in its own `AGENTS.md`. Record the command and working directory using current evidence from scripts, CI, or a local run.
+
 ## Program context
 
 Read these before inventing facts. If a file is still a template (contains `(none yet)` or empty tables), treat those fields as unknown.

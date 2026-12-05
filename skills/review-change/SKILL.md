@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.5.0"
+  version: "0.6.0"
   stage: "50-verify"
 ---
 
@@ -40,7 +40,7 @@ If the diff is empty, **stop**. If it is huge, summarize by file and ask what to
 
 Refresh [project memory](../project-memory/SKILL.md) for the review base and candidate. Include missing or stale links in the findings and carry the work ID into the review report. Hand off any capture requiring write access.
 
-1. Collect the diff. Read changed files, not only hunks, when a finding depends on callers.
+1. Collect the diff and read applicable `AGENTS.md` files. When a change affects a callable interface, contract, or shared behavior, trace the affected callers and consumers, including unchanged code and tests. Tie each regression finding to a reachable case and the behavior it breaks.
 2. Load `../engineering-bar/SKILL.md` and `../engineering-bar/references/bar.md`.
 3. Also look for incorrect behavior vs stated intent, missing tests (`write-tests`), authz (`security-pass`), over-engineering (`lean-review` — do not turn this into a delete-list).
 4. If a shape-work / spec exists, report spec axis separately (missing / extra / wrong).

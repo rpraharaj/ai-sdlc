@@ -9,7 +9,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.6.0"
+  version: "0.7.0"
   stage: "50-verify"
 ---
 
@@ -46,7 +46,9 @@ Refresh [project memory](../project-memory/SKILL.md) for the target and base bef
 1. Identify the target and base. For local work, include staged, unstaged, and untracked changes. For a clean feature branch without an explicit range, use its merge-base with the intended merge target.
    - For a release, resolve the provided base and candidate to full commit IDs. Require the base to be an ancestor of the candidate and inspect `git diff BASE CANDIDATE --` with those IDs. Stop for an unresolved, unrelated, or empty range. This applies when the candidate is already on the default branch or has a new ID after a squash merge.
    - Run checks from a clean checkout at the candidate. If the current workspace is dirty or at another commit, use a separate clean checkout or ask the owner to prepare one. Leave the current workspace intact. Reconfirm the candidate and clean state before recording the result.
-2. Inventory required checks from `AGENTS.md` and the program's definition of done. Run format, lint, typecheck, focused tests, Test, and any required build or other check. Record each as `pass`, `fail`, `not applicable`, `unknown`, or `not run`, with command, exit status, output, and target revision. `not applicable` needs a reason; `(unknown)` is not `not applicable`. Required checks that are `unknown`, `not run`, or `fail` block Ready unless a human authorized in `context/decision-rights.md` explicitly waives that check for this revision. No executable check evidence means unverified, not Ready.
+2. Inventory required checks from root and applicable nested `AGENTS.md` files and the program's definition of done. Include required checks for the affected packages and any applicable repository-wide checks. Use current package scripts or CI, when available, to check stated commands and working directories. Flag an unresolved command conflict and mark the required check `unknown`.
+   - Run format, lint, typecheck, focused tests, Test, and any required build or other check from the directory each check expects. Record each as `pass`, `fail`, `not applicable`, `unknown`, or `not run`, with the command and working directory together, exit status, output, and target revision. Give a reason for `not applicable`.
+   - Required checks that are `unknown`, `not run`, or `fail` block Ready unless a human authorized in `context/decision-rights.md` explicitly waives that check for this revision. Return unverified if there is no evidence from executable checks.
 3. Secret scan via `engineering-bar`. Any match is not ready.
 4. Walk `engineering-bar` on the diff.
 5. Acceptance: read the shaped slice, named task, and applicable Must requirements. Link each acceptance check to its evidence. Missing acceptance is unverified; use `n/a` only for an explicitly explained non-behavioral change. Verify required human approvals and waivers using the evidence convention in `context/decision-rights.md`. A label such as `accepted` is insufficient. For a release range, trace included changes to their review and acceptance evidence, using PR or merge records to map squash commits. Run checks on the actual candidate and refresh any approval the policy binds to that candidate. Release go/no-go follows this verification. If the diff changes after verification, rerun affected checks and obtain any affected approval again.

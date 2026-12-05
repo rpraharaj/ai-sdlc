@@ -36,7 +36,7 @@ The Agent Skills spec defines what is *inside* a skill directory. It does not ma
 
 This pack’s **source** tree keeps skills at `skills/<name>/` and documents install into `.agents/skills/`.
 
-`AGENTS.md` lives at the consuming repo root. Nested `AGENTS.md` files may exist in packages; the closest file to the work wins.
+`AGENTS.md` lives at the consuming repo root. A package with distinct boundaries or verification commands may keep those rules in its own `AGENTS.md`, with links to its existing design or engineering docs. Read the instructions along each affected path. The closest file governs package-specific rules. Repository-wide checks and approval gates still apply. Document a check's command and working directory using current evidence from scripts, CI, or a local run.
 
 ## What may appear in canonical files
 
