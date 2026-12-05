@@ -23,4 +23,6 @@ Where truth lives for this program. Name the real tool and the URL or workspace 
 | Chat | | Drafts and links only — not specs | |
 | Other | | | |
 
-Credentials never go in this file.
+Concrete connected MCP servers, CLIs, datastores, API contracts, design systems, observability/flags, sibling repositories, and reference artifacts live in [resources.yaml](resources.yaml) (maintained by agents after human confirmation).
+
+Credentials never go in this file or in `context/resources.yaml`.

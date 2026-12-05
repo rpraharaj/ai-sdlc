@@ -32,6 +32,7 @@ Pointed to from the consuming repo’s `AGENTS.md` and loaded selectively by wor
 | --- | --- | --- |
 | `context/glossary.md` | BA + architect | Domain terms as **this program** uses them (20–40, not a thesaurus), with ontology-lite columns (`Source of truth`, `Not to be confused with`, `Status`) |
 | `context/systems-of-record.md` | PMO + architect | Tracker, wiki, git, design, CI, observability, identity — where truth lives |
+| `context/resources.yaml` | Tech lead + agents | Structured non-secret registry of connected MCPs, CLIs, datastores, API contracts, design systems, observability/flags, sibling repos, and reference artifacts with allowed modes (`read-only` / `draft-only` / `write-with-approval` / `forbidden`) |
 | `context/definition-of-done.md` | Eng + QA + DevOps | Story / release / hotfix done. Commands, not slogans |
 | `context/decision-rights.md` | Program manager | Governance mode (`solo-small-team` or `enterprise-multi-role`), who decides scope, date, architecture, go-live, prod access, and what AI may draft vs what a human signs |
 | `context/environments.md` | DevOps | Dev / test / stage / prod, promotion path, who may deploy |

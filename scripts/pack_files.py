@@ -26,6 +26,7 @@ MINIMAL_SKILLS = frozenset({
     "plan-rollback",
     "cut-release",
     "project-memory",
+    "pack-doctor",
     "commit",
 })
 
@@ -132,7 +133,7 @@ def payload_paths(tracked: set[str], navigation: bool, preset: str = "full") -> 
                 if path.name != "README.md" and path.stem not in workflows:
                     continue
             payload[source] = source
-        elif path.parent == PurePosixPath("context") and path.suffix == ".md":
+        elif path.parent == PurePosixPath("context") and path.suffix in {".md", ".yaml"}:
             payload[source] = source
     payload["AGENTS.md"] = starter
     return payload

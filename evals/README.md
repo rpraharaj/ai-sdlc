@@ -10,8 +10,8 @@ python3 scripts/check-evals.py
 
 ## What is automated
 
-- **Static eval cases (`evals/cases.json`, 37 cases):**
-  - Skill bodies keep required refusal and guardrail instructions (`stop`, next skill, `unknown`, loop limits, `acceptance_guard.py`, Journey Gap Triage, and onboarding/context/CI-CD checks for `onboard-codebase`, `setup-context`, and `setup-ci-cd`).
+- **Static eval cases (`evals/cases.json`, 39 cases):**
+  - Skill bodies keep required refusal and guardrail instructions (`stop`, next skill, `unknown`, loop limits, `acceptance_guard.py`, Journey Gap Triage, `pack-doctor` tier boundaries, agent-owned `context/resources.yaml` capture, and onboarding/context/CI-CD checks for `onboard-codebase`, `setup-context`, and `setup-ci-cd`).
   - “Good” fixtures keep the headings a stranger would need.
   - “Bad” fixtures keep their `eval-fail` markers so we do not accidentally clean them into passing docs.
 - **Validator & installer regressions (`scripts/test-check-pack.py`):** forbidden or malformed frontmatter, broken references, unknown workflow skills/profiles, incompatible test authorship, missing quality bars, non-overwriting installation, `--preset` (`minimal`/`starter`/`engineering`/`full`), `--adapter`, read-only `--plan-update`, ignored-file exclusion, tracked-secret refusal, dirty/unversioned-source refusal, retained regular assets, refreshed inventory digests, navigation rows/files, and pin upgrades.
@@ -20,6 +20,7 @@ python3 scripts/check-evals.py
   - `scripts/test-scan-repo.py` — multi-language AST/import graph, God Nodes, clusters, CI-vs-README drift, `--scope`, `--cache`/`--write-cache`, and `--compact`.
   - `scripts/test-work-graph.py` — OKF work-graph `validate`, `next`, `coverage`, `impact`, `view`, `status: stable` / `done` evidence gates, and cycle detection.
   - `scripts/test-acceptance-guard.py` — guarded acceptance/QA test anti-tamper checks and explicit human waiver handling.
+  - `scripts/test-doctor.py` — `pack-doctor` (`doctor.py`) read-only checks, Tier 0 dry-run/apply ephemeral auto-healing, tracked-file safety boundaries, `context/resources.yaml` validation (enums, path freshness, embedded secret & prod-datastore blockers), Tier 2 hard stops, and error triage classification.
 
 ## What is not automated
 

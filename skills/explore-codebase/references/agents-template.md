@@ -44,7 +44,7 @@ See `context/glossary.md`; keep domain facts there.
 
 ## Program context (selective loading)
 
-Load only the context files your current stage needs (`glossary.md` + `definition-of-done.md` for coding/tests; `environments.md` + `decision-rights.md` for releases; `glossary.md` + `systems-of-record.md` for discovery/design). Load `context/decision-rights.md` and `context/environments.md` immediately whenever a task touches approvals, waivers, contracts, or deployment. Missing facts stay unknown. The glossary has one home in `context/glossary.md`; do not maintain a second glossary here.
+Load only the context files your current stage needs (`glossary.md` + `definition-of-done.md` for coding/tests; `environments.md` + `decision-rights.md` for releases; `glossary.md` + `systems-of-record.md` for discovery/design) plus relevant sections of `context/resources.yaml` (connected MCPs, CLIs, datastores, API contracts, design systems, observability/flags, sibling repos, and reference artifacts). Use permitted resources before asking the user to paste external info. Never ask the user to hand-edit `context/resources.yaml` — offer in one line to save newly discovered or mentioned resources (stripping any secrets, defaulting to `read-only` and `prod_rule: human-only`), update it yourself on yes, and verify with `doctor.py check --compact`. Load `context/decision-rights.md` and `context/environments.md` immediately whenever a task touches approvals, waivers, contracts, or deployment. Missing facts stay unknown. The glossary has one home in `context/glossary.md`; do not maintain a second glossary here.
 
 ## Package instructions
 
@@ -60,6 +60,6 @@ Use `.agents/skills/project-memory/SKILL.md` before substantive work and at mean
 
 ## Token & loop hygiene
 
-Read only the task's subgraph, redirect immediately on a repeated identical error (cap: 2 review rounds or 3 fix retries → `blocked` + escalate), keep failure excerpts focused on assertions/root frames instead of full passing logs, and keep `.agents/cache/` gitignored.
+Read only the task's subgraph, redirect immediately on a repeated identical error (cap: 2 review rounds or 3 fix retries → `blocked` + escalate), keep failure excerpts focused on assertions/root frames instead of full passing logs, and keep `.agents/cache/` gitignored. When a pack helper fails unexpectedly, you hit a loop cap, or context/docs/memory look broken or drifted, run `.agents/skills/pack-doctor/scripts/doctor.py check --compact` (max 1 pass per failure) and follow `.agents/skills/pack-doctor/SKILL.md`: silently apply Tier 0 ephemeral-only fixes, ask yes/no for Tier 1 tracked-file repairs, and hard-stop on Tier 2 boundaries.
 
 Replace `(unknown)` with commands evidenced by `explore-codebase` / `onboard-codebase` or the README / CI config. A planner may persist the proposed map; a verifier runs checks. Never infer pass from discovering a command. When updating an existing file, preserve its unmanaged text and context pointers. For legacy managed glossary blocks, move evidenced terms into `context/glossary.md` before replacing the duplicate block with a pointer.

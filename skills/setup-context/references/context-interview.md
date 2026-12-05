@@ -15,11 +15,15 @@ Questions (ask only what is still missing):
 - Which governance mode fits this project, and who is the named owner / signer(s)?
 - Where should approval records live (e.g. PR reviews, `context/decision-rights.md`, or an existing decision log)?
 
-## 2. Systems of record (`context/systems-of-record.md`)
+## 2. Systems of record & connected resources (`context/systems-of-record.md`, `context/resources.yaml`)
 
-Show any `EXTRACTED` systems (Git host, CI, local `docs/`) and ask only for missing external tools:
-- Work tracker (or `none` / Git issues)
-- Design tool, observability/monitoring, identity provider (or `none`)
+Show any `EXTRACTED` systems (Git host, CI, local `docs/`, DB/API schemas, `docker-compose`, design tokens, `.mcp.json` server names) plus any MCP servers or CLIs already connected in the host session. Present a **short plain-English recommendation** (never raw YAML, never asking all 8 sections upfront):
+
+- Recommend saving detected non-secret pointers into `context/resources.yaml` with safe defaults (`mode: read-only`, `prod_rule: human-only`).
+- Ask **one** concise question:
+  > *"Want me to save these detected tools/schemas/docs so future sessions use them automatically? And are there any other connected MCPs, dev datastores, sibling repos, design systems, or external docs/wikis (like Confluence, Notion, Figma, or Sentry) I should note — and which must stay read-only?"*
+- Ask only for missing external systems in `systems-of-record.md` (work tracker, design tool, observability, identity — or `none`).
+- Never ask the user to hand-edit `context/resources.yaml`; update it yourself following `references/resources-guide.md`, strip any accidentally pasted credentials, and run `doctor.py check --compact`. Leave unused sections as `[]` for just-in-time capture later.
 
 ## 3. Environments & definition of done (`context/environments.md`, `context/definition-of-done.md`)
 

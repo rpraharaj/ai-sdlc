@@ -42,7 +42,7 @@ From the repo root:
 python3 scripts/check-pack.py
 ```
 
-It must exit 0. It includes structural validation, static evals (`scripts/check-evals.py`), and all five automated test suites (`scripts/test-check-pack.py`, `scripts/test-project-memory.py`, `scripts/test-scan-repo.py`, `scripts/test-work-graph.py`, and `scripts/test-acceptance-guard.py`). New validator rules need both valid inputs and rejected mutations at the CLI boundary. CI runs the same command. That is the mechanical bar. Reviewers still apply the skill standard, document standard, and portability denylist by reading the diff.
+It must exit 0. It includes structural validation, static evals (`scripts/check-evals.py`), and all six automated test suites (`scripts/test-check-pack.py`, `scripts/test-project-memory.py`, `scripts/test-scan-repo.py`, `scripts/test-work-graph.py`, `scripts/test-acceptance-guard.py`, and `scripts/test-doctor.py`). New validator rules need both valid inputs and rejected mutations at the CLI boundary. CI runs the same command. That is the mechanical bar. Reviewers still apply the skill standard, document standard, and portability denylist by reading the diff.
 
 ## Pull request
 

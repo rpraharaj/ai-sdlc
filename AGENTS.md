@@ -1,6 +1,25 @@
-# AGENTS.md
+# AGENTS.md — AI SDLC Source Toolbox (NOT a product repository)
 
-This repository is the **source** of a portable AI SDLC pack.
+This repository is the **source toolbox** of the portable AI SDLC pack. It helps people set up and run AI-assisted delivery in a **separate target product repository** (new or existing).
+
+## STOP — Check the user's intent first
+
+Before editing any file, determine which of these two things the user wants:
+
+### Case A — The user wants to start a new app/project OR work on an existing product repo *(most users)*
+
+- **NEVER write product code, create product PRDs/designs, or fill `context/` templates inside THIS `ai-sdlc` repository.** If the user starts asking to build their app here, politely explain: *"You've opened the `ai-sdlc` toolbox folder itself — let's keep this clean and set up your own separate project folder so nothing gets mixed up."*
+- **Ask one simple question** if the target folder is not clear yet: *"Are we starting a brand-new project (what folder name should I create, e.g. `../my-app`), or adding AI SDLC to an existing project folder (what's its path)?"*
+- **Handle ZIP downloads cleanly:** `scripts/install-pack.py` requires a clean Git checkout. If this `ai-sdlc` folder has no `.git` directory (the user downloaded a ZIP), explain in one plain sentence and clone a clean copy into a temporary or sibling folder (never inside the target product repo) before running the installer.
+- **Install into the target repo (never nested inside `ai-sdlc`):**
+  1. For a brand-new project, create the separate target directory (e.g. `../my-app`) and run `git init` there.
+  2. Follow `README.md` → *Instructions for AI agents (adopting AI SDLC)*: run `python3 scripts/install-pack.py "<target_repo>" --preset starter --navigation --adapter <client>` (dry-run → 2-sentence plain-English confirmation → `--apply`). This installs `.agents/skills/`, `context/` (including `resources.yaml`), navigation (`agents/`, `playbooks/`, `workflows/`), and `templates/consuming-AGENTS.md` (NEVER copy this root `AGENTS.md`!).
+  3. If `<target_repo>/AGENTS.md` already exists, `install-pack.py` preserves it untouched — immediately offer to safely append/merge the AI SDLC sections from `templates/consuming-AGENTS.md` into `<target_repo>/AGENTS.md` without altering existing team rules.
+  4. Verify with `python3 scripts/check-pack.py --installed "<target_repo>" --expect-navigation` and tell the user clearly: *"Everything is set up in `<target_repo>`. Open `<target_repo>` in your coding tool so all your code, docs, and context live there — leave `ai-sdlc` untouched."*
+
+### Case B — The user explicitly wants to modify the `ai-sdlc` framework itself *(pack maintainers)*
+
+Follow the maintainer rules below:
 
 ## Do
 
@@ -39,6 +58,6 @@ This repository is the **source** of a portable AI SDLC pack.
 - `evals/` — fixtures + static cases (`scripts/check-evals.py`)
 - `docs/` — PRD, architecture, design, reference
 - `scripts/pack_files.py` — shared install-preset and file manifest
-- `scripts/check-pack.py` — pack validator (includes static evals and unit/regression suites for `check-pack`, `project-memory`, `scan_repo`, `work_graph`, and `acceptance_guard`)
+- `scripts/check-pack.py` — pack validator (includes static evals and unit/regression suites for `check-pack`, `project-memory`, `scan_repo`, `work_graph`, `acceptance_guard`, and `doctor`)
 - `scripts/install-pack.py` — non-overwriting initial installer (`--preset`, `--adapter`, `--navigation`, `--plan-update`); dry run unless `--apply`
 - `docs/reference/pilot.md` — consuming-program pilot evidence and exit criteria

@@ -1,0 +1,372 @@
+#!/usr/bin/env python3
+"""Unit and CLI regression tests for skills/pack-doctor/scripts/doctor.py."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SOURCE = Path(__file__).resolve().parents[1]
+DOCTOR = SOURCE / "skills/pack-doctor/scripts/doctor.py"
+WORK_GRAPH = SOURCE / "skills/project-memory/scripts/work_graph.py"
+MEMORY = SOURCE / "skills/project-memory/scripts/memory.py"
+FIXTURE_ENV = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+
+
+class DoctorTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory(prefix="ai-sdlc-doctor-")
+        self.addCleanup(self.temp.cleanup)
+        self.repo = Path(self.temp.name) / "repo"
+        self.repo.mkdir()
+        self.git("init")
+        self.git("config", "user.email", "test@example.com")
+        self.git("config", "user.name", "Test User")
+        (self.repo / ".gitignore").write_text(".agents/cache/\n", encoding="utf-8")
+        (self.repo / "AGENTS.md").write_text(
+            "# AGENTS.md\n\n"
+            "- **Install:** `python3 --version`\n"
+            "- **Test:** `python3 -m unittest`\n",
+            encoding="utf-8",
+        )
+        (self.repo / "app.py").write_text("print('ok')\n", encoding="utf-8")
+        self.git("add", ".")
+        self.git("commit", "-m", "Initial commit")
+
+    def git(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["git", *args],
+            cwd=self.repo,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            env=FIXTURE_ENV,
+            check=True,
+        )
+
+    def run_doctor(self, *args: str) -> tuple[int, dict]:
+        proc = subprocess.run(
+            [sys.executable, str(DOCTOR), *args, "--root", str(self.repo), "--compact"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            env=FIXTURE_ENV,
+        )
+        self.assertTrue(proc.stdout.strip(), f"empty stdout; stderr={proc.stderr}")
+        return proc.returncode, json.loads(proc.stdout)
+
+    def test_healthy_repo_passes(self) -> None:
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["status"], "ok")
+        self.assertEqual(report["findings"], [])
+
+    def test_tier0_ephemeral_heal_is_dry_run_first_and_idempotent(self) -> None:
+        # 1. Corrupt cache file
+        cache_dir = self.repo / ".agents/cache"
+        cache_dir.mkdir(parents=True)
+        bad_cache = cache_dir / "repo_graph.json"
+        bad_cache.write_text("{not-json", encoding="utf-8")
+
+        # 2. Missing records dir under .agents/knowledge
+        (self.repo / ".agents/knowledge").mkdir(parents=True)
+
+        # 3. Untracked broken adapter symlink pointing to an installed skill
+        skill_dir = self.repo / ".agents/skills/pack-doctor"
+        skill_dir.mkdir(parents=True)
+        (skill_dir / "SKILL.md").write_text("---\nname: pack-doctor\n---\n", encoding="utf-8")
+        claude_skills = self.repo / ".claude/skills"
+        claude_skills.mkdir(parents=True)
+        dangling = claude_skills / "pack-doctor"
+        os.symlink("../../wrong/path/pack-doctor", dangling)
+
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 1)
+        ids = {f["id"] for f in report["findings"]}
+        self.assertEqual(ids, {"CACHE_CORRUPT", "MEMORY_DIR_MISSING", "ADAPTER_BROKEN_SYMLINK_EPHEMERAL"})
+        self.assertTrue(all(f["tier"] == "tier0" for f in report["findings"]))
+
+        # Dry-run heal must NOT modify anything
+        code_dry, dry = self.run_doctor("heal")
+        self.assertEqual(code_dry, 0)
+        self.assertEqual(dry["mode"], "dry-run")
+        self.assertEqual(len(dry["planned_tier0_fixes"]), 3)
+        self.assertEqual(dry["applied_tier0_fixes"], [])
+        self.assertTrue(bad_cache.exists())
+        self.assertFalse((self.repo / ".agents/knowledge/records").exists())
+
+        # Apply heal fixes all 3 Tier 0 issues cleanly
+        code_apply, applied = self.run_doctor("heal", "--apply")
+        self.assertEqual(code_apply, 0)
+        self.assertEqual(len(applied["applied_tier0_fixes"]), 3)
+        self.assertFalse(bad_cache.exists())
+        self.assertTrue((self.repo / ".agents/knowledge/records").is_dir())
+        self.assertTrue(dangling.is_symlink() and dangling.exists())
+
+        # Re-checking must now pass cleanly
+        code_after, after = self.run_doctor("check")
+        self.assertEqual(code_after, 0, after)
+        self.assertEqual(after["status"], "ok")
+
+    def test_tracked_broken_symlink_is_tier1_and_never_auto_healed(self) -> None:
+        skill_dir = self.repo / ".agents/skills/pack-doctor"
+        skill_dir.mkdir(parents=True)
+        (skill_dir / "SKILL.md").write_text("---\nname: pack-doctor\n---\n", encoding="utf-8")
+        claude_skills = self.repo / ".claude/skills"
+        claude_skills.mkdir(parents=True)
+        tracked_link = claude_skills / "pack-doctor"
+        os.symlink("../../wrong/path/pack-doctor", tracked_link)
+        self.git("add", ".agents/skills/pack-doctor/SKILL.md", ".claude/skills/pack-doctor")
+        self.git("commit", "-m", "Track broken symlink")
+
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 1)
+        self.assertEqual([f["id"] for f in report["findings"]], ["ADAPTER_BROKEN_SYMLINK"])
+        self.assertEqual(report["findings"][0]["tier"], "tier1")
+
+        # heal --apply must refuse to mutate tracked symlink
+        _, heal_out = self.run_doctor("heal", "--apply")
+        self.assertEqual(heal_out["applied_tier0_fixes"], [])
+        self.assertEqual(len(heal_out["remaining_non_tier0_findings"]), 1)
+        self.assertFalse(tracked_link.exists())
+
+    def test_tier1_detects_agents_drift_docs_index_memory_jsonl_and_work_graph(self) -> None:
+        # Remove .agents/cache/ from .gitignore and create cache dir
+        (self.repo / ".gitignore").write_text("", encoding="utf-8")
+        (self.repo / ".agents/cache").mkdir(parents=True)
+
+        # AGENTS.md with unknown command and missing executable
+        (self.repo / "AGENTS.md").write_text(
+            "# AGENTS.md\n\n"
+            "- **Install:** `(unknown)`\n"
+            "- **Test:** `definitely_not_a_real_binary_xyz123 test`\n",
+            encoding="utf-8",
+        )
+
+        # Broken docs/index.md link
+        docs_dir = self.repo / "docs"
+        docs_dir.mkdir()
+        (docs_dir / "index.md").write_text("# Index\n\n- [Missing](prd/missing.md)\n", encoding="utf-8")
+
+        # Corrupt project-memory record (.json)
+        records_dir = self.repo / ".agents/knowledge/records"
+        records_dir.mkdir(parents=True)
+        (records_dir / "bad-event.json").write_text("{broken json\n", encoding="utf-8")
+
+        # Copy work_graph.py and add an invalid stable doc containing TBD
+        wg_dest = self.repo / ".agents/skills/project-memory/scripts"
+        wg_dest.mkdir(parents=True)
+        shutil.copy2(WORK_GRAPH, wg_dest / "work_graph.py")
+        (docs_dir / "bad.md").write_text(
+            "---\n"
+            "id: DOC-1\n"
+            "title: Bad Doc\n"
+            "type: prd\n"
+            "status: stable\n"
+            "---\n\n"
+            "TBD\n",
+            encoding="utf-8",
+        )
+
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 1)
+        self.assertEqual(report["status"], "needs_attention")
+        ids = {f["id"] for f in report["findings"]}
+        self.assertTrue({
+            "CACHE_NOT_GITIGNORED",
+            "AGENTS_UNKNOWN_CMD",
+            "TOOLCHAIN_MISSING_BIN",
+            "DOCS_INDEX_BROKEN_LINK",
+            "MEMORY_RECORD_CORRUPT",
+            "WORK_GRAPH_INVALID",
+        }.issubset(ids), f"got {ids}")
+
+    def test_tier2_blocks_on_conflict_markers_secret_files_and_severe_bugs(self) -> None:
+        docs_dir = self.repo / "docs"
+        docs_dir.mkdir()
+        (docs_dir / "spec.md").write_text(
+            "<<<<<<< HEAD\nold\n=======\nnew\n>>>>>>> branch\n",
+            encoding="utf-8",
+        )
+        (self.repo / ".env").write_text("API_KEY=secret\n", encoding="utf-8")
+
+        # Copy memory.py and create an unresolved S1 issue
+        mem_dest = self.repo / ".agents/skills/project-memory/scripts"
+        mem_dest.mkdir(parents=True)
+        shutil.copy2(MEMORY, mem_dest / "memory.py")
+        payload = json.dumps({
+            "kind": "issue",
+            "work": "work:1",
+            "summary": "Critical crash",
+            "severity": "S1",
+            "blocks": ["work:1"],
+            "source": "file:app.py",
+        })
+        subprocess.run(
+            [sys.executable, str(mem_dest / "memory.py"), "capture", "-"],
+            cwd=self.repo,
+            input=payload,
+            text=True,
+            capture_output=True,
+            env=FIXTURE_ENV,
+            check=True,
+        )
+
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 1)
+        self.assertEqual(report["status"], "blocked")
+        ids = {f["id"] for f in report["findings"]}
+        self.assertIn("GIT_CONFLICT_MARKERS", ids)
+        self.assertIn("SECRET_FILE_DETECTED", ids)
+        self.assertIn("MEMORY_OPEN_SEVERE_BUGS", ids)
+        self.assertGreaterEqual(report["counts"]["tier2"], 3)
+
+    def test_triage_classifies_known_and_unknown_errors(self) -> None:
+        _, guard = self.run_doctor("triage", "--error", "acceptance_guard: guarded acceptance test deleted")
+        self.assertEqual(guard["error_classification"]["category"], "acceptance_guard")
+        self.assertEqual(guard["error_classification"]["tier"], "tier2")
+
+        _, conflict = self.run_doctor("triage", "--error", "CONFLICT (content): Merge conflict in app.py")
+        self.assertEqual(conflict["error_classification"]["recommended_skill"], "resolve-conflicts")
+
+        _, unknown = self.run_doctor("triage", "--error", "weird custom failure 42")
+        self.assertEqual(unknown["error_classification"]["category"], "unknown")
+        self.assertEqual(unknown["error_classification"]["recommended_skill"], "debug")
+
+    def test_resources_yaml_valid_passes(self) -> None:
+        (self.repo / "db/migrations").mkdir(parents=True)
+        (self.repo / "docs/contracts").mkdir(parents=True)
+        (self.repo / "docs/contracts/openapi.yaml").write_text("openapi: 3.1.0\n", encoding="utf-8")
+        (self.repo / "context").mkdir(exist_ok=True)
+        (self.repo / "context/resources.yaml").write_text(
+            "version: 1\n"
+            "mcps:\n"
+            "  - name: postgres-dev\n"
+            "    scope: billing_dev\n"
+            "    mode: read-only\n"
+            "    when: Inspect dev schema\n"
+            "clis: []\n"
+            "datastores:\n"
+            "  - name: primary-db\n"
+            "    kind: sql\n"
+            "    engine: postgres\n"
+            "    schema_path: db/migrations\n"
+            "    inspect_via: postgres-dev\n"
+            "    mode: read-only\n"
+            "    prod_rule: human-only\n"
+            "apis_and_contracts:\n"
+            "  - name: Public API\n"
+            "    location: docs/contracts/openapi.yaml\n"
+            "    trust: canonical\n"
+            "design_and_ui: []\n"
+            "observability_and_flags: []\n"
+            "related_repos: []\n"
+            "artifacts:\n"
+            "  - name: External Wiki\n"
+            "    location: https://wiki.example.invalid/arch\n"
+            "    trust: reference-only\n",
+            encoding="utf-8",
+        )
+        code, report = self.run_doctor("check")
+        # Ignore unrelated CONTEXT_FILES_MISSING since only resources.yaml was created in context/
+        res_findings = [f for f in report["findings"] if f["id"].startswith("RESOURCES_")]
+        self.assertEqual(res_findings, [], report)
+
+    def test_resources_yaml_flags_bad_enum_and_missing_local_paths_as_tier1(self) -> None:
+        (self.repo / "context").mkdir(exist_ok=True)
+        (self.repo / "context/resources.yaml").write_text(
+            "version: 1\n"
+            "mcps:\n"
+            "  - name: tracker-mcp\n"
+            "    mode: yolo-write\n"
+            "datastores:\n"
+            "  - name: primary-db\n"
+            "    schema_path: db/does-not-exist\n"
+            "    mode: read-only\n"
+            "    prod_rule: human-only\n"
+            "artifacts:\n"
+            "  - name: Moved Spec\n"
+            "    location: docs/moved-spec.md\n"
+            "    trust: super-canonical\n",
+            encoding="utf-8",
+        )
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 1)
+        by_id = {f["id"]: f for f in report["findings"]}
+        self.assertIn("RESOURCES_YAML_INVALID", by_id)
+        self.assertEqual(by_id["RESOURCES_YAML_INVALID"]["tier"], "tier1")
+        self.assertIn("RESOURCES_MISSING_PATH", by_id)
+        self.assertEqual(by_id["RESOURCES_MISSING_PATH"]["tier"], "tier1")
+
+    def test_resources_yaml_blocks_embedded_secrets_and_unsafe_prod_as_tier2(self) -> None:
+        (self.repo / "context").mkdir(exist_ok=True)
+        (self.repo / "context/resources.yaml").write_text(
+            "version: 1\n"
+            "mcps:\n"
+            "  - name: prod-db-mcp\n"
+            "    scope: postgres://admin:supersecretpass@prod.db.internal:5432/app\n"
+            "    mode: read-only\n"
+            "datastores:\n"
+            "  - name: prod-billing-db\n"
+            "    mode: write-with-approval\n"
+            "    prod_rule: agent-allowed\n",
+            encoding="utf-8",
+        )
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 1)
+        self.assertEqual(report["status"], "blocked")
+        by_id = {f["id"]: f for f in report["findings"]}
+        self.assertIn("RESOURCES_SECRET_DETECTED", by_id)
+        self.assertEqual(by_id["RESOURCES_SECRET_DETECTED"]["tier"], "tier2")
+        self.assertIn("RESOURCES_UNSAFE_PROD", by_id)
+        self.assertEqual(by_id["RESOURCES_UNSAFE_PROD"]["tier"], "tier2")
+
+    def test_detects_wrong_agents_md_and_nested_pack_clone(self) -> None:
+        (self.repo / "AGENTS.md").write_text(
+            "# AGENTS.md — AI SDLC Source Toolbox (NOT a product repository)\n",
+            encoding="utf-8",
+        )
+        nested = self.repo / "ai-sdlc"
+        (nested / "scripts").mkdir(parents=True)
+        (nested / "templates").mkdir(parents=True)
+        (nested / "scripts/install-pack.py").write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+        (nested / "templates/consuming-AGENTS.md").write_text("# AGENTS.md\n", encoding="utf-8")
+
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 1)
+        by_id = {f["id"]: f for f in report["findings"]}
+        self.assertIn("WRONG_AGENTS_MD", by_id)
+        self.assertEqual(by_id["WRONG_AGENTS_MD"]["tier"], "tier1")
+        self.assertIn("NESTED_PACK_CLONE", by_id)
+        self.assertEqual(by_id["NESTED_PACK_CLONE"]["tier"], "tier1")
+
+    def test_detects_unmerged_existing_agents_md_after_install(self) -> None:
+        (self.repo / ".agents").mkdir(exist_ok=True)
+        (self.repo / ".agents/ai-sdlc-install.json").write_text(
+            json.dumps({"format": 2, "files": {}}),
+            encoding="utf-8",
+        )
+        # Existing AGENTS.md lacks any reference to .agents/skills/
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 1)
+        by_id = {f["id"]: f for f in report["findings"]}
+        self.assertIn("AGENTS_MISSING_PACK_WIRING", by_id)
+        self.assertEqual(by_id["AGENTS_MISSING_PACK_WIRING"]["tier"], "tier1")
+
+        # Once merged with .agents/skills/ reference, finding clears
+        (self.repo / "AGENTS.md").write_text(
+            "# AGENTS.md\n\n- **Test:** `python3 -m unittest`\n\nProject skills live in `.agents/skills/`.\n",
+            encoding="utf-8",
+        )
+        code2, report2 = self.run_doctor("check")
+        self.assertEqual(code2, 0, report2)
+
+
+if __name__ == "__main__":
+    unittest.main()

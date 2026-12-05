@@ -10,9 +10,31 @@ Zero hosted runtime. Zero database. Zero `pip install`. 100% Git-native Markdown
 
 ---
 
+## First things first: 2 separate folders (Toolbox vs. Your Project)
+
+Think of **`ai-sdlc`** as a **toolbox**, **not** the folder where you build your app. You keep `ai-sdlc` clean in one folder, and your AI agent installs the skills, `AGENTS.md`, `context/`, `resources.yaml`, and governance files into **your own target project folder** (brand-new or existing):
+
+```text
+~/tools/ai-sdlc/   ◀── THE TOOLBOX (clone once, leave untouched; NEVER write app code here)
+  ├── AGENTS.md                        Tells agents: "Do NOT build apps here — install into target repo"
+  ├── templates/consuming-AGENTS.md ──(installed or safely merged)───┐
+  └── skills/, context/, scripts/   ──(installed by preset)────────┐ │
+                                                                   │ │
+~/projects/my-app/ ◀── YOUR PROJECT REPO (open THIS folder to work)│ │
+  ├── AGENTS.md                        Your rules + AI SDLC router ◄─┘
+  ├── .agents/skills/                  Installed skills & helpers  ◄─┘
+  ├── context/                         Your app's facts + resources.yaml
+  ├── docs/                            Your app's PRDs, designs, tasks
+  └── src/                             Your app's code
+```
+
+> **Quick rule for beginners:** Never write your app's code inside the `ai-sdlc` folder, and never clone `ai-sdlc` *inside* your project folder (`my-app/ai-sdlc/`). If you accidentally open `ai-sdlc` and ask to build your app, your AI agent will gently catch it and offer to set up a separate folder (like `../my-app`) for you.
+
+---
+
 ## Start in 60 seconds (just talk to your AI tool)
 
-Open your project folder (empty or existing) in your AI coding tool and paste **one** of these plain-English prompts. Your agent will read the [Instructions for AI agents](#instructions-for-ai-agents-adopting-ai-sdlc) below and handle the setup for you.
+Open **your own project folder** (empty or existing) in your AI coding tool and paste **one** of these plain-English prompts. Your agent will read the [Instructions for AI agents](#instructions-for-ai-agents-adopting-ai-sdlc) below and handle the setup for you.
 
 ### Starting a brand-new project (Idea → Production)
 
@@ -28,6 +50,16 @@ My idea: [describe your idea in one sentence].
 Install https://github.com/rpraharaj/ai-sdlc into this repository following its README agent
 instructions. Do not overwrite my existing files. Once installed, evaluate this codebase
 read-only first and help me set up project context before we start making changes.
+```
+
+### Already downloaded or cloned `ai-sdlc` and opened it directly?
+
+No problem — just paste this in chat and your agent will create or target your separate project folder for you (leaving `ai-sdlc` clean):
+
+```text
+Set up AI SDLC for my project (keep this ai-sdlc folder untouched).
+[Either: "Create a brand-new project in ../my-app for <my idea>"
+ OR: "Add it to my existing project at /path/to/my-existing-repo"].
 ```
 
 ### Just say what you want — no commands to memorize
@@ -62,22 +94,29 @@ When you're ready to turn your decisions into a repository, [`shape-idea`](skill
 
 ## Instructions for AI agents (adopting AI SDLC)
 
-> **If you are an AI coding agent asked to install or adopt `ai-sdlc` into a user's repository, follow this exact protocol.** Keep the conversation natural and jargon-free for the user — handle mechanics silently and only surface clear choices and approvals.
+> **If you are an AI coding agent asked to install or adopt `ai-sdlc` into a user's repository, follow this exact protocol.** Keep the conversation natural and jargon-free for the user — handle mechanics silently, catch common repo-boundary mistakes gently, and only surface clear choices and approvals.
 
-1. **Obtain a clean pinned source checkout** (never install from an unreviewed dirty tree):
-   - Clone `https://github.com/rpraharaj/ai-sdlc.git` into a temporary or sibling directory (or use the local checkout the user named) and run `python3 scripts/check-pack.py --structure-only`.
-2. **Choose the right `--preset` and `--adapter` for the user:**
-   - Default to **`--preset starter --navigation`** (27 skills covering both Idea → Production and Brownfield Onboarding with lean prompt overhead). Use `--preset minimal` (18 skills) if the user wants minimum token overhead, `--preset engineering` (44 skills) for larger eng/QA teams, or `--preset full` (71 skills) for multi-role enterprise programs.
+1. **Enforce the 2-folder boundary first (catch beginner mistakes early):**
+   - **Never build product code, write product PRDs, or fill `context/` inside the `ai-sdlc` source repo itself.** If the user opened `ai-sdlc` directly and asked to build an app, politely explain the 2-folder rule and ask for (or propose creating) a separate target directory outside `ai-sdlc` (e.g., `../my-app` with `git init`) or their existing repo path.
+   - **Never clone `ai-sdlc` inside `<product_repo>/ai-sdlc/`.** Always place the source checkout in a temporary or sibling directory (e.g., `/tmp/ai-sdlc` or `~/tools/ai-sdlc`) so two `AGENTS.md` files never collide.
+2. **Obtain a clean pinned Git source checkout** (never install from an unreviewed dirty tree or an unversioned ZIP):
+   - Run `git status --short` inside the `ai-sdlc` checkout. If the user downloaded a GitHub ZIP (no `.git` folder), explain in one plain sentence and clone a clean copy of `https://github.com/rpraharaj/ai-sdlc.git` into a temporary/sibling folder instead.
+   - Verify the source checkout with `python3 scripts/check-pack.py --structure-only`.
+3. **Choose the right `--preset` and `--adapter` for the user:**
+   - Default to **`--preset starter --navigation`** (28 skills covering Idea → Production, Brownfield Onboarding, and `pack-doctor` with lean prompt overhead). Use `--preset minimal` (19 skills) for minimum token overhead, `--preset engineering` (45 skills) for larger eng/QA teams, or `--preset full` (72 skills) for multi-role enterprise programs.
    - Pass **`--adapter <client>`** matching the current coding tool (`antigravity`, `claude`, `codex`, `copilot`, `cursor`, `gemini`, or `kiro`). Never copy or edit `SKILL.md` bodies into vendor folders.
-3. **Preview first (dry run), then confirm before writing:**
+4. **Preview first (dry run), confirm, install, and handle pre-existing `AGENTS.md`:**
    - Run: `python3 scripts/install-pack.py "<product_repo>" --preset starter --navigation --adapter <client>`
-   - Tell the user in 2–3 plain-English sentences what will be added and confirm no existing files will be overwritten. Once they confirm, run the same command with `--apply`, then verify with `python3 scripts/check-pack.py --installed "<product_repo>" --expect-navigation`.
-   - Remind the user (or offer) to add `.agents/cache/` to `.gitignore`.
-4. **Auto-detect the user's starting point and switch to natural conversation:**
-   - **Brand-new / empty repo:** Follow `AGENTS.md` → run `shape-idea` (if the user brought an idea) → run `setup-context` in plain English (recommending `solo-small-team` vs `enterprise-multi-role` governance) → guide them along `workflows/idea-to-production.md`.
-   - **Existing codebase:** Do **not** edit product code yet. Ask if they want to map the whole repo or start with one package/service, then run `.agents/skills/onboard-codebase/scripts/scan_repo.py report` read-only. Present a clear plain-English summary (architecture, high-impact God Nodes, CI-vs-README drift, hotspots), then run `setup-context` asking *only* for the human decisions code cannot prove.
-5. **Communication & safety rules (always on):**
-   - Never force the user to name skills, scripts, or OKF fields — run `.agents/skills/*/scripts/*.py` (`--compact` for lean outputs) quietly and report plain-English results.
+   - Tell the user in 2–3 plain-English sentences what will be added (`.agents/skills/`, `context/` including `resources.yaml`, `AGENTS.md`, and navigation) and confirm no existing files will be overwritten. Once confirmed, run the same command with `--apply`, then verify with `python3 scripts/check-pack.py --installed "<product_repo>" --expect-navigation`.
+   - **Never copy `ai-sdlc/AGENTS.md` into `<product_repo>`.** The installer places `templates/consuming-AGENTS.md` when absent; if `<product_repo>/AGENTS.md` **already existed**, `install-pack.py` preserves it untouched — immediately offer to safely append/merge the AI SDLC routing, context, `resources.yaml`, and `pack-doctor` sections from `templates/consuming-AGENTS.md` into `<product_repo>/AGENTS.md` without deleting or rewriting any existing team rules.
+   - Offer to add `.agents/cache/` to `<product_repo>/.gitignore` so local repo-graph caches are never committed.
+   - **Switch focus to `<product_repo>`:** if the session started inside `ai-sdlc`, clearly tell the user that setup is complete in `<product_repo>` and to open `<product_repo>` in their coding tool for all ongoing work (leaving `ai-sdlc` untouched).
+5. **Auto-detect the user's starting point inside `<product_repo>` and switch to natural conversation:**
+   - **Brand-new / empty repo:** Follow `<product_repo>/AGENTS.md` → run `shape-idea` (if the user brought an idea) → run `setup-context` in plain English (recommending `solo-small-team` vs `enterprise-multi-role` governance and connected `context/resources.yaml` pointers) → guide them along `workflows/idea-to-production.md`.
+   - **Existing codebase:** Do **not** edit product code yet. Ask if they want to map the whole repo or start with one package/service, then run `.agents/skills/onboard-codebase/scripts/scan_repo.py report` read-only. Present a clear plain-English summary (architecture, high-impact God Nodes, CI-vs-README drift, hotspots, and detected schemas/tools), then run `setup-context` asking *only* for the human decisions code cannot prove.
+6. **Communication, self-healing & safety rules (always on):**
+   - Never force the user to name skills, hand-edit `context/resources.yaml`, or memorize scripts — run `.agents/skills/*/scripts/*.py` (`--compact`) quietly, recommend options in plain English, and update files for them after confirmation.
+   - Automatically run `.agents/skills/pack-doctor/scripts/doctor.py check --compact` if a pack helper fails unexpectedly, context/docs look drifted, or you hit a retry loop cap.
    - Never invent users, SLOs, commands, test passes, or approvals. Stop at human gates (scope, stack choice, go-live, production deployment, billing).
    - Redirect immediately on a repeated identical error; escalate after 2 review rejections or 3 failed fix attempts.
 
@@ -144,10 +183,10 @@ python3 scripts/check-pack.py --installed "$product_repo" --expect-navigation
 
 | Preset | Skills | Per-turn catalog | Included workflows (`--navigation`) | Best for |
 | --- | --- | --- | --- | --- |
-| `--preset minimal` | 18 | ~1,175 tokens | `onboard-repo` | Solo builders wanting minimum prompt overhead with all safety gates & helpers |
-| `--preset starter` *(recommended)* | 27 | ~1,857 tokens | `idea-to-production`, `onboard-repo` | New projects (Idea → Production) and small teams adopting on an existing repo |
-| `--preset engineering` | 44 | ~2,910 tokens | `idea-to-production`, `onboard-repo`, `deliver-slice`, `release-train`, `incident` | Full engineering, QA, security, performance, and release teams |
-| `--preset full` *(default)* | 71 | ~4,459 tokens | All 8 workflows (adds `shape-initiative`, `design-initiative`, `weekly-program`) | Multi-role enterprise programs (PM, BA, Architect, QA, DevOps, PMO) |
+| `--preset minimal` | 19 | ~1,240 tokens | `onboard-repo` | Solo builders wanting minimum prompt overhead with all safety gates & helpers |
+| `--preset starter` *(recommended)* | 28 | ~1,920 tokens | `idea-to-production`, `onboard-repo` | New projects (Idea → Production) and small teams adopting on an existing repo |
+| `--preset engineering` | 45 | ~2,975 tokens | `idea-to-production`, `onboard-repo`, `deliver-slice`, `release-train`, `incident` | Full engineering, QA, security, performance, and release teams |
+| `--preset full` *(default)* | 72 | ~4,525 tokens | All 8 workflows (adds `shape-initiative`, `design-initiative`, `weekly-program`) | Multi-role enterprise programs (PM, BA, Architect, QA, DevOps, PMO) |
 
 ### Supported AI coding tools (`--adapter`)
 
@@ -184,10 +223,10 @@ This compares SHA-256 digests against `.agents/ai-sdlc-install.json` and classif
 ┌──────────────────────────────────────────────────────────────────────┐
 │  1. Context (selective loading via root & nested package AGENTS.md)  │
 │     context/{glossary, systems-of-record, definition-of-done,        │
-│              decision-rights, environments}.md                       │
+│              decision-rights, environments}.md + resources.yaml      │
 ├──────────────────────────────────────────────────────────────────────┤
 │  2. Skills (on-demand Agent Skills in .agents/skills/<name>/)        │
-│     71 procedures · 48 OKF artifact templates · 4 stdlib helpers     │
+│     72 procedures · 48 OKF artifact templates · 5 stdlib helpers     │
 ├──────────────────────────────────────────────────────────────────────┤
 │  3. Agent Profiles (9 permission envelopes in agents/)               │
 │     explore · planner · shaper · implementer · reviewer · verifier   │
@@ -212,7 +251,7 @@ This compares SHA-256 digests against `.agents/ai-sdlc-install.json` and classif
 
 ### Bundled stdlib Python helpers (zero external dependencies)
 
-All four helpers ship in `.agents/skills/` across **every preset** and support `--compact` minified output. See [docs/reference/graphs-and-memory.md](docs/reference/graphs-and-memory.md) for the full Two-Graph and memory architecture reference.
+All five helpers ship in `.agents/skills/` across **every preset** and support `--compact` minified output. See [docs/reference/graphs-and-memory.md](docs/reference/graphs-and-memory.md) for the full Two-Graph and memory architecture reference.
 
 | Helper | Path in product repo | What agents run automatically |
 | --- | --- | --- |
@@ -220,6 +259,7 @@ All four helpers ship in `.agents/skills/` across **every preset** and support `
 | **Project Memory** | `.agents/skills/project-memory/scripts/memory.py` | `context <WORK> --active-only --compact`, `capture -`, `test --work ... -- <cmd>`, `check`, `graph --format mermaid`, `lessons --promotable` (PII guard + `S1`/`S2` bug/blocker tracking) |
 | **OKF & Task DAG Engine** | `.agents/skills/project-memory/scripts/work_graph.py` | `validate [--strict-okf]`, `next [--track T] --compact`, `coverage`, `impact <ID>`, `view --format mermaid` |
 | **Acceptance Test Guard** | `.agents/skills/ready-to-merge/scripts/acceptance_guard.py` | `check --base <BRANCH>` (blocks deleting, renaming, or weakening guarded acceptance tests across pytest, unittest, Playwright/Vitest/Jest, Kotest, Go, Rust unless waived) |
+| **Pack Doctor** | `.agents/skills/pack-doctor/scripts/doctor.py` | `check --compact`, `heal --apply --compact`, `triage --error "<msg>"` (auto-triggered via `AGENTS.md` on unexpected pack/context/graph/memory/loop failures; Tier 0 ephemeral auto-heal, Tier 1 1-click confirmation, Tier 2 hard stops) |
 
 ### Enterprise-grade documents (OKF v0.3 aligned)
 
@@ -234,14 +274,14 @@ All 48 durable artifact templates (`docs/**` and `context/*.md`) follow Google's
 
 | Location | Contents | Where it is used |
 | --- | --- | --- |
-| [`skills/`](skills/README.md) | 71 skills, 48 OKF artifact templates, and 4 stdlib Python helpers | `.agents/skills/` (filtered by preset) |
-| [`context/`](context/README.md) & [`templates/`](templates/consuming-AGENTS.md) | 5 OKF context templates + auto-routing `AGENTS.md` + `docs/index.md` starter | Filled & certified via `setup-context` |
+| [`skills/`](skills/README.md) | 72 skills, 48 OKF artifact templates, and 5 stdlib Python helpers | `.agents/skills/` (filtered by preset) |
+| [`context/`](context/README.md) & [`templates/`](templates/consuming-AGENTS.md) | 5 OKF context templates + `resources.yaml` (MCPs, datastores, CLIs, contracts, design systems, sibling repos, artifacts) + auto-routing `AGENTS.md` + `docs/index.md` starter | Filled & certified via `setup-context` (agent-maintained) |
 | [`agents/`](agents/README.md) | 9 permission profiles + 6 [personas](agents/personas/README.md) | Optional (`--navigation`) |
 | [`playbooks/`](playbooks/README.md) | 9 human role guides (PM, BA, Architect, UI, Backend, QA, DevOps, Program/Project Mgr) | Optional (`--navigation`) |
 | [`workflows/`](workflows/README.md) | 8 Markdown workflows with human gates & loop limits | Optional (`--navigation`, filtered by preset) |
 | [`adapters/`](adapters/README.md) | 8 thin client pointer adapters | Optional (`--adapter <client>`) |
 | [`docs/`](docs/README.md) | Architecture, OKF document standard, skill/agent/workflow standards, pilot guide | Reference in source pack |
-| [`scripts/`](scripts/) & [`evals/`](evals/README.md) | Installer, pack validator, 37 static evals, and 76 automated tests | Run from source checkout |
+| [`scripts/`](scripts/) & [`evals/`](evals/README.md) | Installer, pack validator, 39 static evals, and 87 automated tests | Run from source checkout |
 
 ---
 
@@ -256,6 +296,7 @@ All 48 durable artifact templates (`docs/**` and `context/*.md`) follow Google's
 | `work_graph.py validate` rejects a `stable` doc | `status: stable` requires a human `verified` entry and zero `TBD` / `<placeholder>` markers. Keep drafts at `status: draft` or `review` until approved. |
 | `acceptance_guard.py` fails on a branch | A guarded acceptance/QA test was deleted, renamed, or weakened beyond removing a pending/skip marker. Revert or supply an authorized `--waived-by` / `qa-approved` waiver. |
 | An approval or test result shows as `stale` | Code changed after verification. Rerun checks on the current checkout and refresh `project-memory`. |
+| Something broke unexpectedly or the agent feels stuck | Agents automatically run `.agents/skills/pack-doctor/scripts/doctor.py check --compact` (via `AGENTS.md`) to auto-heal ephemeral issues, propose 1-click fixes for drifted files, or route product bugs cleanly to `debug` / `fix-ci`. |
 
 ---
 
@@ -265,7 +306,7 @@ All 48 durable artifact templates (`docs/**` and `context/*.md`) follow Google's
 python3 scripts/check-pack.py
 ```
 
-CI ([`.github/workflows/check-pack.yml`](.github/workflows/check-pack.yml)) runs the same command — checking structure, frontmatter, denylist, links, 37 static evals, and 76 tests covering the installer, validator, `memory.py`, `scan_repo.py`, `work_graph.py`, and `acceptance_guard.py`.
+CI ([`.github/workflows/check-pack.yml`](.github/workflows/check-pack.yml)) runs the same command — checking structure, frontmatter, denylist, links, 39 static evals, and 87 tests covering the installer, validator, `memory.py`, `scan_repo.py`, `work_graph.py`, `acceptance_guard.py`, and `doctor.py`.
 
 - [docs/README.md](docs/README.md) — full documentation index and [docs/how-to-use.md](docs/how-to-use.md) walkthrough.
 - [docs/reference/pilot.md](docs/reference/pilot.md) — supervised two-client pilot checklist.

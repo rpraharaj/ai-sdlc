@@ -57,13 +57,14 @@ Use [project memory](../project-memory/SKILL.md) to check for an existing baseli
    - **God Nodes** (highest fan-in modules = blast-radius hotspots)
    - **Subsystem clusters** and **surprising cross-boundary connections**
    - **CI vs README command drift**, **untested areas**, **generated/do-not-edit paths**, and **Git churn hotspots**
+   - **Non-secret resource clues for `context/resources.yaml`:** database/event schemas (`migrations/`, `schema.prisma`, `.proto`, SQL), `docker-compose` / local boot & seed scripts, OpenAPI/GraphQL/Postman collections, Storybook/design tokens, feature-flag config files, existing `docs/` artifacts, and server *names* in repo MCP config files (such as `.mcp.json`) — never reading `.env` or secret values
 4. Tag every discovered fact with its epistemic confidence:
    - `EXTRACTED` — parsed directly from code, manifests, schemas, or CI
    - `INFERRED` — reasoned from naming, docs, or comments (needs human review)
    - `AMBIGUOUS` — conflicting or missing evidence (blocks certification until a human resolves it)
 5. Open [references/evaluation-template.md](references/evaluation-template.md). Draft the **Project Baseline Evaluation** and concrete proposals for:
    - Root `AGENTS.md` (and nested package `AGENTS.md` for distinct monorepo packages)
-   - Pre-filled drafts of `context/glossary.md`, `context/systems-of-record.md`, `context/definition-of-done.md`, `context/environments.md`, and open gaps for `context/decision-rights.md`
+   - Pre-filled drafts of `context/glossary.md`, `context/systems-of-record.md`, `context/resources.yaml` (non-secret pointers with safe `read-only` / `prod_rule: human-only` recommendations), `context/definition-of-done.md`, `context/environments.md`, and open gaps for `context/decision-rights.md`
 6. Hand off to `planner` to save the evaluation report (without overwriting existing product docs), then run `setup-context` to certify `INFERRED` and `AMBIGUOUS` items with the owner, and optionally `verifier` to run discovered baseline checks.
 
 ## Output

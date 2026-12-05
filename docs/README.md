@@ -31,15 +31,15 @@ Wave 0–3 (pack files) are in the tree: context, skills, agents, playbooks, wor
 
 ## Implemented in this repo
 
-- `context/` — Wave 0 templates (OKF `type: context`, ontology-lite glossary, solo/enterprise governance modes)
-- `skills/` — full standalone catalog (71 skills: onboarding, program, and core engineering) plus 4 stdlib helpers (`scan_repo.py`, `memory.py`, `work_graph.py`, `acceptance_guard.py`)
+- `context/` — Wave 0 templates (5 OKF `type: context` docs + `resources.yaml` registry for MCPs, CLIs, datastores, contracts, design systems, observability/flags, sibling repos, and reference artifacts)
+- `skills/` — full standalone catalog (72 skills: onboarding, program, recovery, and core engineering) plus 5 stdlib helpers (`scan_repo.py`, `memory.py`, `work_graph.py`, `acceptance_guard.py`, `doctor.py`)
 - `agents/` — nine permission profiles + six optional personas
 - `playbooks/` — nine role cards
 - `workflows/` — eight Markdown workflows (including `idea-to-production` and `onboard-repo`)
 - `adapters/` — eight pointer adapters (Antigravity, Claude, Codex, Copilot, Cursor, Gemini, Kiro, generic)
-- `evals/` — fixtures + `cases.json` (37 static eval cases)
+- `evals/` — fixtures + `cases.json` (39 static eval cases)
 - `templates/consuming-AGENTS.md`, `templates/docs-index.md`, `INSTALL.md`, `scripts/pack_files.py`, and non-overwriting `scripts/install-pack.py` (`--preset`, `--adapter`, `--plan-update`)
-- `scripts/test-check-pack.py`, `scripts/test-project-memory.py`, `scripts/test-scan-repo.py`, `scripts/test-work-graph.py`, and `scripts/test-acceptance-guard.py` — automated validator, installer, and helper test suites
+- `scripts/test-check-pack.py`, `scripts/test-project-memory.py`, `scripts/test-scan-repo.py`, `scripts/test-work-graph.py`, `scripts/test-acceptance-guard.py`, and `scripts/test-doctor.py` — automated validator, installer, and helper test suites
 
 ## Not in this tree yet
 

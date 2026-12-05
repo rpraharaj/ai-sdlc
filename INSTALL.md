@@ -16,7 +16,7 @@ From this pack, with an existing product directory:
 python3 scripts/install-pack.py <product-repo> --preset starter --navigation --adapter claude
 ```
 
-Choose a `--preset`: `minimal` (18 essential skills + all safety gates and helpers; smallest per-turn prompt footprint), `starter` (27 idea-to-production and brownfield onboarding skills), `engineering` (44 core engineering + onboarding + release skills), or `full` (all 71 skills; default when `--preset` is omitted). Add optional `--adapter <client>` (`antigravity`, `claude`, `codex`, `copilot`, `cursor`, `gemini`, `kiro`; repeatable) to wire non-overwriting client pointers. Add `.agents/cache/` to the product repo's `.gitignore` so local repo-graph caches are never committed.
+Choose a `--preset`: `minimal` (19 essential skills + all safety gates and helpers; smallest per-turn prompt footprint), `starter` (28 idea-to-production and brownfield onboarding skills), `engineering` (45 core engineering + onboarding + release skills), or `full` (all 72 skills; default when `--preset` is omitted). Add optional `--adapter <client>` (`antigravity`, `claude`, `codex`, `copilot`, `cursor`, `gemini`, `kiro`; repeatable) to wire non-overwriting client pointers. Add `.agents/cache/` to the product repo's `.gitignore` so local repo-graph caches are never committed.
 
 The default is a dry run. It checks collisions before copying anything. Inspect any existing skill with the same name, including user-level skills in each chosen client. Do not silently replace a team's procedures.
 

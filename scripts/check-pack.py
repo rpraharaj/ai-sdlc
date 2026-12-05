@@ -63,6 +63,7 @@ WAVE2 = [
 
 CORE = [
     "project-memory",
+    "pack-doctor",
     "shape-idea",
     "setup-context",
     "onboard-codebase",
@@ -423,7 +424,7 @@ def check_denylist(root: Path, errors: list[str], folders: list[Path] | None = N
             if is_secret_filename(path) and (path.is_file() or path.is_symlink()):
                 errors.append(f"{path.relative_to(root)}: secret filename forbidden in pack")
                 continue
-            if not path.is_file() or path.suffix not in {".md", ".py", ".sh"}:
+            if not path.is_file() or path.suffix not in {".md", ".py", ".sh", ".yaml", ".yml"}:
                 continue
             text = path.read_text(encoding="utf-8")
             for pattern, why in DENYLIST:
@@ -597,6 +598,7 @@ def main() -> int:
         run_check(ROOT / "scripts/test-scan-repo.py", [], errors)
         run_check(ROOT / "scripts/test-work-graph.py", [], errors)
         run_check(ROOT / "scripts/test-acceptance-guard.py", [], errors)
+        run_check(ROOT / "scripts/test-doctor.py", [], errors)
         run_check(ROOT / "scripts/test-check-pack.py", [], errors, timeout=120)
     if errors:
         print(f"check-pack: {len(errors)} failure(s)")

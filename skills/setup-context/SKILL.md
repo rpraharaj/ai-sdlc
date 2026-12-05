@@ -39,7 +39,7 @@ Do not invent owners, systems, environments, or approval rules. Never mark an `I
 
 - **Governance mode:** `solo-small-team` (one or a few builders; lightweight human confirmation in chat/PR) vs `enterprise-multi-role` (separate named signers and formal approval log)
 - Real decision owners, approval home, and production deploy authority
-- External systems of record not visible in code (work tracker, observability, design tool)
+- External systems of record and connected resources not visible in code (MCP servers, dev datastores, CLIs, sibling repos, design systems, observability/flags, external docs) plus their allowed `mode` (`read-only` / `draft-only` / `write-with-approval` / `forbidden`)
 - Certification of any `INFERRED` or `AMBIGUOUS` domain glossary terms and forbidden confusions
 
 ## Procedure
@@ -47,20 +47,20 @@ Do not invent owners, systems, environments, or approval rules. Never mark an `I
 Use [project memory](../project-memory/SKILL.md) to capture the certified context baseline under a dedicated onboarding work ID once the human confirms the answers. Work in `planner` mode when persisting docs; preserve every non-template fact already in `AGENTS.md` or `context/`.
 
 1. **Extract:** Inspect `AGENTS.md`, `context/*.md`, and any `docs/architecture/baseline-evaluation.md` from `onboard-codebase`. Classify the repo as **greenfield** (no runnable app yet) or **brownfield** (existing codebase).
-2. **Draft:** Pre-fill everything already proven by observed files (`EXTRACTED`) — check commands, CI, local schemas, existing doc homes, and IaC environments. Keep every unverified guess labeled `INFERRED` and every conflict or missing human policy labeled `AMBIGUOUS`.
-3. **Validate:** Check drafted commands against CI/manifests, check glossary terms for duplicate or conflicting meanings across services, and verify no secret values appear anywhere.
-4. **Human-Certify (targeted interview):** Open [references/context-interview.md](references/context-interview.md). Ask **only** for the missing or `INFERRED`/`AMBIGUOUS` items — never re-ask facts already extracted from the repo. Ask one focused question at a time (or at most one short batch of 3–5 independent questions):
+2. **Draft:** Pre-fill everything already proven by observed files (`EXTRACTED`) — check commands, CI, local schemas, existing doc homes, IaC environments, and non-secret `context/resources.yaml` clues (plus any MCP servers/CLIs already visible in the host session, defaulting to `mode: read-only` and `prod_rule: human-only`). Keep every unverified guess labeled `INFERRED` and every conflict or missing human policy labeled `AMBIGUOUS`.
+3. **Validate:** Check drafted commands against CI/manifests, check glossary terms for duplicate or conflicting meanings across services, and verify no secret values or connection-string passwords appear anywhere.
+4. **Human-Certify (targeted interview — never ask the user to hand-edit YAML):** Open [references/context-interview.md](references/context-interview.md) (and [references/resources-guide.md](references/resources-guide.md) when populating `context/resources.yaml`). Present what you already detected as a short plain-English recommendation, and ask **only** for the missing or `INFERRED`/`AMBIGUOUS` items — never re-ask facts already extracted from the repo and never interrogate all 8 resource sections upfront. Ask one focused question at a time (or at most one short batch of 3–5 independent questions):
    - Governance mode (`solo-small-team` vs `enterprise-multi-role`) and named owner(s)
    - Approval home and production deploy rule (remember: money, billing, and unattended production deploy remain human-controlled in *every* mode)
-   - External systems (`systems-of-record.md`) and real environments (`environments.md`, or `n/a` with reason for local-only tools)
+   - External systems (`systems-of-record.md`), recommended connected MCPs/dev datastores/CLIs/reference docs (`context/resources.yaml`, confirming `read-only` vs `write-with-approval`), and real environments (`environments.md`, or `n/a` with reason for local-only tools)
    - Domain terms and "not to be confused with" distinctions (`glossary.md`)
-5. **Persist:** Update `context/decision-rights.md`, `context/glossary.md`, `context/systems-of-record.md`, `context/definition-of-done.md`, `context/environments.md`, and root/package `AGENTS.md` (preserving existing rules). If `docs/index.md` does not exist yet, create it from [references/docs-index-template.md](references/docs-index-template.md) linking the repo's canonical doc homes (including optional `docs/security/threat-model.md` and `docs/data/logical-model.md`). Mark confirmed glossary entries `certified` with signer/date and populate `verified` in OKF frontmatter; leave anything still open as `unknown` or `draft`.
+5. **Persist & verify:** Update `context/decision-rights.md`, `context/glossary.md`, `context/systems-of-record.md`, `context/resources.yaml`, `context/definition-of-done.md`, `context/environments.md`, and root/package `AGENTS.md` (preserving existing rules). Strip any accidentally pasted credentials before writing `context/resources.yaml`, then run `python3 .agents/skills/pack-doctor/scripts/doctor.py check --compact` (if installed) to confirm zero syntax, secret, prod-rule, or local-path errors. If `docs/index.md` does not exist yet, create it from [references/docs-index-template.md](references/docs-index-template.md) linking the repo's canonical doc homes (including optional `docs/security/threat-model.md` and `docs/data/logical-model.md`). Mark confirmed glossary entries `certified` with signer/date and populate `verified` in OKF frontmatter; leave anything still open as `unknown` or `draft`.
 6. Record the certified baseline revision in `project-memory` (or hand off the proposed record if read-only).
 
 ## Output
 
-- Path: updated `context/*.md`, `AGENTS.md`, and `docs/index.md` (plus nested package `AGENTS.md` for monorepos when confirmed)
-- Template: [references/context-interview.md](references/context-interview.md) and [references/docs-index-template.md](references/docs-index-template.md)
+- Path: updated `context/*.md`, `context/resources.yaml`, `AGENTS.md`, and `docs/index.md` (plus nested package `AGENTS.md` for monorepos when confirmed)
+- Template: [references/context-interview.md](references/context-interview.md), [references/resources-guide.md](references/resources-guide.md), and [references/docs-index-template.md](references/docs-index-template.md)
 
 ## Quality bar
 

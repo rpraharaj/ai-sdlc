@@ -1,0 +1,26 @@
+# Connected MCPs, CLIs, datastores, contracts, design systems, observability,
+# sibling repositories, and reference artifacts for this repository.
+#
+# Agents maintain this file after confirming recommendations with a human;
+# humans do not need to hand-edit it. Always validate with `doctor.py check`
+# after updates.
+#
+# Hard rules:
+# - Non-secret pointers and allowed modes ONLY (never credentials, tokens,
+#   API keys, private keys, or connection strings with passwords).
+# - Allowed `mode` values: read-only | draft-only | write-with-approval | forbidden
+# - Allowed `trust` values: canonical | reference-only | stale
+# - Production datastores MUST keep `prod_rule: human-only` (and never writable).
+#
+# Full examples: `.agents/skills/setup-context/references/resources-guide.md`
+
+version: 1
+
+mcps: []
+clis: []
+datastores: []
+apis_and_contracts: []
+design_and_ui: []
+observability_and_flags: []
+related_repos: []
+artifacts: []

@@ -1,0 +1,74 @@
+---
+name: pack-doctor
+description: >
+  Diagnose and recover unexpected AI SDLC pack, context, OKF work-graph,
+  project-memory, cache, adapter, or workflow deadlock failures automatically.
+  Use when a pack helper fails unexpectedly, a workflow hits a retry/review
+  loop cap, context or docs look broken or drifted, or the user says something
+  broke or feels stuck. Do not replace product debugging or bypass human gates.
+license: MIT
+metadata:
+  pack: ai-sdlc
+  version: "0.1.0"
+  stage: "70-govern"
+---
+
+# Pack doctor
+
+Diagnose why an AI SDLC workflow, helper, or repository setup failed, apply strictly safe Tier 0 ephemeral repairs, and guide or route recovery cleanly. Not a product debugger and never a way to bypass human gates.
+
+## Is this the right skill?
+
+| Signal | Do this instead |
+| --- | --- |
+| Known product code or test failure in application logic | `debug` |
+| Failing CI pipeline job on product code | `fix-ci` |
+| Live production outage or customer impact | `incident-triage` |
+| Git merge or rebase conflict to resolve hunk by hunk | `resolve-conflicts` |
+| Brand-new or existing repo simply hasn't been onboarded yet | `onboard-codebase` then `setup-context` |
+
+## Required inputs
+
+- Current repository checkout and the failing command, error excerpt, or stuck workflow step (if any)
+- Access to `.agents/skills/pack-doctor/scripts/doctor.py` (read-only for diagnosis)
+
+## Human decisions (do not invent)
+
+- Never silently edit git-tracked files (`AGENTS.md`, `context/*.md`, `.gitignore`, `docs/**`, `.agents/knowledge/records/*.json`, or product code) — propose Tier 1 repairs and wait for a clear yes/no.
+- Never auto-resolve git conflicts, remove or waive guarded acceptance tests (`acceptance_guard.py`), clear severe bugs without a verified fix, or invent missing human approvals/waivers (`context/decision-rights.md`).
+- Never delete corrupted memory records; quarantine them into `.agents/knowledge/quarantine/` only after human confirmation.
+
+## Procedure
+
+Open `references/recovery-playbook.md` when `doctor.py` reports a non-`ok` status or when all checks pass on an unknown failure.
+
+1. **Enforce max-1 doctor pass per failure.** Never let a failing `pack-doctor` invocation trigger another `pack-doctor` invocation. If one pass cannot isolate or resolve the issue, stop and present a crisp plain-English escalation card to the human.
+2. **Run deterministic read-only checks first (<1s).** In `explore` or the active session, run:
+   - `python3 .agents/skills/pack-doctor/scripts/doctor.py check --compact`
+   - Or, when triggered by a specific error excerpt: `python3 .agents/skills/pack-doctor/scripts/doctor.py triage --error "<excerpt>" --compact`
+3. **Apply Tier 0 silent auto-heal (ephemeral/untracked state only).** If `tier0` findings exist (corrupt `.agents/cache/*.json`, missing `.agents/knowledge/records/` directory, or untracked dangling adapter symlinks whose target exists in `.agents/skills/`):
+   - Preview with `python3 .agents/skills/pack-doctor/scripts/doctor.py heal --compact` and apply with `python3 .agents/skills/pack-doctor/scripts/doctor.py heal --apply --compact`.
+   - Re-run `doctor.py check --compact`. If healthy and no other error remains, resume the interrupted task seamlessly with a one-line footnote stating what was auto-repaired.
+4. **Handle Tier 1 findings (1-click guided recovery for tracked files).** Explain the root cause in two plain-English sentences, show the exact minimal fix from `references/recovery-playbook.md`, and ask one clear yes/no question before editing any git-tracked file (in `planner` for docs/context/AGENTS or `implementer` for build/toolchain config).
+5. **Enforce Tier 2 hard stops.** For git conflicts, secret files in the working tree, unresolved S1/S2 severe bugs, tampered guarded acceptance tests, or missing approvals, stop immediately, show the exact evidence, and route to the specialist skill (`resolve-conflicts`, `debug`, `fix-ci`, `incident-triage`) or named human owner.
+6. **Run the 4-point Forensic Snapshot for "unknown unknowns".** If `doctor.py check` returns `status: "ok"` yet the agent is still stuck or hit a loop limit, gather the read-only snapshot defined in `references/recovery-playbook.md` (recent git mutations, active project-memory slice, failing stderr + runtime versions, and `scan_repo.py impact --compact`), classify whether it is an environment/state problem or a product bug, and route accordingly.
+7. **Prevent recurrence.** After recovering from a repo-specific gotcha (for example, a required local runtime step or env setup), record a `kind: "lesson"` entry via `project-memory` when authorized so future sessions avoid the same trap.
+
+## Output
+
+- Compact diagnosis summary (status, tier, root cause, action taken or needed) following the recovery tiers and escalation format in `references/recovery-playbook.md`
+- No permanent artifact file is required unless the human approves a Tier 1 repair to a tracked file or authorizes a `project-memory` lesson record
+
+## Quality bar
+
+- [ ] `doctor.py check --compact` (or `triage`) ran before guessing or proposing fixes
+- [ ] Silent Tier 0 auto-heals touched strictly untracked/ephemeral state (zero unconfirmed edits to git-tracked files)
+- [ ] No human gate, approval, waiver, secret check, or guarded acceptance test was bypassed
+- [ ] At most one doctor pass ran for this failure (no recursive doctor loops)
+- [ ] Product code bugs, CI failures, merge conflicts, and live outages were routed to `debug`, `fix-ci`, `resolve-conflicts`, or `incident-triage`
+
+## Done
+
+1. State what was found (by tier) and any Tier 0 ephemeral repair applied (1 line)
+2. Give either the plain-English yes/no Tier 1 proposal, the Tier 2 stop/decision needed, or confirmation that the interrupted task can resume
+3. Name the next skill (resume the interrupted skill, or hand off to `debug`, `fix-ci`, `resolve-conflicts`, `setup-context`, or `incident-triage`)

@@ -4,7 +4,7 @@
 - **May edit product code:** no
 - **May run commands:** read/search only; no tests, installs, or application execution
 - **May use tool kinds:** docs, git (read)
-- **Typical skills:** `setup-context`, `write-architecture`, `write-design`, `write-dev-tasks`, `shape-work`, `plan-increment`
+- **Typical skills:** `setup-context`, `pack-doctor`, `write-architecture`, `write-design`, `write-dev-tasks`, `shape-work`, `plan-increment`
 - **Must not:** implement product code; create tickets unless the user asked and a tracker already exists
 
 ## Session rules

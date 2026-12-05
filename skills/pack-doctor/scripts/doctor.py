@@ -1,0 +1,1096 @@
+#!/usr/bin/env python3
+"""Diagnose and safely recover AI SDLC pack, context, graph, memory, and repo-wiring issues (stdlib only).
+
+Usage (from product repository root):
+  python3 .agents/skills/pack-doctor/scripts/doctor.py check [--root PATH] [--compact]
+  python3 .agents/skills/pack-doctor/scripts/doctor.py heal [--root PATH] [--apply] [--compact]
+  python3 .agents/skills/pack-doctor/scripts/doctor.py triage --error "TEXT" [--root PATH] [--compact]
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+
+ADAPTER_SKILL_DIRS = (
+    ".claude/skills",
+    ".cursor/skills",
+    ".gemini/skills",
+    ".github/skills",
+    ".kiro/skills",
+    ".codex/skills",
+)
+CORE_CONTEXT_FILES = (
+    "glossary.md",
+    "systems-of-record.md",
+    "definition-of-done.md",
+    "decision-rights.md",
+    "environments.md",
+)
+CONFLICT_MARKERS = ("<<<<<<< ", "=======\n", ">>>>>>> ")
+MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+AGENTS_CMD_RE = re.compile(
+    r"^\s*-\s*\*\*(Install|Run|Test|Lint|Typecheck|Build):\*\*\s*(.+?)\s*$",
+    re.M,
+)
+BACKTICK_RE = re.compile(r"`([^`]+)`")
+PLACEHOLDER_RE = re.compile(r"(?:\(none yet\)|\(unknown\)|\bYYYY-MM-DD\b)")
+SHELL_BUILTINS = {
+    "cd", "echo", "export", "set", "source", ".", "true", "false", "test", "[",
+    "printf", "pwd", "env", "time", "sh", "bash", "zsh",
+}
+CODE_MARKERS = (
+    "package.json", "pyproject.toml", "setup.py", "Cargo.toml", "go.mod",
+    "pom.xml", "build.gradle", "build.gradle.kts", "Gemfile", "composer.json",
+    "Makefile", "CMakeLists.txt",
+)
+SOURCE_EXTS = {
+    ".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java", ".kt", ".cs",
+    ".rb", ".php", ".c", ".cpp", ".h", ".swift",
+}
+RESOURCE_SECTIONS = {
+    "mcps",
+    "clis",
+    "datastores",
+    "apis_and_contracts",
+    "design_and_ui",
+    "observability_and_flags",
+    "related_repos",
+    "artifacts",
+}
+VALID_RESOURCE_MODES = {"read-only", "draft-only", "write-with-approval", "forbidden"}
+VALID_RESOURCE_TRUST = {"canonical", "reference-only", "stale"}
+EMBEDDED_SECRET_RE = re.compile(
+    r"(?:"
+    r"(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqp|amqps)://[^/\s:@]+:[^/\s@]+@"
+    r"|AKIA[0-9A-Z]{16}"
+    r"|ghp_[A-Za-z0-9]{36}"
+    r"|github_pat_[A-Za-z0-9_]{20,}"
+    r"|sk-[A-Za-z0-9]{20,}"
+    r"|xox[baprs]-[A-Za-z0-9-]+"
+    r"|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"
+    r"|\bBearer\s+[A-Za-z0-9._~+/=-]{16,}"
+    r")"
+)
+SECRET_KEY_NAMES = {"password", "passwd", "secret", "api_key", "apikey", "token", "access_token", "private_key"}
+PROD_NAME_RE = re.compile(r"(?:^|[^a-z0-9])prod(?:uction)?(?:[^a-z0-9]|$)", re.I)
+
+
+def is_secret_filename(path: Path) -> bool:
+    name = path.name.lower()
+    return (
+        ((name == ".env" or name.startswith(".env.")) and name != ".env.example")
+        or path.suffix.lower() in {".pem", ".p12", ".pfx", ".key", ".keystore"}
+        or name in {
+            "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
+            "credentials", "credentials.json", "secrets.json", "keystore",
+        }
+    )
+
+
+def run_git(root: Path, *args: str) -> subprocess.CompletedProcess[str] | None:
+    try:
+        return subprocess.run(
+            ["git", *args],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def is_git_tracked(root: Path, rel: str) -> bool:
+    proc = run_git(root, "ls-files", "--error-unmatch", rel)
+    return proc is not None and proc.returncode == 0
+
+
+def has_product_code(root: Path) -> bool:
+    for marker in CODE_MARKERS:
+        if (root / marker).is_file():
+            return True
+    for child in root.iterdir():
+        if child.name in {".git", ".agents", "context", "docs", "agents", "playbooks", "workflows"}:
+            continue
+        if child.is_file() and child.suffix in SOURCE_EXTS:
+            return True
+        if child.is_dir():
+            for sub in child.rglob("*"):
+                if ".git" in sub.parts or "node_modules" in sub.parts or ".venv" in sub.parts:
+                    continue
+                if sub.is_file() and sub.suffix in SOURCE_EXTS:
+                    return True
+                break
+    return False
+
+
+def finding(
+    fid: str,
+    tier: str,
+    area: str,
+    summary: str,
+    evidence: str,
+    action: str,
+) -> dict[str, str]:
+    return {
+        "id": fid,
+        "tier": tier,
+        "area": area,
+        "summary": summary,
+        "evidence": evidence,
+        "action": action,
+    }
+
+
+def check_git_and_secrets(root: Path, findings: list[dict[str, str]]) -> None:
+    git_dir_proc = run_git(root, "rev-parse", "--git-dir")
+    if git_dir_proc is None or git_dir_proc.returncode != 0:
+        return
+    git_dir = Path(git_dir_proc.stdout.strip())
+    if not git_dir.is_absolute():
+        git_dir = (root / git_dir).resolve()
+
+    in_progress = []
+    if (git_dir / "MERGE_HEAD").exists():
+        in_progress.append("merge")
+    if (git_dir / "rebase-merge").exists() or (git_dir / "rebase-apply").exists():
+        in_progress.append("rebase")
+    if (git_dir / "CHERRY_PICK_HEAD").exists():
+        in_progress.append("cherry-pick")
+    if (git_dir / "BISECT_LOG").exists():
+        in_progress.append("bisect")
+    if in_progress:
+        findings.append(finding(
+            "GIT_IN_PROGRESS",
+            "tier2",
+            "git",
+            f"Git {', '.join(in_progress)} is currently in progress.",
+            str(git_dir),
+            "Resolve the in-progress git operation (use resolve-conflicts) before continuing.",
+        ))
+
+    head_proc = run_git(root, "symbolic-ref", "-q", "HEAD")
+    rev_proc = run_git(root, "rev-parse", "--verify", "-q", "HEAD")
+    if head_proc is not None and head_proc.returncode != 0 and rev_proc is not None and rev_proc.returncode == 0:
+        findings.append(finding(
+            "GIT_DETACHED_HEAD",
+            "tier2",
+            "git",
+            "Repository is in detached HEAD state.",
+            rev_proc.stdout.strip()[:12],
+            "Confirm with the user which branch to check out or create before making commits.",
+        ))
+
+    # Check conflict markers in docs/, context/, AGENTS.md, and project memory
+    scan_paths: list[Path] = []
+    if (root / "AGENTS.md").is_file():
+        scan_paths.append(root / "AGENTS.md")
+    for folder in ("context", "docs", ".agents/knowledge/records"):
+        base = root / folder
+        if base.is_dir():
+            for p in sorted(base.rglob("*")):
+                if p.is_file() and p.suffix.lower() in {".md", ".jsonl", ".json", ".yml", ".yaml"}:
+                    scan_paths.append(p)
+    conflicted = []
+    for p in scan_paths:
+        try:
+            text = p.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if any(m in text for m in CONFLICT_MARKERS):
+            conflicted.append(p.relative_to(root).as_posix())
+    if conflicted:
+        findings.append(finding(
+            "GIT_CONFLICT_MARKERS",
+            "tier2",
+            "git",
+            f"Merge conflict markers found in {len(conflicted)} file(s).",
+            ", ".join(conflicted[:5]),
+            "Resolve merge conflicts manually or with resolve-conflicts; never auto-overwrite conflicted specs or memory.",
+        ))
+
+    # Check staged/modified/untracked secret files
+    status_proc = run_git(root, "status", "--porcelain", "-uall")
+    if status_proc is not None and status_proc.returncode == 0:
+        secret_hits = []
+        for line in status_proc.stdout.splitlines():
+            if len(line) < 4:
+                continue
+            rel = line[3:].strip().strip('"')
+            if " -> " in rel:
+                rel = rel.split(" -> ", 1)[1].strip('"')
+            candidate = root / rel
+            if is_secret_filename(candidate):
+                secret_hits.append(rel)
+        if secret_hits:
+            findings.append(finding(
+                "SECRET_FILE_DETECTED",
+                "tier2",
+                "secrets",
+                f"Potential secret/credential file(s) in working tree: {', '.join(secret_hits[:5])}.",
+                ", ".join(secret_hits[:5]),
+                "Remove from staging/git, ensure ignored, and never commit secret files.",
+            ))
+
+
+def check_cache(root: Path, findings: list[dict[str, str]]) -> list[Path]:
+    corrupt_files: list[Path] = []
+    cache_dir = root / ".agents/cache"
+    if cache_dir.is_dir():
+        for p in sorted(cache_dir.rglob("*.json")):
+            if not p.is_file():
+                continue
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+                if not isinstance(data, dict):
+                    corrupt_files.append(p)
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                corrupt_files.append(p)
+        if corrupt_files:
+            rels = [p.relative_to(root).as_posix() for p in corrupt_files]
+            findings.append(finding(
+                "CACHE_CORRUPT",
+                "tier0",
+                "cache",
+                f"Corrupt or unreadable cache file(s) under .agents/cache/ ({len(corrupt_files)}).",
+                ", ".join(rels[:5]),
+                "Run `doctor.py heal --apply` to remove corrupt ephemeral cache files so scan_repo.py can rebuild them cleanly.",
+            ))
+
+    # Check whether .agents/cache/ is gitignored when cache or onboard-codebase exists
+    if cache_dir.exists() or (root / ".agents/skills/onboard-codebase").is_dir():
+        ignored = False
+        gi_proc = run_git(root, "check-ignore", "-q", ".agents/cache")
+        if gi_proc is not None and gi_proc.returncode == 0:
+            ignored = True
+        else:
+            gi_file = root / ".gitignore"
+            if gi_file.is_file():
+                lines = [ln.strip() for ln in gi_file.read_text(encoding="utf-8", errors="ignore").splitlines()]
+                if any(ln in {".agents/cache", ".agents/cache/", "/.agents/cache", "/.agents/cache/"} for ln in lines):
+                    ignored = True
+        if not ignored:
+            findings.append(finding(
+                "CACHE_NOT_GITIGNORED",
+                "tier1",
+                "cache",
+                ".agents/cache/ is not listed in .gitignore.",
+                ".gitignore",
+                "Ask the user to add `.agents/cache/` to `.gitignore` so local repo-graph caches are never committed.",
+            ))
+    return corrupt_files
+
+
+def check_pack_and_adapters(root: Path, findings: list[dict[str, str]]) -> list[tuple[Path, str]]:
+    ephemeral_symlinks: list[tuple[Path, str]] = []
+    manifest_path = root / ".agents/ai-sdlc-install.json"
+    if manifest_path.is_file():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            findings.append(finding(
+                "INSTALL_MANIFEST_CORRUPT",
+                "tier1",
+                "pack",
+                "Install provenance manifest `.agents/ai-sdlc-install.json` is not valid JSON.",
+                str(exc),
+                "Inspect git history for `.agents/ai-sdlc-install.json` or re-run installer dry-run (`install-pack.py --plan-update`).",
+            ))
+            manifest = None
+        if isinstance(manifest, dict):
+            files_map = manifest.get("files")
+            if isinstance(files_map, dict):
+                missing_skills = []
+                drifted_skills = []
+                for rel, meta in sorted(files_map.items()):
+                    if not rel.startswith(".agents/skills/"):
+                        continue
+                    fp = root / rel
+                    if not fp.is_file():
+                        missing_skills.append(rel)
+                        continue
+                    expected_sha = meta.get("sha256") if isinstance(meta, dict) else None
+                    if expected_sha:
+                        actual_sha = hashlib.sha256(fp.read_bytes()).hexdigest()
+                        if actual_sha != expected_sha:
+                            drifted_skills.append(rel)
+                if missing_skills:
+                    findings.append(finding(
+                        "INSTALL_SKILL_MISSING",
+                        "tier1",
+                        "pack",
+                        f"{len(missing_skills)} installed skill file(s) listed in manifest are missing.",
+                        ", ".join(missing_skills[:5]),
+                        "Restore missing files from git or run `install-pack.py --plan-update` from the pinned ai-sdlc source.",
+                    ))
+                if drifted_skills:
+                    findings.append(finding(
+                        "INSTALL_SKILL_DRIFT",
+                        "tier1",
+                        "pack",
+                        f"{len(drifted_skills)} installed skill file(s) differ from `.agents/ai-sdlc-install.json`.",
+                        ", ".join(drifted_skills[:5]),
+                        "Confirm whether local edits were intentional or re-sync via `install-pack.py --plan-update`.",
+                    ))
+
+    # Check for nested ai-sdlc source pack clones inside a consuming product repo
+    is_source_pack = (root / "scripts/install-pack.py").is_file() and (root / "templates/consuming-AGENTS.md").is_file()
+    if not is_source_pack:
+        nested_clones = []
+        for child in sorted(root.iterdir()):
+            if not child.is_dir() or child.name in {".git", ".agents", "node_modules", ".venv", "__pycache__"}:
+                continue
+            if (child / "scripts/install-pack.py").is_file() and (child / "templates/consuming-AGENTS.md").is_file():
+                nested_clones.append(child.relative_to(root).as_posix())
+                continue
+            for grand in sorted(child.iterdir()):
+                if not grand.is_dir() or grand.name in {".git", ".agents", "node_modules", ".venv"}:
+                    continue
+                if (grand / "scripts/install-pack.py").is_file() and (grand / "templates/consuming-AGENTS.md").is_file():
+                    nested_clones.append(grand.relative_to(root).as_posix())
+        if nested_clones:
+            findings.append(finding(
+                "NESTED_PACK_CLONE",
+                "tier1",
+                "pack",
+                f"Nested `ai-sdlc` source clone detected inside this product repo: {', '.join(nested_clones[:3])}.",
+                ", ".join(nested_clones[:3]),
+                "Move the `ai-sdlc` source toolbox outside this product repo (for example, `~/tools/ai-sdlc`) so two `AGENTS.md` files do not collide.",
+            ))
+
+    # Check vendor adapter skill symlink dirs
+    for rel_dir in ADAPTER_SKILL_DIRS:
+        base = root / rel_dir
+        if not base.is_dir():
+            continue
+        for entry in sorted(base.iterdir()):
+            if not entry.is_symlink():
+                continue
+            if entry.exists():
+                continue
+            skill_name = entry.name
+            target_dir = root / ".agents/skills" / skill_name
+            rel_entry = entry.relative_to(root).as_posix()
+            if (target_dir / "SKILL.md").is_file():
+                rel_target = os.path.relpath(target_dir, entry.parent)
+                if not is_git_tracked(root, rel_entry):
+                    ephemeral_symlinks.append((entry, rel_target))
+                    findings.append(finding(
+                        "ADAPTER_BROKEN_SYMLINK_EPHEMERAL",
+                        "tier0",
+                        "pack",
+                        f"Untracked dangling adapter symlink `{rel_entry}` can be repointed to `.agents/skills/{skill_name}`.",
+                        rel_entry,
+                        "Run `doctor.py heal --apply` to repoint the untracked symlink.",
+                    ))
+                else:
+                    findings.append(finding(
+                        "ADAPTER_BROKEN_SYMLINK",
+                        "tier1",
+                        "pack",
+                        f"Tracked adapter symlink `{rel_entry}` is broken (target exists at `.agents/skills/{skill_name}`).",
+                        rel_entry,
+                        f"Confirm with the user to update symlink `{rel_entry}` -> `{rel_target}`.",
+                    ))
+            else:
+                findings.append(finding(
+                    "ADAPTER_BROKEN_SYMLINK",
+                    "tier1",
+                    "pack",
+                    f"Dangling adapter symlink `{rel_entry}` points to missing skill `{skill_name}`.",
+                    rel_entry,
+                    "Remove the stale symlink or install the missing skill.",
+                ))
+    return ephemeral_symlinks
+
+
+def check_agents_and_toolchain(
+    root: Path,
+    findings: list[dict[str, str]],
+    notes: list[dict[str, str]],
+) -> None:
+    agents_file = root / "AGENTS.md"
+    if not agents_file.is_file():
+        return
+    text = agents_file.read_text(encoding="utf-8", errors="ignore")
+    is_source_pack = (root / "scripts/install-pack.py").is_file() and (root / "templates/consuming-AGENTS.md").is_file()
+    if not is_source_pack:
+        if (
+            "AI SDLC Source Toolbox" in text
+            or "This repository is the **source** of a portable AI SDLC pack" in text
+        ):
+            findings.append(finding(
+                "WRONG_AGENTS_MD",
+                "tier1",
+                "agents",
+                "`AGENTS.md` contains the `ai-sdlc` source-toolbox rules instead of consuming product-repo rules.",
+                "AGENTS.md",
+                "Confirm with the user to replace `AGENTS.md` with `templates/consuming-AGENTS.md` from the pinned `ai-sdlc` source.",
+            ))
+        elif (root / ".agents/ai-sdlc-install.json").is_file() and ".agents/skills/" not in text:
+            findings.append(finding(
+                "AGENTS_MISSING_PACK_WIRING",
+                "tier1",
+                "agents",
+                "AI SDLC is installed (`.agents/ai-sdlc-install.json` exists), but `AGENTS.md` does not reference `.agents/skills/` yet.",
+                "AGENTS.md",
+                "Offer to safely append/merge the AI SDLC routing, context, `resources.yaml`, and `pack-doctor` sections from `templates/consuming-AGENTS.md` into `AGENTS.md` without overwriting existing team rules.",
+            ))
+    code_present = has_product_code(root)
+
+    unknown_cmds = []
+    missing_bins = []
+    for match in AGENTS_CMD_RE.finditer(text):
+        label, value = match.group(1), match.group(2)
+        if "(unknown)" in value:
+            unknown_cmds.append(label)
+            continue
+        if value.lower().startswith("n/a"):
+            continue
+        bt = BACKTICK_RE.search(value)
+        if not bt:
+            continue
+        cmd_str = bt.group(1).strip()
+        if not cmd_str or cmd_str.startswith("("):
+            continue
+        try:
+            tokens = shlex.split(cmd_str)
+        except ValueError:
+            continue
+        exe = None
+        for tok in tokens:
+            if "=" in tok and not tok.startswith(("-", "/", ".")):
+                continue
+            exe = tok
+            break
+        if not exe or exe in SHELL_BUILTINS:
+            continue
+        if exe.startswith(("./", "../", "/")):
+            exe_path = Path(exe) if exe.startswith("/") else (root / exe)
+            if not exe_path.exists():
+                missing_bins.append(f"{label}: {exe}")
+        elif shutil.which(exe) is None:
+            missing_bins.append(f"{label}: {exe}")
+
+    if code_present and unknown_cmds:
+        findings.append(finding(
+            "AGENTS_UNKNOWN_CMD",
+            "tier1",
+            "agents",
+            f"AGENTS.md still has `(unknown)` for {', '.join(unknown_cmds)} even though code exists.",
+            "AGENTS.md",
+            "Run `onboard-codebase` or `setup-context` to record verified commands in AGENTS.md.",
+        ))
+    if missing_bins:
+        findings.append(finding(
+            "TOOLCHAIN_MISSING_BIN",
+            "tier1",
+            "toolchain",
+            f"Executable(s) referenced in AGENTS.md were not found on PATH: {', '.join(missing_bins[:5])}.",
+            ", ".join(missing_bins[:5]),
+            "Install/activate the required runtime or update drifted commands in AGENTS.md.",
+        ))
+
+    if (root / ".env.example").is_file() and not (root / ".env").is_file():
+        notes.append({
+            "id": "ENV_EXAMPLE_HINT",
+            "area": "toolchain",
+            "summary": "`.env.example` exists but local `.env` is absent (may explain runtime config errors if tests need local env vars).",
+        })
+
+
+def check_context(root: Path, findings: list[dict[str, str]]) -> None:
+    ctx_dir = root / "context"
+    if not ctx_dir.is_dir() or not has_product_code(root):
+        return
+    missing = []
+    placeholders = []
+    for name in CORE_CONTEXT_FILES:
+        fp = ctx_dir / name
+        if not fp.is_file():
+            missing.append(f"context/{name}")
+            continue
+        text = fp.read_text(encoding="utf-8", errors="ignore")
+        if PLACEHOLDER_RE.search(text):
+            placeholders.append(f"context/{name}")
+    if missing:
+        findings.append(finding(
+            "CONTEXT_FILES_MISSING",
+            "tier1",
+            "context",
+            f"Missing core context file(s): {', '.join(missing)}.",
+            ", ".join(missing),
+            "Run `setup-context` to create and certify the missing context files.",
+        ))
+    elif placeholders:
+        findings.append(finding(
+            "CONTEXT_TEMPLATE_PLACEHOLDERS",
+            "tier1",
+            "context",
+            f"Context file(s) still contain template placeholders: {', '.join(placeholders)}.",
+            ", ".join(placeholders),
+            "Run `setup-context` to certify real project facts and clear placeholders.",
+        ))
+
+
+def check_work_graph(root: Path, findings: list[dict[str, str]]) -> None:
+    wg_script = root / ".agents/skills/project-memory/scripts/work_graph.py"
+    docs_dir = root / "docs"
+    if not wg_script.is_file() or not docs_dir.is_dir():
+        return
+    # Run work_graph.py validate only if at least one markdown file under docs/ has YAML frontmatter
+    has_okf = False
+    for md in docs_dir.rglob("*.md"):
+        try:
+            first = md.read_text(encoding="utf-8", errors="ignore").lstrip("\ufeff")
+        except OSError:
+            continue
+        if first.startswith("---\n") or first.startswith("---\r\n"):
+            has_okf = True
+            break
+    if not has_okf:
+        return
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(wg_script), "validate", "--json"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        findings.append(finding(
+            "WORK_GRAPH_ERROR",
+            "tier1",
+            "work_graph",
+            "Could not execute `work_graph.py validate`.",
+            str(exc),
+            "Inspect `.agents/skills/project-memory/scripts/work_graph.py` and Python environment.",
+        ))
+        return
+    if proc.returncode != 0:
+        err_summary = proc.stdout.strip() or proc.stderr.strip()
+        try:
+            payload = json.loads(proc.stdout)
+            errs = payload.get("errors", [])
+            if errs:
+                err_summary = "; ".join(str(e) for e in errs[:5])
+        except json.JSONDecodeError:
+            err_summary = err_summary[:300]
+        findings.append(finding(
+            "WORK_GRAPH_INVALID",
+            "tier1",
+            "work_graph",
+            "OKF document/task-graph validation failed (`work_graph.py validate`).",
+            err_summary,
+            "Fix the reported OKF frontmatter, missing evidence, or task dependency cycle and re-run `work_graph.py validate`.",
+        ))
+
+
+def check_memory(root: Path, findings: list[dict[str, str]]) -> bool:
+    missing_records_dir = False
+    knowledge_dir = root / ".agents/knowledge"
+    records_dir = knowledge_dir / "records"
+    if knowledge_dir.is_dir() and not records_dir.is_dir():
+        missing_records_dir = True
+        findings.append(finding(
+            "MEMORY_DIR_MISSING",
+            "tier0",
+            "memory",
+            "`.agents/knowledge/` exists without its `records/` subdirectory.",
+            ".agents/knowledge/records",
+            "Run `doctor.py heal --apply` to recreate the empty `.agents/knowledge/records/` directory.",
+        ))
+        return missing_records_dir
+
+    if not records_dir.is_dir():
+        return missing_records_dir
+
+    corrupt_records: list[str] = []
+    has_records = False
+    for jf in sorted(records_dir.glob("*.json")):
+        has_records = True
+        try:
+            obj = json.loads(jf.read_text(encoding="utf-8"))
+            if not isinstance(obj, dict) or "id" not in obj or "data" not in obj:
+                corrupt_records.append(f"{jf.name} (missing id/data)")
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            corrupt_records.append(f"{jf.name} (invalid JSON)")
+    for jf in sorted(records_dir.glob("*.jsonl")):
+        has_records = True
+        try:
+            lines = jf.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeDecodeError) as exc:
+            corrupt_records.append(f"{jf.name}: {exc}")
+            continue
+        for lineno, raw in enumerate(lines, start=1):
+            if not raw.strip():
+                continue
+            try:
+                obj = json.loads(raw)
+                if not isinstance(obj, dict) or "id" not in obj or "data" not in obj:
+                    corrupt_records.append(f"{jf.name}:{lineno} (missing id/data)")
+            except json.JSONDecodeError:
+                corrupt_records.append(f"{jf.name}:{lineno} (invalid JSON)")
+    if corrupt_records:
+        findings.append(finding(
+            "MEMORY_RECORD_CORRUPT",
+            "tier1",
+            "memory",
+            f"Malformed memory record(s) found in `.agents/knowledge/records/` ({len(corrupt_records)}).",
+            ", ".join(corrupt_records[:5]),
+            "Confirm with the user to quarantine malformed record(s) into `.agents/knowledge/quarantine/` (never delete silently).",
+        ))
+        return missing_records_dir
+
+    mem_script = root / ".agents/skills/project-memory/scripts/memory.py"
+    if has_records and mem_script.is_file():
+        git_proc = run_git(root, "rev-parse", "--show-toplevel")
+        if git_proc is not None and git_proc.returncode == 0:
+            try:
+                proc = subprocess.run(
+                    [sys.executable, str(mem_script), "check", "--compact"],
+                    cwd=root,
+                    capture_output=True,
+                    text=True,
+                    timeout=20,
+                )
+            except (OSError, subprocess.SubprocessError):
+                proc = None
+            if proc is not None and proc.stdout.strip():
+                try:
+                    data = json.loads(proc.stdout)
+                except json.JSONDecodeError:
+                    data = None
+                if isinstance(data, dict):
+                    if data.get("diagnostics") or data.get("decision_conflicts") or data.get("artifact_conflicts"):
+                        details = []
+                        if data.get("diagnostics"):
+                            details.append(f"diagnostics={len(data['diagnostics'])}")
+                        if data.get("decision_conflicts"):
+                            details.append(f"decision_conflicts={len(data['decision_conflicts'])}")
+                        if data.get("artifact_conflicts"):
+                            details.append(f"artifact_conflicts={len(data['artifact_conflicts'])}")
+                        findings.append(finding(
+                            "MEMORY_CONSISTENCY_ISSUE",
+                            "tier1",
+                            "memory",
+                            "Project memory check reported diagnostics or conflicting decisions/artifacts.",
+                            ", ".join(details),
+                            "Run `memory.py check` to inspect conflicts or missing links and resolve with the owner.",
+                        ))
+                    if data.get("open_severe_bugs"):
+                        findings.append(finding(
+                            "MEMORY_OPEN_SEVERE_BUGS",
+                            "tier2",
+                            "memory",
+                            f"{len(data['open_severe_bugs'])} unresolved S1/S2 severe bug(s) recorded in project memory.",
+                            ", ".join(data["open_severe_bugs"][:5]),
+                            "Resolve or record a verified fix/review referencing these issues before merge/release.",
+                        ))
+    return missing_records_dir
+
+
+def check_docs_index(root: Path, findings: list[dict[str, str]]) -> None:
+    idx = root / "docs/index.md"
+    if not idx.is_file():
+        return
+    text = idx.read_text(encoding="utf-8", errors="ignore")
+    # Strip fenced code blocks
+    cleaned = re.sub(r"^(`{3,}|~{3,})[^\n]*\n.*?^\1[^\n]*$", "", text, flags=re.M | re.S)
+    broken = []
+    for match in MD_LINK_RE.finditer(cleaned):
+        raw_target = match.group(1).strip()
+        if not raw_target or raw_target.startswith(("#", "http://", "https://", "mailto:")):
+            continue
+        path_part = unquote(urlsplit(raw_target).path)
+        if not path_part:
+            continue
+        resolved = (idx.parent / path_part).resolve()
+        if not resolved.exists():
+            broken.append(raw_target)
+    if broken:
+        findings.append(finding(
+            "DOCS_INDEX_BROKEN_LINK",
+            "tier1",
+            "docs_index",
+            f"`docs/index.md` contains {len(broken)} broken relative link(s).",
+            ", ".join(broken[:5]),
+            "Confirm with the user to update or remove stale links in `docs/index.md`.",
+        ))
+
+
+def parse_resources_yaml(text: str) -> tuple[dict[str, object], list[str]]:
+    """Parse the flat 2-level YAML subset used by context/resources.yaml."""
+    data: dict[str, object] = {}
+    errors: list[str] = []
+    current_section: str | None = None
+    current_item: dict[str, str] | None = None
+
+    def unquote_val(raw: str) -> str:
+        val = raw.strip()
+        if not val:
+            return ""
+        if (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'")):
+            return val[1:-1]
+        # Strip unquoted inline comments preceded by whitespace
+        val = re.sub(r"\s+#.*$", "", val).strip()
+        return val
+
+    for lineno, raw_line in enumerate(text.splitlines(), start=1):
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+        if "\t" in raw_line[:indent]:
+            errors.append(f"line {lineno}: tabs are not allowed for YAML indentation")
+            continue
+        if indent == 0:
+            m = re.match(r"^([a-z][a-z0-9_]*):(?:\s*(.*))?$", raw_line)
+            if not m:
+                errors.append(f"line {lineno}: invalid top-level key {raw_line!r}")
+                current_section = None
+                current_item = None
+                continue
+            key, rest = m.group(1), unquote_val(m.group(2) or "")
+            current_item = None
+            if key == "version":
+                data[key] = rest
+                current_section = None
+            elif key in RESOURCE_SECTIONS:
+                if rest == "[]":
+                    data[key] = []
+                    current_section = None
+                elif rest == "":
+                    data[key] = []
+                    current_section = key
+                else:
+                    errors.append(f"line {lineno}: section {key!r} must be `[]` or a YAML list")
+                    current_section = None
+            else:
+                errors.append(f"line {lineno}: unknown top-level section {key!r}")
+                current_section = None
+            continue
+
+        if current_section is None:
+            errors.append(f"line {lineno}: indented entry outside a valid section")
+            continue
+
+        if stripped.startswith("- "):
+            item_rest = stripped[2:].strip()
+            m = re.match(r"^([a-z][a-z0-9_]*):(?:\s*(.*))?$", item_rest)
+            if not m:
+                errors.append(f"line {lineno}: list item in {current_section!r} must be `key: value`")
+                current_item = None
+                continue
+            current_item = {m.group(1): unquote_val(m.group(2) or "")}
+            data[current_section].append(current_item)  # type: ignore[union-attr]
+        else:
+            if current_item is None:
+                errors.append(f"line {lineno}: property without a `- ` list item in {current_section!r}")
+                continue
+            m = re.match(r"^([a-z][a-z0-9_]*):(?:\s*(.*))?$", stripped)
+            if not m:
+                errors.append(f"line {lineno}: invalid property {stripped!r}")
+                continue
+            current_item[m.group(1)] = unquote_val(m.group(2) or "")
+
+    return data, errors
+
+
+def check_resources_yaml(root: Path, findings: list[dict[str, str]]) -> None:
+    res_file = root / "context/resources.yaml"
+    if not res_file.is_file():
+        return
+    try:
+        text = res_file.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        findings.append(finding(
+            "RESOURCES_YAML_INVALID",
+            "tier1",
+            "context",
+            "Could not read `context/resources.yaml`.",
+            str(exc),
+            "Inspect `context/resources.yaml` encoding and permissions.",
+        ))
+        return
+
+    # Tier 2: Embedded credentials/secrets check (ignore pure comment lines)
+    non_comment = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
+    if EMBEDDED_SECRET_RE.search(non_comment):
+        findings.append(finding(
+            "RESOURCES_SECRET_DETECTED",
+            "tier2",
+            "secrets",
+            "Potential credential, API key, or connection string with password detected in `context/resources.yaml`.",
+            "context/resources.yaml",
+            "Remove the secret immediately, rotate it if committed, and keep only non-secret tool/store names and allowed modes.",
+        ))
+
+    data, parse_errors = parse_resources_yaml(text)
+    schema_errors = list(parse_errors)
+    unsafe_prod: list[str] = []
+    missing_paths: list[str] = []
+    secret_keys_found: list[str] = []
+
+    for section in sorted(RESOURCE_SECTIONS):
+        entries = data.get(section)
+        if not isinstance(entries, list):
+            continue
+        for idx, item in enumerate(entries, start=1):
+            if not isinstance(item, dict):
+                continue
+            label = f"{section}[{idx}]({item.get('name', 'unnamed')})"
+            for k, v in item.items():
+                if k.lower() in SECRET_KEY_NAMES and v and v.lower() not in {"none", "n/a", "(none)"}:
+                    secret_keys_found.append(f"{label}.{k}")
+            mode = item.get("mode", "")
+            if mode and mode not in VALID_RESOURCE_MODES:
+                schema_errors.append(f"{label}: invalid mode {mode!r} (allowed: {', '.join(sorted(VALID_RESOURCE_MODES))})")
+            trust = item.get("trust", "")
+            if trust and trust not in VALID_RESOURCE_TRUST:
+                schema_errors.append(f"{label}: invalid trust {trust!r} (allowed: {', '.join(sorted(VALID_RESOURCE_TRUST))})")
+
+            if section == "datastores":
+                prod_rule = item.get("prod_rule", "").strip().lower()
+                if not prod_rule or not (prod_rule.startswith("human-only") or prod_rule.startswith("n/a")):
+                    unsafe_prod.append(f"{label}: prod_rule must start with `human-only` (or `n/a`), got {item.get('prod_rule', '')!r}")
+                name_scope = f"{item.get('name', '')} {item.get('scope', '')}"
+                if PROD_NAME_RE.search(name_scope) and mode in {"write-with-approval", "draft-only"}:
+                    unsafe_prod.append(f"{label}: production datastore cannot have writable mode {mode!r}")
+
+            if section == "mcps":
+                name_scope = f"{item.get('name', '')} {item.get('scope', '')}"
+                if PROD_NAME_RE.search(name_scope) and mode == "write-with-approval" and "prod" in name_scope.lower():
+                    # Allow write-with-approval only when explicitly human-gated; block nothing unless secret.
+                    pass
+
+            # Local path freshness checks
+            for path_field in ("schema_path", "location"):
+                loc = item.get(path_field, "").strip()
+                if not loc or loc.lower() in {"none", "n/a"}:
+                    continue
+                if loc.startswith(("http://", "https://", "ssh://", "git@", "s3://", "gs://")):
+                    continue
+                candidate = (root / loc).resolve()
+                if not candidate.exists():
+                    missing_paths.append(f"{label}.{path_field}={loc}")
+
+    if secret_keys_found:
+        findings.append(finding(
+            "RESOURCES_SECRET_DETECTED",
+            "tier2",
+            "secrets",
+            f"Secret-bearing field(s) detected in `context/resources.yaml`: {', '.join(secret_keys_found[:5])}.",
+            ", ".join(secret_keys_found[:5]),
+            "Remove credential keys/values from `context/resources.yaml`; store only non-secret pointers and allowed modes.",
+        ))
+    if unsafe_prod:
+        findings.append(finding(
+            "RESOURCES_UNSAFE_PROD",
+            "tier2",
+            "context",
+            "Datastore entry in `context/resources.yaml` is missing `prod_rule: human-only` or marks a prod store writable.",
+            "; ".join(unsafe_prod[:5]),
+            "Set `prod_rule: human-only` (and `mode: forbidden` or `read-only` for prod) before continuing.",
+        ))
+    if schema_errors:
+        findings.append(finding(
+            "RESOURCES_YAML_INVALID",
+            "tier1",
+            "context",
+            f"`context/resources.yaml` has {len(schema_errors)} syntax/schema issue(s).",
+            "; ".join(schema_errors[:5]),
+            "Confirm with the user to repair `context/resources.yaml` using `resources-guide.md` and re-run `doctor.py check`.",
+        ))
+    if missing_paths:
+        findings.append(finding(
+            "RESOURCES_MISSING_PATH",
+            "tier1",
+            "context",
+            f"`context/resources.yaml` references {len(missing_paths)} local path(s) that do not exist.",
+            ", ".join(missing_paths[:5]),
+            "Ask the user whether the referenced schema, artifact, or sibling repo moved, then update `context/resources.yaml`.",
+        ))
+
+
+def run_all_checks(root: Path) -> tuple[dict, list[Path], list[tuple[Path, str]], bool]:
+    findings: list[dict[str, str]] = []
+    notes: list[dict[str, str]] = []
+    check_git_and_secrets(root, findings)
+    corrupt_cache = check_cache(root, findings)
+    ephemeral_symlinks = check_pack_and_adapters(root, findings)
+    check_agents_and_toolchain(root, findings, notes)
+    check_context(root, findings)
+    check_resources_yaml(root, findings)
+    check_work_graph(root, findings)
+    missing_records_dir = check_memory(root, findings)
+    check_docs_index(root, findings)
+
+    tiers = {"tier0": 0, "tier1": 0, "tier2": 0}
+    for item in findings:
+        tiers[item["tier"]] = tiers.get(item["tier"], 0) + 1
+    if tiers["tier2"] > 0:
+        status = "blocked"
+    elif tiers["tier1"] > 0 or tiers["tier0"] > 0:
+        status = "needs_attention"
+    else:
+        status = "ok"
+
+    report = {
+        "root": root.as_posix(),
+        "status": status,
+        "counts": tiers,
+        "findings": findings,
+        "notes": notes,
+    }
+    return report, corrupt_cache, ephemeral_symlinks, missing_records_dir
+
+
+def classify_error(error_text: str) -> dict[str, str]:
+    low = error_text.lower()
+    if "acceptance_guard" in low or "guarded acceptance" in low:
+        return {
+            "category": "acceptance_guard",
+            "tier": "tier2",
+            "recommended_skill": "ready-to-merge",
+            "guidance": "A guarded acceptance/QA test was modified, skipped, or deleted. Never auto-waive. Ask the human whether the requirement legitimately changed (update spec + record waiver) or revert the test edit.",
+        }
+    if "conflict" in low or "<<<<<<<" in low or "merge_head" in low or "rebase" in low:
+        return {
+            "category": "git_conflict",
+            "tier": "tier2",
+            "recommended_skill": "resolve-conflicts",
+            "guidance": "Git merge/rebase conflict detected. Route to `resolve-conflicts` and never silently discard edits.",
+        }
+    if "work_graph" in low or "frontmatter" in low or "x-sdlc-evidence" in low or "status: stable" in low:
+        return {
+            "category": "work_graph_okf",
+            "tier": "tier1",
+            "recommended_skill": "pack-doctor",
+            "guidance": "OKF document or task-graph gate failed. Inspect the exact field/ID reported by `work_graph.py validate` and confirm the fix with the user.",
+        }
+    if "unknown skill" in low or "missing skill" in low or "not installed" in low:
+        return {
+            "category": "missing_skill_preset",
+            "tier": "tier1",
+            "recommended_skill": "pack-doctor",
+            "guidance": "A skill may not be included in the currently installed preset (`minimal`/`starter`/`engineering`). Inspect `.agents/ai-sdlc-install.json` and offer to widen the preset if needed.",
+        }
+    if any(tok in low for tok in ("command not found", "enoent", "modulenotfounderror", "no module named", "permission denied", "eacces")):
+        return {
+            "category": "toolchain_or_env",
+            "tier": "tier1",
+            "recommended_skill": "pack-doctor",
+            "guidance": "Runtime binary, dependency, or path error. Check `AGENTS.md` commands, tool versions on PATH, virtualenv/node_modules, and `.env.example` vs `.env`.",
+        }
+    if any(tok in low for tok in ("ci failed", "github actions", "workflow run", "pipeline failed")):
+        return {
+            "category": "ci_failure",
+            "tier": "tier2",
+            "recommended_skill": "fix-ci",
+            "guidance": "CI pipeline failure. Collect the failing job log and route to `fix-ci`.",
+        }
+    return {
+        "category": "unknown",
+        "tier": "tier1",
+        "recommended_skill": "debug",
+        "guidance": "No known pack-wiring signature matched. Run the 4-point Forensic Snapshot in `pack-doctor/references/recovery-playbook.md`, then route product code failures to `debug`.",
+    }
+
+
+def dump(data: object, compact: bool) -> str:
+    return json.dumps(data, separators=(",", ":")) if compact else json.dumps(data, indent=2)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_check = sub.add_parser("check", help="run read-only pack, context, graph, memory, and repo checks")
+    p_check.add_argument("--root", type=Path, default=Path.cwd())
+    p_check.add_argument("--compact", action="store_true")
+
+    p_heal = sub.add_parser("heal", help="preview or apply strictly Tier 0 untracked/ephemeral safe fixes")
+    p_heal.add_argument("--root", type=Path, default=Path.cwd())
+    p_heal.add_argument("--apply", action="store_true", help="apply Tier 0 ephemeral fixes (dry-run without this flag)")
+    p_heal.add_argument("--compact", action="store_true")
+
+    p_triage = sub.add_parser("triage", help="run check and classify an error signature")
+    p_triage.add_argument("--error", required=True, help="error message or failure excerpt")
+    p_triage.add_argument("--root", type=Path, default=Path.cwd())
+    p_triage.add_argument("--compact", action="store_true")
+
+    args = parser.parse_args()
+    root = args.root.resolve()
+    if not root.is_dir():
+        print(f"pack-doctor: root directory does not exist: {root}", file=sys.stderr)
+        return 2
+
+    if args.cmd == "check":
+        report, _, _, _ = run_all_checks(root)
+        print(dump(report, args.compact))
+        return 0 if report["status"] == "ok" else 1
+
+    if args.cmd == "heal":
+        report, corrupt_cache, ephemeral_symlinks, missing_records_dir = run_all_checks(root)
+        planned: list[dict[str, str]] = []
+        applied: list[dict[str, str]] = []
+        for fp in corrupt_cache:
+            rel = fp.relative_to(root).as_posix()
+            entry = {"action": "remove_corrupt_cache", "path": rel}
+            planned.append(entry)
+            if args.apply:
+                fp.unlink(missing_ok=True)
+                applied.append(entry)
+        if missing_records_dir:
+            rel = ".agents/knowledge/records"
+            entry = {"action": "create_records_dir", "path": rel}
+            planned.append(entry)
+            if args.apply:
+                (root / rel).mkdir(parents=True, exist_ok=True)
+                applied.append(entry)
+        for link_path, target in ephemeral_symlinks:
+            rel = link_path.relative_to(root).as_posix()
+            entry = {"action": "repair_ephemeral_symlink", "path": rel, "target": target}
+            planned.append(entry)
+            if args.apply:
+                link_path.unlink(missing_ok=True)
+                os.symlink(target, link_path)
+                applied.append(entry)
+        remaining = [f for f in report["findings"] if f["tier"] != "tier0"]
+        out = {
+            "root": root.as_posix(),
+            "mode": "apply" if args.apply else "dry-run",
+            "planned_tier0_fixes": planned,
+            "applied_tier0_fixes": applied,
+            "remaining_non_tier0_findings": remaining,
+        }
+        print(dump(out, args.compact))
+        return 0
+
+    if args.cmd == "triage":
+        report, _, _, _ = run_all_checks(root)
+        out = {
+            "error_classification": classify_error(args.error),
+            "check_report": report,
+        }
+        print(dump(out, args.compact))
+        return 0
+
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -289,5 +289,28 @@
       "MUST-ADD",
       "task-item-template.md"
     ]
+  },
+  {
+    "id": "pack-doctor-enforces-tier-boundaries-and-max-one-pass",
+    "skill": "pack-doctor",
+    "assert": "skill_contains",
+    "needles": [
+      "max-1 doctor pass",
+      "doctor.py check --compact",
+      "ephemeral/untracked state only",
+      "Never silently edit git-tracked files",
+      "Forensic Snapshot"
+    ]
+  },
+  {
+    "id": "setup-context-owns-resources-yaml-and-strips-secrets",
+    "skill": "setup-context",
+    "assert": "skill_contains",
+    "needles": [
+      "context/resources.yaml",
+      "never ask the user to hand-edit YAML",
+      "Strip any accidentally pasted credentials",
+      "doctor.py check --compact"
+    ]
   }
 ]
