@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.3.0"
+  version: "0.5.0"
   stage: "40-build"
 ---
 
@@ -23,7 +23,7 @@ Create the **smallest runnable project** they asked for. Do not pick a framework
 | Workspace already has an application | `explore-codebase` / `implement-change` |
 | Add an app in a monorepo | stay in the named package; match siblings |
 
-Stop if there is a source tree with a manifest, lockfile, or more than bootstrap files.
+Look for existing runnable product code in the target directory. Git files, `AGENTS.md`, installed pack files, and existing planning docs are bootstrap inputs. Preserve them. If an application already exists there, follow the routing table.
 
 ## Required inputs
 
@@ -37,21 +37,24 @@ If any are missing, ask **one** blocking question listing the gaps. Do not recom
 
 ## Procedure
 
+Carry the idea or task's work ID into the new checkout. After scaffolding, use [project memory](../project-memory/SKILL.md) to capture the scaffold paths, link the brief, and bring forward any decisions that were recorded before the repo existed.
+
 1. Prefer the official init for the named toolchain. Match the package manager they named.
 2. One entry point that runs. One test that fails if the entry is broken, in that toolchain’s runner.
-3. Root `README` with Install / Run / Test from commands you actually used.
-4. Fill `AGENTS.md` from `../explore-codebase/references/agents-template.md` using those commands.
+3. Add Install / Run / Test to the root `README` using commands you actually ran. Preserve existing project information.
+4. If `AGENTS.md` exists, fill its `## This repo` command fields from observed commands, respecting any managed block. Keep existing rules, context and skill pointers, and approval gates. Flag conflicting commands for the owner. Use `../explore-codebase/references/agents-template.md` only to create a missing `AGENTS.md`. Mark inapplicable checks `n/a` with a reason and unknown checks `(unknown)`.
 5. Load `engineering-bar`. Climb Minimum path. No extra CI unless asked. No secrets.
 
 ## Output
 
 - Path: new project files + `AGENTS.md` + `README.md`
 - Session report: [references/start-notes.md](references/start-notes.md)
-- `AGENTS.md` body: `../explore-codebase/references/agents-template.md`
+- Template for a missing `AGENTS.md`: `../explore-codebase/references/agents-template.md`
 
 ## Quality bar
 
 - [ ] Stack is user-named
+- [ ] Existing `AGENTS.md` rules and product context are preserved
 - [ ] Test command was run or marked unverified
 - [ ] No extra dependencies you were not asked for
 - [ ] No secrets committed

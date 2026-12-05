@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Exercise project-memory workflows in disposable Git checkouts."""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / "skills/project-memory/scripts/memory.py"
+ENV = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+WORK = "work:booking"
+
+
+class ProjectMemoryTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="ai-sdlc-memory-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.git("init", "-b", "main", "-q")
+        self.write("app.py", "balance = 0\n")
+        self.write("docs/booking.md", "# Booking\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "Initial files")
+        self.base = self.git("rev-parse", "HEAD").strip()
+
+    def git(self, *args):
+        return subprocess.check_output(
+            ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+             "-c", "commit.gpgsign=false", *args],
+            cwd=self.root, text=True, stderr=subprocess.STDOUT, timeout=15, env=ENV,
+        )
+
+    def write(self, relative, contents):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(contents, encoding="utf-8")
+
+    def memory(self, *args, data=None, status=0):
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), *args], cwd=self.root, capture_output=True,
+            text=True, input=json.dumps(data) if data is not None else None, timeout=20, env=ENV,
+        )
+        self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        return result
+
+    def capture(self, kind, summary, **fields):
+        return json.loads(self.memory("capture", "-", data={
+            "work": WORK, "kind": kind, "summary": summary, **fields,
+        }).stdout)
+
+    def context(self, *args):
+        result = json.loads(self.memory("context", *args).stdout)
+        result["by_id"] = {node["id"]: node for node in result["nodes"]}
+        return result
+
+    def run_check(self, command, status=0):
+        result = self.memory("test", "--work", WORK, "--case", "test:booking.confirm",
+                             "--covers", "req:booking#R-1", "--label", "Booking acceptance",
+                             "--environment", "fixture", "--", sys.executable, "-c", command, status=status)
+        return json.loads(result.stderr.splitlines()[-1])["id"]
+
+    def test_feature_is_retrievable_from_code_and_test(self):
+        answer = self.capture("answer", "Owner chose guest booking.", source="answer:booking-intake")
+        self.capture("decision", "Guest booking for v1.", topic="booking.login", status="accepted",
+                     source=answer["id"], links=[{"from": answer["id"], "relation": "informs", "to": "req:booking#R-1"}])
+        self.capture("document", "Add the guest booking requirement.", paths=["docs/booking.md"],
+                     artifacts=[{"id": "req:booking#R-1", "path": "docs/booking.md", "anchor": "R-1"}])
+        self.write("app.py", "balance = 1\n")
+        self.capture("implementation", "Confirm a guest booking.", paths=["app.py"],
+                     links=[{"from": "file:app.py", "relation": "implements", "to": "req:booking#R-1"}])
+        test = self.run_check("assert 'balance = 1' in open('app.py').read()")
+        view = self.context("app.py")
+        self.assertIn(answer["id"], view["by_id"])
+        self.assertEqual(view["by_id"][test]["state"], "pass")
+        self.assertFalse(view["unlinked_changes"])
+        graph = self.memory("graph", WORK, "--format", "mermaid").stdout
+        self.assertIn("flowchart LR", graph)
+        self.assertIn("verifies", graph)
+
+    def test_direct_edit_recheck_and_squash(self):
+        self.git("switch", "-qc", "fix")
+        self.write("app.py", "balance = 2\n")
+        self.assertIn("app.py", self.context()["unlinked_changes"])
+        self.capture("fix", "Correct the reported balance.", paths=["app.py"],
+                     links=[{"from": "file:app.py", "relation": "fixes", "to": "issue:fixture/7"}])
+        failed = self.run_check("raise SystemExit(3)", 3)
+        passed = self.run_check("assert 'balance = 2' in open('app.py').read()")
+        self.assertEqual(self.context()["by_id"][failed]["state"], "fail")
+        self.assertEqual(self.context()["by_id"][passed]["state"], "pass")
+        self.git("add", ".")
+        self.git("commit", "-qm", "Fix balance")
+        self.git("switch", "-q", "main")
+        self.git("merge", "--squash", "fix")
+        self.git("commit", "-qm", "Squashed balance fix")
+        view = self.context(WORK, "--base", self.base)
+        self.assertEqual(view["snapshot"]["baseline_changes"], ["app.py"])
+        self.assertEqual(view["by_id"][passed]["state"], "stale")
+        self.assertFalse(view["unlinked_changes"])
+        new_run = self.run_check("assert 'balance = 2' in open('app.py').read()")
+        self.assertEqual(self.context()["by_id"][new_run]["state"], "pass")
+        self.write("app.py", "balance = 3\n")
+        view = self.context()
+        self.assertEqual(view["by_id"][new_run]["state"], "stale")
+        self.assertEqual(view["unlinked_changes"], ["app.py"])
+
+    def test_parallel_retry_saves_one_complete_record(self):
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda _: self.capture("answer", "Use guest checkout."), range(4)))
+        self.assertEqual(len({result["id"] for result in results}), 1)
+        self.assertEqual(len(list((self.root / ".agents/knowledge/records").iterdir())), 1)
+
+    def test_decision_conflict_and_supersession(self):
+        first = self.capture("decision", "Use guest checkout.", topic="login", status="accepted",
+                             source="answer:guest")
+        second = self.capture("decision", "Require an account.", topic="login", status="accepted",
+                              source="answer:account")
+        view = json.loads(self.memory("check", status=1).stdout)
+        self.assertCountEqual(view["decision_conflicts"]["login"], [first["id"], second["id"]])
+        accepted = self.capture("decision", "Defer accounts to v2.", topic="login", status="accepted",
+                                source="answer:final", supersedes=[first["id"], second["id"]])
+        self.memory("check")
+        view = self.context()
+        self.assertEqual(view["by_id"][first["id"]]["state"], "superseded")
+        self.assertEqual(view["by_id"][accepted["id"]]["status"], "accepted")
+
+    def test_stable_artifact_id_survives_move(self):
+        self.capture("document", "Initial location.",
+                     artifacts=[{"id": "doc:booking", "path": "docs/booking.md"}])
+        self.git("mv", "docs/booking.md", "docs/reservations.md")
+        self.capture("document", "Move the booking documentation.",
+                     artifacts=[{"id": "doc:booking", "path": "docs/reservations.md"}])
+        view = self.context("doc:booking")
+        self.assertEqual(view["by_id"]["doc:booking"]["locator"]["path"], "docs/reservations.md")
+        self.assertIn("file:docs/booking.md", view["missing_references"])
+        self.write("docs/booking.md", "# Duplicate\n")
+        self.assertIn("doc:booking", json.loads(self.memory("check", status=1).stdout)["artifact_conflicts"])
+
+    def test_citing_a_document_exposes_later_changes_without_claiming_to_write_it(self):
+        record = self.capture("decision", "Use guest checkout.", topic="login", status="accepted",
+                              source="file:docs/booking.md")
+        self.assertEqual(self.context()["by_id"][record["id"]]["source_status"], "current")
+        self.write("docs/booking.md", "# Revised booking notes\n")
+        self.capture("implementation", "Use the booking document as an input.",
+                     artifacts=[{"id": "doc:booking", "path": "docs/booking.md"}])
+        view = self.context()
+        self.assertEqual(view["by_id"][record["id"]]["source_status"], "changed")
+        self.assertIn("docs/booking.md", view["unlinked_changes"])
+
+    def test_check_that_changes_its_inputs_is_unverified(self):
+        attempt = self.run_check("open('app.py', 'w').write('balance = 9\\n')", 2)
+        self.assertEqual(self.context()["by_id"][attempt]["state"], "unverified")
+
+    def test_unreadable_or_unsafe_evidence_is_rejected(self):
+        data = {"work": WORK, "kind": "decision", "summary": "Choice.", "topic": "scope", "status": "accepted"}
+        self.memory("capture", "-", data=data, status=1)
+        for path in ("../outside", ".env", "docs/../outside", "."):
+            with self.subTest(path=path):
+                self.memory("capture", "-", status=1, data={
+                    "work": WORK, "kind": "document", "summary": "Draft.", "paths": [path],
+                })
+        self.write(".env", "FIXTURE_ONLY=not-a-real-secret\n")
+        view = self.context()
+        self.assertIsNone(view["snapshot"]["fingerprint"])
+        self.assertEqual(view["snapshot"]["omitted_paths"], 1)
+        self.assertNotIn("file:.env", view["by_id"])
+
+    def test_missing_event_and_tampered_content_are_reported(self):
+        event = "event:" + "a" * 64
+        record = self.capture("fix", "Record a dependency.",
+                              links=[{"from": WORK, "relation": "depends_on", "to": event}])
+        self.assertIn("missing linked event", self.memory("check", status=1).stdout)
+        path = self.root / ".agents/knowledge/records" / (record["id"].split(":")[1] + ".json")
+        payload = json.loads(path.read_text())
+        payload["data"]["summary"] = "Changed without a new content ID"
+        path.write_text(json.dumps(payload))
+        self.assertIn("record ID does not match its content", self.memory("check", status=1).stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.2.0"
+  version: "0.3.0"
   stage: "20-shape"
 ---
 
@@ -45,6 +45,8 @@ If there is no PRD (or the user cannot point at one), **stop**. Name `write-prd`
 - Legal / compliance wording
 
 ## Procedure
+
+Use [project memory](../project-memory/SKILL.md) to recover the work ID and upstream artifacts. Reuse existing requirement IDs and capture the saved document's links to the applicable PRD goals.
 
 1. Read `AGENTS.md` if present. Read `context/glossary.md` and `context/systems-of-record.md` if present.
 2. Read the PRD and verify the authorized human's approval or waiver for this revision. If decision rights or the signer cannot be established, stop. List its goals and Must/Should if it has them. Do not add goals the PRD does not have.

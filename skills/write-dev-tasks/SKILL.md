@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.4.0"
+  version: "0.5.0"
   stage: "20-shape"
 ---
 
@@ -43,6 +43,8 @@ If none exists and the work is large, **stop** and offer `write-prd` or `write-d
 - Parallelism that shares a contract
 
 ## Procedure
+
+Use [project memory](../project-memory/SKILL.md) to retrieve the work ID and accepted baseline. Reuse existing issue or task IDs. Capture each actionable task with its design or acceptance references before handing off.
 
 1. Read `AGENTS.md`, applicable requirements, and the named PRD/design. Check revision-bound prerequisite approvals from `context/decision-rights.md`. Stop for unapproved design, unresolved blocking review findings, or missing applicable requirements; use `shape-work` for an explicitly small change.
 2. Find the home: first existing `docs/tasks/`, `docs/dev/`, a path `AGENTS.md` names, or a sibling of the design. Name: `docs/tasks/<slug>.md`.

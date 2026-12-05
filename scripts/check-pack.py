@@ -9,10 +9,11 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Collection
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from pack_files import is_secret_filename
+from pack_files import NAVIGATION, is_secret_filename, payload_paths, program_owned, skill_names, tracked_paths
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,6 +59,8 @@ WAVE2 = [
 ]
 
 CORE = [
+    "project-memory",
+    "shape-idea",
     "write-prd",
     "shape-work",
     "write-dev-tasks",
@@ -196,7 +199,7 @@ PROFILE_REQUIREMENTS = {
     "write-tests": {"implementer"}, "implement-change": {"implementer"},
     "ready-to-merge": {"verifier"}, "cut-release": {"releaser"},
     "review-change": {"reviewer"}, "review-architecture": {"reviewer"},
-    "write-status": {"coordinator"}, "explore-codebase": {"explore"},
+    "write-status": {"coordinator"}, "explore-codebase": {"explore"}, "a11y-pass": {"reviewer"},
 }
 
 
@@ -356,7 +359,7 @@ def check_named_markdown(folder: Path, expected: list[str], snippets: list[str],
                 errors.append(f"{path.relative_to(root)}: missing {snippet!r}")
 
 
-def check_workflows(root: Path, errors: list[str], paths: list[Path] | None = None) -> None:
+def check_workflows(root: Path, errors: list[str], skills: Collection[str], paths: list[Path] | None = None) -> None:
     for path in sorted(paths if paths is not None else (root / "workflows").glob("*.md")):
         if not path.is_file():
             continue  # Missing named files are reported by check_named_markdown.
@@ -368,7 +371,7 @@ def check_workflows(root: Path, errors: list[str], paths: list[Path] | None = No
                     errors.append(f"{path.relative_to(root)}: malformed Skill reference")
                 continue
             skill = match.group(1)
-            if skill not in EXPECTED_SKILLS:
+            if skill not in skills:
                 errors.append(f"{path.relative_to(root)}: unknown skill {skill}")
             profile_line = re.search(r"Agent profile: ([^\n]+)", step)
             profiles = re.findall(r"`([^`]+)`", profile_line.group(1)) if profile_line else []
@@ -460,7 +463,7 @@ def validate_pack(root: Path) -> list[str]:
     check_named_markdown(root / "agents", EXPECTED_AGENTS, AGENT_SNIPPETS, errors, "agent", root)
     check_named_markdown(root / "playbooks", EXPECTED_PLAYBOOKS, PLAYBOOK_SNIPPETS, errors, "playbook", root)
     check_named_markdown(root / "workflows", EXPECTED_WORKFLOWS, WORKFLOW_SNIPPETS, errors, "workflow", root)
-    check_workflows(root, errors)
+    check_workflows(root, errors, EXPECTED_SKILLS)
     check_denylist(root, errors)
     check_adapters(root, errors)
     documents = [p for p in root.rglob("*.md") if not any(part.startswith(".") for part in p.relative_to(root).parts)]
@@ -468,30 +471,65 @@ def validate_pack(root: Path) -> list[str]:
     return errors
 
 
-def check_installed(target: Path, errors: list[str]) -> None:
+def check_installed(target: Path, errors: list[str], expect_navigation: bool = False) -> None:
     manifest = target / ".agents/ai-sdlc-install.json"
     try:
         data = json.loads(manifest.read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or data.get("format") != 1 or not isinstance(data.get("files"), list) or not data["files"]:
-            raise ValueError("expected a format 1 inventory with nonempty files")
-        seen: set[str] = set()
+        if not isinstance(data, dict) or type(data.get("format")) is not int or data["format"] not in (1, 2):
+            raise ValueError("expected a format 1 or 2 inventory")
+        if not isinstance(data.get("files"), list):
+            raise ValueError("expected a format 1 or 2 inventory with a files list")
+        provenance = data.get("source")
+        if not isinstance(provenance, dict) or provenance.get("dirty") is not False:
+            raise ValueError("expected a full source commit and dirty=false")
+        revision = provenance.get("commit")
+        if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", revision):
+            raise ValueError("expected a full source commit ID")
+        entries = {}
         for entry in data["files"]:
-            if not isinstance(entry, dict) or not isinstance(entry.get("installed"), str) or not isinstance(entry.get("sha256"), str):
+            if not isinstance(entry, dict) or not all(isinstance(entry.get(key), str) for key in ("installed", "source", "sha256")):
                 raise ValueError("invalid inventory entry")
             rel = entry["installed"]
-            if rel in seen:
+            if rel in entries:
                 raise ValueError(f"duplicate inventory path: {rel}")
-            seen.add(rel)
+            entries[rel] = entry
+        preserved = data.get("preserved")
+        if not isinstance(preserved, list) or not all(isinstance(rel, str) for rel in preserved):
+            raise ValueError("expected a preserved paths list")
+        preserved_paths = set(preserved)
+        if len(preserved) != len(preserved_paths) or preserved_paths & entries.keys():
+            raise ValueError("duplicate paths in preserved and installed inventory")
+        navigation = data.get("navigation")
+        if data["format"] == 1:
+            navigation = any(rel.partition("/")[0] in NAVIGATION for rel in entries)
+        if not isinstance(navigation, bool):
+            raise ValueError("expected a navigation selection in format 2 inventory")
+        if expect_navigation and not navigation and data["format"] == 2:
+            errors.append("installed pack: navigation was expected but the inventory records navigation=false")
+        navigation = navigation or expect_navigation
+        try:
+            tracked = tracked_paths(ROOT, revision + "^{commit}")
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ValueError(f"source commit {revision} is unavailable in the pack checkout") from exc
+        expected = payload_paths(tracked, navigation)
+        pinned_skills = sorted(skill_names(tracked))
+        covered = entries.keys() | preserved_paths
+        for rel in sorted(covered - expected.keys()):
+            errors.append(f"installed pack: unexpected inventory path {rel}")
+        for rel, source in expected.items():
+            entry = entries.get(rel)
+            if rel not in covered:
+                errors.append(f"installed pack: missing inventory entry for {rel}")
+            elif rel in preserved_paths and not program_owned(rel):
+                errors.append(f"installed pack: only program-owned files may be preserved: {rel}")
+            elif entry and (entry["source"] != source or not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"])):
+                errors.append(f"installed pack: invalid source path or digest for {rel}")
             path = (target / rel).resolve()
             if not path.is_relative_to(target) or not path.is_file():
                 errors.append(f"installed pack: missing or unsafe inventory path {rel}")
-                continue
-            # Filled program facts and merged AGENTS rules are intentionally local.
-            if rel == "AGENTS.md" or rel.startswith("context/"):
-                continue
-            if hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]:
+            elif entry and not program_owned(rel) and hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]:
                 errors.append(f"installed pack: local drift needs review and inventory update: {rel}")
-        for name in EXPECTED_SKILLS:
+        for name in pinned_skills:
             folder = target / ".agents/skills" / name
             if not (folder / "SKILL.md").is_file():
                 errors.append(f"installed pack: missing skill {name}")
@@ -500,24 +538,24 @@ def check_installed(target: Path, errors: list[str]) -> None:
     except (OSError, ValueError) as exc:
         errors.append(f"installed pack: cannot validate inventory: {exc}")
         return
-    skill_folders = [target / ".agents/skills" / name for name in EXPECTED_SKILLS]
+    skill_folders = [target / ".agents/skills" / name for name in pinned_skills]
     documents = [path for folder in skill_folders for path in folder.rglob("*.md")]
     policy_folders = list(skill_folders)
-    navigation = (
+    navigation_sections = (
         ("agents", EXPECTED_AGENTS, AGENT_SNIPPETS, "agent"),
         ("playbooks", EXPECTED_PLAYBOOKS, PLAYBOOK_SNIPPETS, "playbook"),
         ("workflows", EXPECTED_WORKFLOWS, WORKFLOW_SNIPPETS, "workflow"),
     )
-    for name, expected, snippets, label in navigation:
-        if not any(rel.startswith(name + "/") for rel in seen):
+    for name, names, snippets, label in navigation_sections:
+        if not navigation:
             continue  # Navigation is optional; do not claim unrelated product documents.
         folder = target / name
-        check_named_markdown(folder, expected, snippets, errors, label, target, allow_extra=True)
-        owned_files = [target / rel for rel in seen if rel.startswith(name + "/") and (target / rel).is_file()]
+        check_named_markdown(folder, names, snippets, errors, label, target, allow_extra=True)
+        owned_files = [target / rel for rel in expected if rel.startswith(name + "/") and (target / rel).is_file()]
         policy_folders.extend(owned_files)
         documents.extend(path for path in owned_files if path.suffix == ".md")
         if name == "workflows":
-            check_workflows(target, errors, [folder / f"{item}.md" for item in expected])
+            check_workflows(target, errors, pinned_skills, [folder / f"{item}.md" for item in names])
     check_denylist(target, errors, policy_folders)
     check_links(target, documents, errors)
 
@@ -526,13 +564,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--structure-only", action="store_true", help="structural checks only (used by validator regression tests)")
     parser.add_argument("--installed", type=Path, help="also check installed skill and navigation links in a product repo")
+    parser.add_argument("--expect-navigation", action="store_true", help="require installed navigation, including for legacy inventories")
     args = parser.parse_args()
+    if args.expect_navigation and not args.installed:
+        parser.error("--expect-navigation requires --installed")
     errors = validate_pack(ROOT)
     if args.installed:
         target = args.installed.resolve()
-        check_installed(target, errors)
+        check_installed(target, errors, args.expect_navigation)
     if not args.structure_only:
         run_check(ROOT / "scripts/check-evals.py", [], errors)
+        run_check(ROOT / "scripts/test-project-memory.py", [], errors)
         run_check(ROOT / "scripts/test-check-pack.py", [], errors, timeout=120)
     if errors:
         print(f"check-pack: {len(errors)} failure(s)")

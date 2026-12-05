@@ -88,6 +88,11 @@ class PackChecks(unittest.TestCase):
         path.write_text(text)
         self.rejects("write-tests requires implementer")
 
+    def test_accessibility_review_uses_reviewer(self) -> None:
+        self.change("workflows/deliver-slice.md", "`a11y-pass` if the slice adds or changes interactive UI\n   Agent profile: `reviewer`",
+                    "`a11y-pass` if the slice adds or changes interactive UI\n   Agent profile: `implementer`")
+        self.rejects("a11y-pass requires reviewer")
+
     def test_missing_template_rejected(self) -> None:
         self.change("skills/write-prd/SKILL.md", "references/prd-template.md", "references/missing-template.md")
         self.rejects("missing reference")
@@ -186,8 +191,95 @@ class PackChecks(unittest.TestCase):
         entries[0]["sha256"] = hashlib.sha256((product / rel).read_bytes()).hexdigest()
         path.write_text(json.dumps(data))
 
-    def check_product(self, product: Path) -> subprocess.CompletedProcess[str]:
-        return self.command(str(self.root / "scripts/check-pack.py"), "--structure-only", "--installed", str(product))
+    def check_product(self, product: Path, *options: str) -> subprocess.CompletedProcess[str]:
+        return self.command(str(self.root / "scripts/check-pack.py"), "--structure-only", "--installed", str(product), *options)
+
+    def test_installed_navigation_cannot_disappear_from_inventory(self) -> None:
+        product = Path(self.temp.name) / "product"
+        product.mkdir()
+        result = self.install(product, "--apply", "--navigation")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        path = product / ".agents/ai-sdlc-install.json"
+        data = json.loads(path.read_text())
+        self.assertIs(data["navigation"], True)
+        data["files"] = [entry for entry in data["files"] if not entry["installed"].startswith("workflows/")]
+        path.write_text(json.dumps(data))
+        shutil.rmtree(product / "workflows")
+        for inventory_format in (2, 1):
+            with self.subTest(inventory_format=inventory_format):
+                data["format"] = inventory_format
+                if inventory_format == 1:
+                    del data["navigation"]
+                path.write_text(json.dumps(data))
+                result = self.check_product(product)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("missing inventory entry for workflows/deliver-slice.md", result.stdout)
+
+    def test_navigation_can_be_required_for_legacy_inventory(self) -> None:
+        product = Path(self.temp.name) / "product"
+        product.mkdir()
+        result = self.install(product, "--apply")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        path = product / ".agents/ai-sdlc-install.json"
+        data = json.loads(path.read_text())
+        self.assertIs(data.pop("navigation"), False)
+        data["format"] = 1
+        path.write_text(json.dumps(data))
+        result = self.check_product(product)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        result = self.check_product(product, "--expect-navigation")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing inventory entry for workflows/deliver-slice.md", result.stdout)
+
+    def test_upgrade_inventory_is_checked_against_its_source_pin(self) -> None:
+        product = Path(self.temp.name) / "product"
+        product.mkdir()
+        result = self.install(product, "--apply")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        asset = "skills/write-prd/references/new-asset.txt"
+        (self.root / asset).write_text("New asset in a later pack revision.\n")
+        self.git("add", asset)
+        self.git("commit", "-qm", "Fixture upgrade with new payload")
+        result = self.check_product(product)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        path = product / ".agents/ai-sdlc-install.json"
+        data = json.loads(path.read_text())
+        data["source"]["commit"] = self.git("rev-parse", "HEAD").stdout.strip()
+        path.write_text(json.dumps(data))
+        result = self.check_product(product)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"missing inventory entry for .agents/{asset}", result.stdout)
+
+        installed = product / ".agents" / asset
+        shutil.copyfile(self.root / asset, installed)
+        data["files"].append({"source": asset, "installed": f".agents/{asset}",
+                              "sha256": hashlib.sha256(installed.read_bytes()).hexdigest()})
+        path.write_text(json.dumps(data))
+        result = self.check_product(product)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_new_skill_is_only_required_after_advancing_the_pin(self) -> None:
+        shutil.rmtree(self.root / "skills/shape-idea")
+        product = Path(self.temp.name) / "product"
+        product.mkdir()
+        result = self.install(product, "--apply", "--navigation")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse((product / ".agents/skills/shape-idea").exists())
+
+        shutil.copytree(SOURCE / "skills/shape-idea", self.root / "skills/shape-idea")
+        self.git("add", "skills/shape-idea")
+        self.git("commit", "-qm", "Add shape-idea to the fixture pack")
+        result = self.check_product(product)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        path = product / ".agents/ai-sdlc-install.json"
+        data = json.loads(path.read_text())
+        data["source"]["commit"] = self.git("rev-parse", "HEAD").stdout.strip()
+        path.write_text(json.dumps(data))
+        result = self.check_product(product)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing skill shape-idea", result.stdout)
 
     def test_ignored_local_env_never_enters_payload(self) -> None:
         self.prepare_source()

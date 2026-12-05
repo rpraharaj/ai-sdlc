@@ -32,12 +32,15 @@ References use artifact path + local id and source revision so `R-1` in two init
 
 Before dependent work, verify approval evidence from the home named by `context/decision-rights.md`. Changed scope, contracts, code, or release targets require affected downstream checks and approval again.
 
+Use [project memory](../../skills/project-memory/SKILL.md) to resolve these links against the current checkout. Existing artifacts and check reports keep their own homes. A shared work reference connects decisions, requirements, docs, changes, and tests across sessions.
+
 ## One home per artifact type
 
 Default paths in a **consuming** repo. If that repo already has a home (`docs/product/`, `docs/specs/`, …), use the existing home. Do not invent a second folder.
 
 | Artifact | Default path | Produced by | Consumed by |
 | --- | --- | --- | --- |
+| Idea brief (optional starting point) | Conversation, or `docs/discover/<slug>-idea.md` when saved | `shape-idea` | Discover evidence, `write-prd`, or `shape-work` |
 | Opportunity brief | `docs/discover/YYYY-MM-DD-<slug>.md` | `write-opportunity` | `write-prd` |
 | Discovery synthesis | `docs/discover/YYYY-MM-DD-<slug>-synthesis.md` | `synthesize-discovery` | `write-prd`, `prioritize-backlog` |
 | Backlog rank | `docs/discover/backlog-YYYY-MM-DD.md` | `prioritize-backlog` | `write-prd`, `write-dev-tasks` |

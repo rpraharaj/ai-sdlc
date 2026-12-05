@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.3.0"
+  version: "0.4.0"
   stage: "40-build"
 ---
 
@@ -36,6 +36,8 @@ If you have neither a repro nor that evidence, **stop**.
 - Destructive data repairs
 
 ## Procedure
+
+Look up prior fixes and the issue ID with [project memory](../project-memory/SKILL.md). Capture the observed root cause and changed paths. Use separate test attempts for the failing reproduction and the verified fix when the repo can record them.
 
 1. Read `AGENTS.md`. Redact secrets (`<REDACTED>`).
 2. Pin expected / actual / repro. Write them down.

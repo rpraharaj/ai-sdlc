@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.2.0"
+  version: "0.3.0"
   stage: "50-verify"
 ---
 
@@ -38,6 +38,8 @@ If there is no observed behavior, **stop** and ask for actual vs expected.
 - Whether this is a ship blocker
 
 ## Procedure
+
+Use [project memory](../project-memory/SKILL.md) to look for an existing defect ID and prior fixes. Capture the defect with the observed reproduction and source, preserving unknowns and linking the triage artifact when saved.
 
 1. Read `AGENTS.md` if present. Read `context/environments.md` if present (where it was seen).
 2. Restate: actual, expected, environment, first-seen (or `unknown`).

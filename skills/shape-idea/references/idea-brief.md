@@ -1,0 +1,10 @@
+# Idea brief
+
+Keep this short. Mark facts you cannot establish as `unknown`.
+
+- **Who and what problem** — Who experiences the problem and what happens today?
+- **Evidence** — What did the user report or what source supports it?
+- **First useful outcome** — What should someone be able to do? How could they tell it worked?
+- **Decisions and what can wait** — What has the user accepted? What is out of scope for this step?
+- **Assumptions and open questions** — What still needs validation, if anything?
+- **Next action** — Give one action and carry the context it needs. For discovery, name what to observe and the decision it will inform. For a handoff, name the next skill and supply a copyable prompt if needed.

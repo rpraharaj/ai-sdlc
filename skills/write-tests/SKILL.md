@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.4.0"
+  version: "0.5.0"
   stage: "40-build"
 ---
 
@@ -40,6 +40,8 @@ If you cannot find a runner or any existing test, say so. Ask before generating 
 - Creating a new harness when none exists
 
 ## Procedure
+
+Use [project memory](../project-memory/SKILL.md) to retrieve the work ID and acceptance or defect references. Capture the test files and link native test case IDs to those references. Use the helper's test wrapper when permitted to bind each executed check to the checkout it tested.
 
 1. Read `AGENTS.md` Test command. Open 2–3 existing tests nearest the change. Copy naming, location, fixtures.
 2. Name the **seam** (public boundary a caller already uses) in one line. Prefer an existing seam.

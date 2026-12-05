@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from pack_files import is_secret_filename
+from pack_files import NAVIGATION, is_secret_filename, payload_paths, program_owned, tracked_paths
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,7 +28,7 @@ def reviewed_source() -> tuple[dict, set[str]]:
         revision = git("rev-parse", "HEAD").strip()
         if git("status", "--porcelain", "--untracked-files=all").strip():
             raise ValueError("source must be clean and pinned; review and commit source changes before installation")
-        tracked = set(git("ls-tree", "-r", "--name-only", "-z", "HEAD").split("\0")) - {""}
+        tracked = tracked_paths(ROOT, revision)
     except (OSError, subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
         raise ValueError("installation requires a clean, pinned Git source checkout") from exc
     return {"commit": revision, "dirty": False}, tracked
@@ -38,36 +38,22 @@ def plan(target: Path, navigation: bool, tracked: set[str]) -> tuple[list[tuple[
     copies: list[tuple[Path, Path]] = []
     preserved: list[str] = []
     manifest = target / ".agents/ai-sdlc-install.json"
-    paths = sorted(Path(rel) for rel in tracked)
-    skill_names = {path.parts[1] for path in paths
-                   if len(path.parts) == 3 and path.parts[0] == "skills" and path.name == "SKILL.md"}
-    candidates = [(ROOT / "skills" / name, target / ".agents/skills" / name) for name in sorted(skill_names)]
+    payload = payload_paths(tracked, navigation)
+    candidates = {Path(*Path(rel).parts[:3]) for rel in payload if rel.startswith(".agents/skills/")}
     if navigation:
-        candidates.extend((ROOT / folder, target / folder) for folder in ("agents", "playbooks", "workflows"))
-    payload_roots = {}
-    for source, dest in candidates:
+        candidates.update(Path(folder) for folder in NAVIGATION)
+    for rel in sorted(candidates):
+        dest = target / rel
         if dest.exists() or dest.is_symlink():
             raise ValueError(f"collision: {dest.relative_to(target)}; inspect and merge separately, do not overwrite")
-        payload_roots[source.relative_to(ROOT)] = dest
-    for path in paths:
-        prefix = Path(*path.parts[:2]) if path.parts[0] == "skills" else Path(path.parts[0])
-        if prefix in payload_roots:
-            copies.append((ROOT / path, payload_roots[prefix] / path.relative_to(prefix)))
-    for source in (ROOT / path for path in paths if path.parent == Path("context") and path.suffix == ".md"):
-        dest = target / "context" / source.name
-        if dest.exists() or dest.is_symlink():
+    for rel, source in payload.items():
+        dest = target / rel
+        if program_owned(rel) and (dest.exists() or dest.is_symlink()):
             if not dest.is_file() or dest.is_symlink():
-                raise ValueError(f"collision: {dest.relative_to(target)} is not a regular file")
-            preserved.append(str(dest.relative_to(target)))
+                raise ValueError(f"collision: {rel} is not a regular file")
+            preserved.append(rel)
         else:
-            copies.append((source, dest))
-    agents = target / "AGENTS.md"
-    if agents.exists() or agents.is_symlink():
-        if not agents.is_file() or agents.is_symlink():
-            raise ValueError("collision: AGENTS.md is not a regular file")
-        preserved.append("AGENTS.md")
-    else:
-        copies.append((ROOT / "templates/consuming-AGENTS.md", agents))
+            copies.append((ROOT / source, dest))
     for source, _ in copies:
         if source.relative_to(ROOT).as_posix() not in tracked:
             raise ValueError(f"source file is not in the reviewed revision: {source.relative_to(ROOT)}")
@@ -126,7 +112,8 @@ def main() -> int:
         manifest.parent.mkdir(parents=True, exist_ok=True)
         with manifest.open("x", encoding="utf-8") as stream:
             created.append(manifest)
-            json.dump({"format": 1, "source": provenance, "files": entries, "preserved": preserved}, stream, indent=2)
+            json.dump({"format": 2, "source": provenance, "navigation": args.navigation,
+                       "files": entries, "preserved": preserved}, stream, indent=2)
             stream.write("\n")
     except (OSError, ValueError) as exc:
         for path in reversed(created):

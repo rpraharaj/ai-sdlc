@@ -5,7 +5,7 @@ Profile: `planner`. Irreversible choices need a signed ADR.
 | | |
 | --- | --- |
 | Jobs this week | Shape, contracts, ADRs |
-| Run | `write-architecture`, `write-design`, `record-decision`, `write-nfr`, `write-integration-contract`, `review-architecture`, `write-spike` |
+| Run | `write-architecture`, `write-design`, `record-decision`, `write-nfr`, `write-integration-contract`, `write-spike`; hand `review-architecture` to `reviewer` |
 | Own | Architecture, design, ADRs, contracts |
 | Consume | PRD, RAID |
 | Still decide | Irreversible tech choice without a signed ADR |
@@ -15,7 +15,7 @@ Profile: `planner`. Irreversible choices need a signed ADR.
 1. New boundaries → `write-architecture`. One initiative → `write-design`.
 2. Numbers you do not have → `write-nfr` as `unknown`, not a typical SLO.
 3. Shared shapes → `write-integration-contract` (expand, then contract later).
-4. `review-architecture` is adversarial and must not edit the doc it reviews.
+4. Give the architecture revision and its evidence to `reviewer` for `review-architecture`.
 5. Unknowns get a `write-spike` with a throwaway rule.
 
 Workflow: `design-initiative`.

@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.4.0"
+  version: "0.5.0"
   stage: "20-shape"
 ---
 
@@ -43,6 +43,8 @@ If the ask is already tiny (one behavior, success is obvious), say so and offer 
 - Must vs later
 
 ## Procedure
+
+Use [project memory](../project-memory/SKILL.md) to recall the relevant answers and work ID. Capture the resulting document ID, revision, and source decision links when the draft is saved.
 
 1. Read `AGENTS.md` if present. Skim the product enough to avoid inventing a second app.
 2. Find the home: first existing `docs/prd/`, `docs/product/`, a path `AGENTS.md` names, or offer to create `docs/prd/`.

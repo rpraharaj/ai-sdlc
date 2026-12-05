@@ -12,15 +12,18 @@ The work is not merge-ready. A live incident — use `incident` first.
 
 ## Inputs
 
-- Commit range or tag
-- Current Ready evidence for the release revision; the workflow will execute the release regression list before go/no-go
+- Named release base (previous release or first-release baseline), exact candidate commit, and target environment
+- Review and acceptance evidence for changes in the range
 - `context/environments.md` and `context/decision-rights.md`
+
+If release preparation changes files that will ship, the release owner gets those changes reviewed and committed before handing the final candidate to the verifier. Refresh any artifacts whose content depends on the changed range.
 
 ## Outputs
 
 - Release notes
 - Runbook updates for new failure modes
 - Rollback plan
+- Ready and regression evidence for the release candidate
 - Cut performed only after the gate
 
 ## Steps
@@ -35,13 +38,16 @@ The work is not merge-ready. A live incident — use `incident` first.
 4. Skill: `plan-rollback`
    Agent profile: `releaser`
    Stop if: no spoken rollback sentence
-5. Skill: `build-regression-pack`
+5. Skill: `ready-to-merge` if matching Ready evidence does not already exist
    Agent profile: `verifier`
-6. Skill: `build-regression-pack` (execute the existing list and attach results)
+   Stop if: checks or required approvals are missing for the candidate. Pass the release base, exact candidate, and target environment. Verify the candidate after squash or merge changes its commit ID. Save the Ready record outside the candidate commit.
+6. Skill: `build-regression-pack`
+   Agent profile: `verifier`
+7. Skill: `build-regression-pack` (execute the existing list and attach results)
    Agent profile: `verifier`
    Stop if: required items fail, are unknown or not run, or coverage gaps lack an authorized revision-bound waiver
-7. **Human gate:** DevOps + product go/no-go for the exact release revision and environment, with Ready evidence, executed regression output, notes, and rollback. Record evidence using `context/decision-rights.md`.
-8. Skill: `cut-release`
+8. **Human gate:** DevOps + product go/no-go for the exact release revision and environment, with Ready evidence, executed regression output, notes, and rollback. Record evidence using `context/decision-rights.md`.
+9. Skill: `cut-release`
    Agent profile: `releaser`
    Stop if: the gate was not signed; do not unattended-prod
 
@@ -53,5 +59,6 @@ No rollback sentence → do not cut. Money or account changes → stop (human in
 
 - [ ] Notes cover the real range
 - [ ] Rollback can be said out loud
+- [ ] The persisted Ready record names the release base, exact candidate commit, and target environment
 - [ ] Required regression items passed or have authorized waivers, with output for the exact release revision
 - [ ] Named humans signed go-live for the exact revision and environment; production execution follows decision rights

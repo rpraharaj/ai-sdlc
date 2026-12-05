@@ -10,6 +10,8 @@
 
 - Target revision / working-tree content digest:
 - Base revision:
+- Target release environment, or `n/a` for a local merge check:
+- Check environment and checkout revision for release verification:
 - Definition of done / acceptance sources:
 - Human approval and waiver evidence (from the home named in `context/decision-rights.md`):
 

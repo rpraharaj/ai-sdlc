@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.3.0"
+  version: "0.4.0"
   stage: "40-build"
 ---
 
@@ -38,6 +38,8 @@ Document **what the code does**. This is not `record-decision` and not `ship-not
 - Switching the repo to a new doc system (do not)
 
 ## Procedure
+
+Look up the work ID and relevant files with [project memory](../project-memory/SKILL.md). When the docs change, capture the document's stable ID, actual changed paths, and the source material it reflects.
 
 1. Read `AGENTS.md`. Pick the home that already exists (README, `docs/`, OpenAPI, runbooks).
 2. Follow heading level and tone of the nearest existing doc.

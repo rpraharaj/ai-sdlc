@@ -1,14 +1,14 @@
 ---
 name: shape-work
 description: >
-  Turn a vague request into a scoped task with in/out of scope and
-  yes/no acceptance. Use when the user says shape this, scope this,
-  stress-test the plan, or pastes a rough ask. Do not write product
+  Turn a rough change or feature into a scoped task with in/out of scope and
+  yes/no acceptance. Use when the user asks to shape a slice, scope a change,
+  or stress-test a plan for one feature. Do not write product
   code. Do not start the first slice unless they asked to implement too.
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.3.0"
+  version: "0.5.0"
   stage: "20-shape"
 ---
 
@@ -22,7 +22,8 @@ Turn the ask into a task another session can implement without guessing. Do not 
 | --- | --- |
 | Stack trace / “broken” | `debug` (shape the repro; do not skip it) |
 | Production down / wrong data in prod | `incident-triage` |
-| Empty tree / no app | `start-project` |
+| Asked to scaffold a runnable app and none exists | `start-project` |
+| A new product idea with an open audience, problem, or first outcome | `shape-idea` |
 | What / why for users | `write-prd` |
 | Durable system shape | `write-architecture` |
 | How this initiative is built | `write-design` |
@@ -31,7 +32,7 @@ Turn the ask into a task another session can implement without guessing. Do not 
 | README / API / runbook only | `write-docs` |
 | Pure question | Answer; no fake task |
 
-If kind is incident or greenfield, **stop** and run that skill. If the workspace is only README / LICENSE / `.gitignore` / `AGENTS.md`, treat as greenfield.
+Follow the routing table for an incident or a scaffold request. If asked to scope a first feature, shape it even if code does not exist yet. Record scaffolding as a prerequisite and name `start-project` before implementation. Pack files and planning docs alone do not constitute runnable code.
 
 If **kind is change**, several decisions are open, and they asked to think it through, prefer `write-prd` or `write-design` over a one-shot shape.
 
@@ -46,6 +47,8 @@ If **kind is change**, several decisions are open, and they asked to think it th
 - Whether a smaller reuse option is enough
 
 ## Procedure
+
+Use [project memory](../project-memory/SKILL.md) to recover the work ID, decisions, and open questions. Capture the shaped slice under that ID with its acceptance references and artifact location if saved.
 
 1. Read `AGENTS.md`. Skim only the files needed to name a real approach.
 2. Decide the kind (table above). Ask at most a few **blocking** questions. Non-blocking go in the doc.

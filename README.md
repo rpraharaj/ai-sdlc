@@ -1,8 +1,20 @@
 # AI SDLC: Agent Skills for AI-Assisted Software Development
 
-AI SDLC is an open-source, vendor-neutral pack of **66 AI agent skills** for the **software development lifecycle (SDLC)**. It gives product, engineering, QA, DevOps, and program teams shared procedures for requirements, architecture, implementation, testing, code review, release, and status reporting.
+## Start with an idea
 
-Install the pack into an existing product repository, fill in the program's context, and use your AI coding assistant to produce the next artifact. Requirements, design decisions, tasks, tests, and release evidence stay connected through named files and source references.
+Paste this into your AI assistant. You can start before you have a repo.
+
+```text
+I have an idea: [describe it in one sentence]. Help me find the smallest useful version.
+Ask one question at a time. Recommend an answer with its main benefit and trade-off.
+When we have enough to move forward, summarize our decisions and give me one next action.
+```
+
+If the pack is installed, use [shape-idea](skills/shape-idea/SKILL.md) to carry your answers into discovery, a product spec, or your first scoped task. [See three example conversations](evals/fixtures/shape-idea-conversations.md).
+
+AI SDLC is an open-source, vendor-neutral pack of **68 AI agent skills** for the **software development lifecycle (SDLC)**. It gives product, engineering, QA, DevOps, and program teams shared procedures for requirements, architecture, implementation, testing, code review, release, and status reporting.
+
+Install the pack into a new or existing product repository, fill in the relevant project context, and use your AI coding assistant to produce the next artifact. Requirements, design decisions, tasks, tests, and release evidence stay connected through named files and source references.
 
 **Markdown procedures · AGENTS.md context · SKILL.md skills · Human approval gates · MIT licensed**
 
@@ -16,6 +28,8 @@ Each skill explains when to use it, required inputs, decisions that need a human
 
 | Work you need to do | Example skills | Output or evidence |
 | --- | --- | --- |
+| Decide what to do with an idea | [shape-idea](skills/shape-idea/SKILL.md) | A short brief and one next action |
+| Resume work or trace a change | [project-memory](skills/project-memory/SKILL.md) | Linked decisions, docs, code changes, and revision-bound test evidence |
 | Define a product problem | [write-opportunity](skills/write-opportunity/SKILL.md), [write-prd](skills/write-prd/SKILL.md) | Opportunity brief and product requirements document |
 | Specify behavior and interfaces | [write-requirements](skills/write-requirements/SKILL.md), [write-integration-contract](skills/write-integration-contract/SKILL.md) | Testable requirements and API, event, or file contracts |
 | Design the solution | [write-architecture](skills/write-architecture/SKILL.md), [write-design](skills/write-design/SKILL.md), [record-decision](skills/record-decision/SKILL.md) | Architecture, technical design, and architecture decision records |
@@ -24,7 +38,7 @@ Each skill explains when to use it, required inputs, decisions that need a human
 | Prepare release and operations | [build-regression-pack](skills/build-regression-pack/SKILL.md), [plan-rollback](skills/plan-rollback/SKILL.md), [write-runbook](skills/write-runbook/SKILL.md) | Regression evidence, rollback plan, and operational instructions |
 | Coordinate delivery | [update-raid](skills/update-raid/SKILL.md), [write-status](skills/write-status/SKILL.md), [map-dependencies](skills/map-dependencies/SKILL.md) | Risks, assumptions, issues, dependencies, and sourced status |
 
-Browse all 66 procedures in the [AI SDLC skill catalog](docs/reference/catalog.md).
+Browse the [AI SDLC skill catalog](docs/reference/catalog.md).
 
 ## How the development workflow fits together
 
@@ -50,6 +64,8 @@ Use the [artifact chain](docs/reference/artifact-chain.md) for input/output path
 
 ## Quick start: install into a product repository
 
+Starting from an empty repo? Follow the [first-feature walkthrough](docs/how-to-use.md#start-a-new-product) to install the pack, scaffold a runnable project, and ship one tested change.
+
 You need Git, Python 3 for the pack's scripts, an existing product directory, and an AI coding client that can read repository files. The consuming project keeps its own language, framework, package manager, and test runner.
 
 From a reviewed, clean checkout of this pack:
@@ -71,7 +87,7 @@ Before the first run:
 
 1. Fill the program's glossary, systems of record, definition of done, decision rights, and environments in `context/`.
 2. Add the context and skill pointers to an existing `AGENTS.md`, keeping the product's real commands and rules.
-3. Map the agent profiles to the client's actual read, write, and execution permissions.
+3. Confirm your client loads the project rules and installed skills. For Claude Code, follow the [project skills setup](adapters/claude/README.md). Map the agent profiles to the client's actual read, write, and execution permissions.
 4. Ask for the next artifact using an existing input path, then review the result and any required human decisions.
 5. Record the [supervised pilot cases](docs/reference/pilot.md) in two selected clients before widening adoption.
 
@@ -101,7 +117,7 @@ Use natural-language requests or the skill's name. Slash commands are optional a
 
 | Component | Included | Purpose |
 | --- | ---: | --- |
-| [Agent skills](skills/README.md) | 66 | Procedures for one artifact or check, with supporting templates |
+| [Agent skills](skills/README.md) | 68 | Procedures for one artifact or check, with supporting templates |
 | [Program context](context/README.md) | 5 core templates | Shared facts, commands, environments, and decision ownership |
 | [Agent profiles](agents/README.md) | 9 | Permission envelopes for exploration, shaping, planning, implementation, review, verification, release, coordination, and incidents |
 | [Role playbooks](playbooks/README.md) | 9 | Starting points, artifact ownership, and decisions for each delivery role |

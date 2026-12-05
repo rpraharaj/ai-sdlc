@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.4.0"
+  version: "0.5.0"
   stage: "30-design"
 ---
 
@@ -38,6 +38,8 @@ Write when the choice is expensive to reverse. If the decision is not made, list
 - Which option wins when they trade product risk
 
 ## Procedure
+
+Look up the current decision topic with [project memory](../project-memory/SKILL.md). Link the ADR and the source of any actual approval under the work ID. Record a replacement against the earlier decision event when the owner supersedes it.
 
 1. Read `AGENTS.md`. Link files/symbols you actually opened.
 2. Find the home: first `docs/adr/`, `doc/adr/`, `adr/`, `docs/decisions/`, or a path `AGENTS.md` names. Number like existing ADRs; else `0001-<slug>.md`.

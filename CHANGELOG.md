@@ -1,5 +1,14 @@
 # Pack changes
 
+## Unreleased
+
+- Add the portable `project-memory` skill. Agents can capture and retrieve durable work records, reconcile changes, and generate a graph from Git and observed evidence. Local test results are tied to their checkout and viewable as stale after a change.
+- Add `shape-idea`, a chat-first interview that recommends answers with trade-offs and ends with one next action. Add a copyable starter and three sample conversations.
+- Add a walkthrough from an empty repository to a reviewed first feature. Scaffolding updates observed commands while preserving existing `AGENTS.md` rules and context.
+- Record navigation selection in format 2 install inventories and verify coverage against the pinned Git tree. Keep format 1 support and allow legacy installs to explicitly require navigation during validation.
+- Clarify the Claude Code skill pointers and the UI and architecture review handoffs.
+- Verify releases against an explicit base and exact checked-out candidate, including after squash merges. Save Ready evidence for the release gate and add greenfield and post-merge cases to the two-client pilot.
+
 ## Follow-up — 2026-10-28 installer and installed-validation fixes
 
 The final review reproduced two remaining failures: an ignored `.env` fixture entered an install marked as coming from a clean source, and an installed skill with forbidden frontmatter passed after its inventory digest was refreshed.

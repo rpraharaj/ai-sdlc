@@ -96,7 +96,7 @@ This table is **guidance**, not a dependency list. Clients change. Prefer the cl
 | Codex | Yes (native) | — | `.agents/skills/` (and client-native dirs if documented) |
 | Cursor | Yes (commonly) | `.cursor/rules/*.mdc` | `.agents/skills/`, often also `.cursor/skills/` |
 | GitHub Copilot / VS Code | Yes (when enabled) | `.github/copilot-instructions.md` | `.agents/skills/` (VS Code quickstart uses this path) |
-| Claude Code | Often via `CLAUDE.md`; symlink `CLAUDE.md` → `AGENTS.md` | `CLAUDE.md` | `.claude/skills/` and, in many setups, `.agents/skills/` |
+| Claude Code | Version and instruction settings determine direct loading | `CLAUDE.md` with `@AGENTS.md` if needed | Link `.claude/skills/` entries to the canonical skill directories |
 | Gemini CLI | Configurable (`context.fileName`) | `.gemini/settings.json` | Client skills dir + `.agents/skills/` where supported |
 | Windsurf, Goose, Amp, Factory, OpenCode, Roo, Grok, others | Varies | Varies | Prefer `.agents/skills/`; add a pointer adapter if needed |
 

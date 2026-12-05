@@ -7,7 +7,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.4.0"
+  version: "0.5.0"
   stage: "60-release"
 ---
 
@@ -37,6 +37,8 @@ If you cannot name the target, **stop**.
 - Push (only if asked; never force to default branch)
 
 ## Procedure
+
+Use [project memory](../project-memory/SKILL.md) to find the original change and affected work. Record the revert result and exact target, keeping prior test evidence and what is currently deployed distinct.
 
 1. Identify the target (`git log`, `status`, current branch).
 2. Shared/pushed/merge → `git revert` (`-m 1` on a merge). Default branch → revert only, never reset. Unpushed local commits on your branch → reset only as they asked.

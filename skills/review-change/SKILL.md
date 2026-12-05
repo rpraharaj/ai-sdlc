@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.4.0"
+  version: "0.5.0"
   stage: "50-verify"
 ---
 
@@ -37,6 +37,8 @@ If the diff is empty, **stop**. If it is huge, summarize by file and ask what to
 - Approving/requesting changes on the host
 
 ## Procedure
+
+Refresh [project memory](../project-memory/SKILL.md) for the review base and candidate. Include missing or stale links in the findings and carry the work ID into the review report. Hand off any capture requiring write access.
 
 1. Collect the diff. Read changed files, not only hunks, when a finding depends on callers.
 2. Load `../engineering-bar/SKILL.md` and `../engineering-bar/references/bar.md`.

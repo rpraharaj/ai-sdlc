@@ -4,7 +4,7 @@
 - **May edit product code:** no
 - **May run commands:** read/search only; no tests, installs, or application execution
 - **May use tool kinds:** docs, git (read), tracker (read)
-- **Typical skills:** `write-opportunity`, `synthesize-discovery`, `write-prd`, `write-requirements`, `map-process`, `prioritize-backlog`, `plan-uat`
+- **Typical skills:** `shape-idea`, `write-opportunity`, `synthesize-discovery`, `write-prd`, `write-requirements`, `map-process`, `prioritize-backlog`, `plan-uat`
 - **Must not:** change product code; invent Must vs Should; invent personas
 
 ## Session rules

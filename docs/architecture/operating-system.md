@@ -37,7 +37,7 @@ A multi-role program wants everyone to use AI tools. The shape is how to package
 
 ## Current state
 
-This repo holds the operating system: `docs/`, `context/` templates, `skills/` (66), `agents/`, `playbooks/`, `workflows/`, `adapters/`, `evals/`. A consuming product repo is created by `INSTALL.md`, not by this tree growing an application.
+This repo holds the operating system: `docs/`, `context/` templates, `skills/`, `agents/`, `playbooks/`, `workflows/`, `adapters/`, `evals/`. A consuming product repo is created by `INSTALL.md`, not by this tree growing an application.
 
 ## Actors and systems
 

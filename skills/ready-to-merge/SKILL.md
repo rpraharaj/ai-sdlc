@@ -5,11 +5,11 @@ description: >
   checks; secret-scan; apply engineering-bar; dispatch security,
   performance, production, data-change, or verify-ui when the diff
   matches. Use when the user says ready to merge, are we done,
-  definition of done, or ship check.
+  definition of done, ship check, or verify this release candidate.
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.4.0"
+  version: "0.6.0"
   stage: "50-verify"
 ---
 
@@ -30,6 +30,7 @@ Gate the **current change**. Do not add features. Do not declare ready without t
 - A non-empty diff
 - `AGENTS.md` commands
 - `context/definition-of-done.md` and `context/decision-rights.md` when installed; identify any missing required check or approval policy before a verdict
+- For release verification, an explicit base revision (previous release or a named first-release baseline), candidate revision, and target environment
 
 If the diff is empty, **stop**.
 
@@ -40,11 +41,15 @@ If the diff is empty, **stop**.
 
 ## Procedure
 
-1. Identify the target revision and base. Include staged, unstaged, and untracked changes. For a committed branch with a clean working tree, use its merge-base with the default base; a clean tree does not mean an empty change. Stop if the base cannot be established.
+Refresh [project memory](../project-memory/SKILL.md) for the target and base before verifying. Use current CI runs and recorded test attempts as evidence for their exact scope. Keep any unlinked changes, conflicting decisions, or stale results visible in the report. Save findings and proposed records through the permitted evidence home.
+
+1. Identify the target and base. For local work, include staged, unstaged, and untracked changes. For a clean feature branch without an explicit range, use its merge-base with the intended merge target.
+   - For a release, resolve the provided base and candidate to full commit IDs. Require the base to be an ancestor of the candidate and inspect `git diff BASE CANDIDATE --` with those IDs. Stop for an unresolved, unrelated, or empty range. This applies when the candidate is already on the default branch or has a new ID after a squash merge.
+   - Run checks from a clean checkout at the candidate. If the current workspace is dirty or at another commit, use a separate clean checkout or ask the owner to prepare one. Leave the current workspace intact. Reconfirm the candidate and clean state before recording the result.
 2. Inventory required checks from `AGENTS.md` and the program's definition of done. Run format, lint, typecheck, focused tests, Test, and any required build or other check. Record each as `pass`, `fail`, `not applicable`, `unknown`, or `not run`, with command, exit status, output, and target revision. `not applicable` needs a reason; `(unknown)` is not `not applicable`. Required checks that are `unknown`, `not run`, or `fail` block Ready unless a human authorized in `context/decision-rights.md` explicitly waives that check for this revision. No executable check evidence means unverified, not Ready.
 3. Secret scan via `engineering-bar`. Any match is not ready.
 4. Walk `engineering-bar` on the diff.
-5. Acceptance: read the shaped slice, named task, and applicable Must requirements. Link each acceptance check to its evidence. Missing acceptance is unverified; use `n/a` only for an explicitly explained non-behavioral change. Verify required human approvals and waivers using the evidence convention in `context/decision-rights.md`. A label such as `accepted` is insufficient. If the diff changes after verification, rerun affected checks and obtain any affected approval again.
+5. Acceptance: read the shaped slice, named task, and applicable Must requirements. Link each acceptance check to its evidence. Missing acceptance is unverified; use `n/a` only for an explicitly explained non-behavioral change. Verify required human approvals and waivers using the evidence convention in `context/decision-rights.md`. A label such as `accepted` is insufficient. For a release range, trace included changes to their review and acceptance evidence, using PR or merge records to map squash commits. Run checks on the actual candidate and refresh any approval the policy binds to that candidate. Release go/no-go follows this verification. If the diff changes after verification, rerun affected checks and obtain any affected approval again.
 6. Dispatch when the diff matches — load sibling `../NAME/SKILL.md`:
 
 | Diff signal | Run |
@@ -59,7 +64,7 @@ Silent skips are **not ready**.
 
 ## Output
 
-- Path: reply
+- Path: reply for a local check. For a release, save the report in the existing PR, CI, or QA evidence home outside the candidate commit and return its link or path. If the verifier lacks write access there, hand off the report for the owner to save before go/no-go.
 - Template: [references/rtm-template.md](references/rtm-template.md)
 
 ## Quality bar
@@ -67,7 +72,8 @@ Silent skips are **not ready**.
 - [ ] Ready only if every required check and dispatch passed or has a revision-bound human waiver, secrets are clean, the bar has no unwaived fails, acceptance is evidenced or explicitly not applicable, and required approvals are current
 - [ ] Command output from this session
 - [ ] Unknown or unrun required checks cannot silently pass; target revision and base are recorded
+- [ ] For a release, verification ran against the exact candidate, the target environment is recorded, and the Ready report is available for go/no-go
 
 ## Done
 
-The verdict. Next: `commit` then `open-pr` if they asked.
+The verdict. For local work, next is `commit` then `open-pr` if they asked. For a release candidate, pass the evidence to `release-train` for regression and human go/no-go.

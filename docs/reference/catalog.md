@@ -4,7 +4,7 @@ Work-type catalog. All named skills live under `skills/` in this repo (standalon
 
 Legend:
 
-- **Core** — engineering delivery skills in this pack.
+- **Core** — shared starting and engineering delivery skills in this pack.
 - **Wave 1 / Wave 2** — program/BA/QA/DevOps skills. All three sets are implemented here.
 - **Later** — only if a real trace shows the need.
 
@@ -12,6 +12,7 @@ Legend:
 
 | Skill | Wave | Primary users | Produces |
 | --- | --- | --- | --- |
+| `shape-idea` | Core | anyone with an idea | Idea brief and next action |
 | `write-opportunity` | 1 | PM, program | Opportunity brief |
 | `synthesize-discovery` | 1 | PM, BA | Insights + evidence (no invented personas) |
 | `prioritize-backlog` | 2 | PM | Ranked list + rejected items, from written evidence |
@@ -108,6 +109,7 @@ Legend:
 | `draft-steerco` | 2 | program | Decisions asked, options, recommendation |
 | `map-dependencies` | 2 | program, architect | Team × system × date |
 | `handoff` | Core | anyone | Continuation brief |
+| `project-memory` | Core | anyone | Durable work records and a graph of current evidence |
 
 ## Wave 1 — implemented (twelve)
 
@@ -126,7 +128,7 @@ Legend:
 
 ## Core — implemented (this pack)
 
-`write-prd`, `shape-work`, `write-dev-tasks`, `write-architecture`, `write-design`, `record-decision`, `explore-codebase`, `explain-code`, `implement-change`, `write-tests`, `debug`, `refactor-safely`, `data-change`, `review-change`, `lean-review`, `engineering-bar`, `security-pass`, `performance`, `production-pass`, `verify-ui`, `ready-to-merge`, `cut-release`, `ship-notes`, `incident-triage`, `fix-ci`, `handoff`, `start-project`, `write-docs`, `commit`, `open-pr`, `revert-change`.
+`project-memory`, `shape-idea`, `write-prd`, `shape-work`, `write-dev-tasks`, `write-architecture`, `write-design`, `record-decision`, `explore-codebase`, `explain-code`, `implement-change`, `write-tests`, `debug`, `refactor-safely`, `data-change`, `review-change`, `lean-review`, `engineering-bar`, `security-pass`, `performance`, `production-pass`, `verify-ui`, `ready-to-merge`, `cut-release`, `ship-notes`, `incident-triage`, `fix-ci`, `handoff`, `start-project`, `write-docs`, `commit`, `open-pr`, `revert-change`.
 
 ## Wave 2 — implemented
 

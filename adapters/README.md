@@ -6,7 +6,7 @@ Copy the file named in each client README into the **consuming** product repo. D
 
 | Client | What to copy | Destination in the product repo |
 | --- | --- | --- |
-| [claude](claude/README.md) | `CLAUDE.md` | `CLAUDE.md` |
+| [claude](claude/README.md) | import `AGENTS.md` when needed and link project skills | `CLAUDE.md` and `.claude/skills/` |
 | [cursor](cursor/README.md) | `aisdlc.mdc` | `.cursor/rules/aisdlc.mdc` |
 | [copilot](copilot/README.md) | `copilot-instructions.md` | `.github/copilot-instructions.md` |
 | [gemini](gemini/README.md) | snippet in that README | `.gemini/settings.json` |

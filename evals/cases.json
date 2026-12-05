@@ -1,5 +1,23 @@
 [
   {
+    "id": "shape-idea-focuses-on-the-next-decision",
+    "skill": "shape-idea",
+    "assert": "skill_contains",
+    "needles": ["Ask one question by default", "recommended answer", "benefit and trade-off", "Finish the interview as soon as you can name a useful next step"]
+  },
+  {
+    "id": "shape-idea-carries-context-and-handles-unknowns",
+    "skill": "shape-idea",
+    "assert": "skill_contains",
+    "needles": ["concrete validation action", "write-prd", "shape-work", "copyable next prompt", "recommendation only becomes a decision when the user accepts it"]
+  },
+  {
+    "id": "shape-idea-conversation-fixtures-cover-three-paths",
+    "fixture": "evals/fixtures/shape-idea-conversations.md",
+    "assert": "file_contains",
+    "needles": ["## Vague idea", "## Well-scoped idea", "## User says", "`write-prd`", "`shape-work`", "one discovery action"]
+  },
+  {
     "id": "write-requirements-stops-without-prd",
     "skill": "write-requirements",
     "assert": "skill_contains",

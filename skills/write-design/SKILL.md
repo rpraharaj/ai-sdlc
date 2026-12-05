@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.4.0"
+  version: "0.5.0"
   stage: "30-design"
 ---
 
@@ -42,6 +42,8 @@ If product why is unknown, **stop** and run `write-prd`. If slice 1 is the whole
 - Breaking contract changes
 
 ## Procedure
+
+Use [project memory](../project-memory/SKILL.md) to recall accepted decisions and requirements. Capture the design under the same work ID with links to the requirements and any decisions it uses.
 
 1. Read `AGENTS.md`, applicable requirements/contracts/NFRs, and the named PRD/architecture. Check prerequisite approvals or explicit waivers against `context/decision-rights.md`; do not design from an unapproved or stale baseline.
 2. Find the home: first existing `docs/design/`, `docs/designs/`, `docs/specs/`, or a path `AGENTS.md` names. Name: `docs/design/YYYY-MM-DD-<slug>.md`.

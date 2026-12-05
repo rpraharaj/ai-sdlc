@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.4.0"
+  version: "0.5.0"
   stage: "40-build"
 ---
 
@@ -36,6 +36,8 @@ Publish the current branch for review. Do not merge.
 - Reviewers (only if they named them)
 
 ## Procedure
+
+Use [project memory](../project-memory/SKILL.md) to carry the work ID and relevant acceptance and test links into the PR body. Reuse the team's existing issue-linking convention when authorized.
 
 1. Inspect branch, status, remote, log. Detect base (`main` / `master` / `trunk` / remote HEAD).
 2. Say if `ready-to-merge` was not run; do not block unless they asked for a merge gate.

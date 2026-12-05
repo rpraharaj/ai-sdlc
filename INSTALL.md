@@ -30,9 +30,11 @@ The helper:
 - Copies missing `context/*.md` files and creates `AGENTS.md` only when absent.
 - Preserves existing `AGENTS.md` and context files. It reports a manual merge: add the program-context, skills, and gate rules from `templates/consuming-AGENTS.md` without replacing existing commands or policies. Update preserved context with new headings such as approval evidence; keep the program's real facts.
 - With `--navigation`, copies `agents/`, `playbooks/`, and `workflows/`. Any collision in these directories or a skill directory aborts the initial install. Symlinked destination parents are refused.
-- Records source commit, dirty state, installed file paths and SHA-256 digests in `.agents/ai-sdlc-install.json`. This inventory records provenance; it grants no permissions.
+- Records source commit, clean state, the `navigation` selection, installed file paths, SHA-256 digests, and preserved paths in the format 2 inventory at `.agents/ai-sdlc-install.json`.
 
 A successful copy is not a completed onboarding. Fill context for the real program, resolve reported merges, and map profiles to the host's actual permissions. Unknown authority or required checks remain blocking. The source pack's [pilot checklist](docs/reference/pilot.md) defines readiness.
+
+When upgrading or preserving an existing `AGENTS.md`, merge the Project memory section from [the consuming template](templates/consuming-AGENTS.md). The memory helper ships with the skill. It requires Git and Python 3.10 or later. Records appear on the first authorized capture in the product repo.
 
 ## 4. Verify the consuming repo
 
@@ -40,7 +42,11 @@ A successful copy is not a completed onboarding. Fill context for the real progr
 python3 scripts/check-pack.py --installed <product-repo>
 ```
 
-This runs the source checks and verifies installed skill presence, inventory paths/digests, and Markdown links. It also applies the structural, template-reference, filename, and portability rules to the actual installed skills, plus headings and skill/profile assignments in pack-owned navigation. Refreshing a digest cannot approve malformed or vendor-specific content. Unrelated product navigation is outside that inventory. Program-owned context and `AGENTS.md` edits are expected and excluded from digest-drift failures. It does not certify program facts, approval evidence, or actual client behavior. Follow [pilot.md](docs/reference/pilot.md): in both selected clients record the loaded skill path/version, context facts, routing, output shape, and missing-input behavior. If discovery fails, use the [pointer adapters](adapters/README.md). Merge an adapter into an existing client file; never overwrite the team's file or fork a skill body.
+Use a Git checkout of the pack with the inventory's pinned commit available locally. The checker derives expected paths from that commit and the recorded selection, then checks inventory completeness, installed file presence and digests, Markdown links, and the structural and portability rules for skills and pack-owned navigation. Unrelated product navigation is outside the inventory. Existing `AGENTS.md` and context may be listed as preserved. Program-owned edits to those files are expected and excluded from digest-drift checks.
+
+Add `--expect-navigation` to assert that profiles, playbooks, and workflows must be present. Format 1 inventories remain readable. Their navigation selection can be inferred if any navigation entries remain, so use this flag when verifying a legacy install originally created with `--navigation`.
+
+Follow [pilot.md](docs/reference/pilot.md) to verify actual client behavior, approval evidence, and program facts. If discovery fails, use the [pointer adapters](adapters/README.md) and merge pointers into existing client files.
 
 ## 5. Update an existing install
 
@@ -49,7 +55,7 @@ The initial installer deliberately refuses repeat installs. Update through a rev
 1. Keep the old source revision and `.agents/ai-sdlc-install.json`. Obtain the new reviewed source commit and run its checks.
 2. Compare each previously installed file against its recorded digest. Locally edited skill files need a three-way merge (old source, local copy, new source); do not overwrite them. Preserve filled context and existing `AGENTS.md`.
 3. Stage new files and merge template additions. Retain old fields during expand-then-contract migration. Remove a retired skill only after checking references and local modifications.
-4. Review the merged content, then update the proposed inventory with the new source revision and digests; distinguish local merges from verbatim source copies. Run source checks with `--installed` against that proposed inventory, consuming-repo checks, and affected two-client smoke cases. Invalid content must be fixed even when its refreshed digest matches. Do not commit the update if any required check fails.
+4. Review the merged content, then set the proposed inventory's `format` to `2` and `navigation` to `true` or `false` for the selected payload. Record the new clean source revision, all selected paths and current digests, and any preserved program-owned paths. Distinguish local merges from verbatim source copies in the update review. Run source checks with `--installed` against the proposed inventory, consuming-repo checks, and affected two-client smoke cases. Resolve any failures before committing the update.
 5. Commit the product update and provenance together. A failed update rolls back with that product commit; do not reset unrelated work.
 
 ## 6. Remove or roll back

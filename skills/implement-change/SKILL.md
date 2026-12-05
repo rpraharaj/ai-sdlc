@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.4.0"
+  version: "0.6.0"
   stage: "40-build"
 ---
 
@@ -40,8 +40,10 @@ A clear small change (one behavior, likely files obvious) does not need a shape 
 
 ## Procedure
 
+Use [project memory](../project-memory/SKILL.md) to retrieve the task, accepted decisions, and current unlinked changes before editing. Record actual changed paths and the requirements or issues they address at a meaningful checkpoint and before handoff.
+
 1. Read `AGENTS.md`. Use its commands.
-2. If the workspace has no product (only bootstrap files), **stop** and run `start-project`.
+2. If the target has no runnable product yet, run `start-project` and verify the scaffold before implementing the shaped feature. Installed pack files and planning artifacts are bootstrap inputs. Hand off to the user if the scaffold needs a stack decision.
 3. If the request is vague, run `shape-work` and stop unless they already told you to implement the result.
 4. Load `../engineering-bar/SKILL.md`. Climb Minimum path. Search this repo for an existing helper first.
 5. Bug fix: find every caller; fix the shared cause once.
