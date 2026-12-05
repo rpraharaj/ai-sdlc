@@ -27,6 +27,7 @@ VALID_TYPES = {
     "design-system", "data-model", "threat-model", "guidelines", "decision",
     "contract", "nfr", "task", "task-batch", "runbook", "rollback", "evaluation",
     "context", "index", "discover", "qa", "govern", "handoff", "concept", "metric",
+    "wiki",
 }
 VALID_STATUS = {"draft", "review", "stable", "deprecated"}
 VALID_TASK_STATUS = {
@@ -64,6 +65,24 @@ def git_file_head(root: Path, rel_path: str, cache: dict[str, str | None]) -> st
         sha = ""
     cache[rel_path] = sha or None
     return cache[rel_path]
+
+
+def git_dirty_paths(root: Path) -> set[str]:
+    """Return repo-relative paths modified in the index or working tree (for pre-commit drift checks)."""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames"],
+            capture_output=True, timeout=5,
+        )
+        if proc.returncode != 0:
+            return set()
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    dirty: set[str] = set()
+    for entry in proc.stdout.split(b"\0"):
+        if len(entry) > 3:
+            dirty.add(entry[3:].decode("utf-8", errors="replace"))
+    return dirty
 
 
 def strip_code_and_comments(text: str) -> str:
@@ -226,6 +245,7 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
     stale_docs: list[dict] = []
     stale_sources: list[dict] = []
     git_sha_cache: dict[str, str | None] = {}
+    dirty_paths = git_dirty_paths(root)
     docs: dict[str, dict] = {}
     tasks: dict[str, dict] = {}
     by_sdlc_id: dict[str, str] = {}
@@ -319,7 +339,17 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
             if not resolved_src.is_relative_to(root.resolve()) or not resolved_src.exists():
                 errors.append(f"{rel}: missing source path {src_path}")
                 continue
-            if src_rev and GIT_SHA_RE.fullmatch(src_rev):
+            if src_path in dirty_paths and rel not in dirty_paths:
+                stale_sources.append({
+                    "doc": rel,
+                    "source": src_path,
+                    "recorded_revision": src_rev or "unpinned",
+                    "current_revision": "working-tree",
+                })
+                warnings.append(
+                    f"{rel}: source {src_path} has uncommitted edits while {rel} was not updated"
+                )
+            elif src_rev and GIT_SHA_RE.fullmatch(src_rev):
                 latest_sha = git_file_head(root, src_path, git_sha_cache)
                 if latest_sha and not (latest_sha.startswith(src_rev) or src_rev.startswith(latest_sha)):
                     stale_sources.append({

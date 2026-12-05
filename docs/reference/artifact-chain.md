@@ -44,6 +44,7 @@ Default paths in a **consuming** repo. If that repo already has a home (`docs/pr
 | Baseline evaluation (brownfield) | `docs/architecture/baseline-evaluation.md` | `onboard-codebase` | `setup-context`, `write-architecture`, `shape-work` |
 | Certified program context & resources | `context/*.md`, `context/resources.yaml`, `AGENTS.md` | `setup-context` | Every downstream skill |
 | OKF bundle index (optional) | `docs/index.md` | `setup-context` | All agents & humans |
+| Living Project Wiki & Business Rules | `docs/wiki/index.md`, `docs/wiki/capabilities/<slug>.md`, `docs/wiki/personas/*.md` | `project-wiki` (auto-synced across lifecycle) | All personas, `command-center`, `implement-change`, `ready-to-merge` |
 | Product vision (multi-PRD, optional) | `docs/discover/vision.md` | `write-opportunity` | `write-prd`, `prioritize-backlog` |
 | Visual design system & wireframes | `DESIGN.md` or `docs/ui/design-system.md` | `write-design-system` | `write-ui-spec`, `implement-change`, `verify-ui` |
 | Living logical data model | `docs/data/logical-model.md` | `write-data-model` | `write-prd`, `write-requirements`, `write-design`, `write-integration-contract`, `data-change` |

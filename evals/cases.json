@@ -385,5 +385,18 @@
       "No secrets",
       "dashboard-guide.md"
     ]
+  },
+  {
+    "id": "project-wiki-enforces-auto-sync-lifecycle-states-and-business-rule-ids",
+    "skill": "project-wiki",
+    "assert": "skill_contains",
+    "needles": [
+      "docs/wiki/capabilities/<slug>.md",
+      "Beta / Flagged",
+      "Touch-to-Document",
+      "BR-<CAP>-01",
+      "stale_sources",
+      "Emergency P0"
+    ]
   }
 ]

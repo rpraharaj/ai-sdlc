@@ -38,7 +38,7 @@ Infer the right depth from the user's scope and confirm in one plain-English lin
 1. Skill: `shape-idea`
    Agent profile: `shaper`
    Stop if: the user has not accepted the smallest useful outcome or a blocking unknown needs discovery first
-2. Skill: `setup-context` (then refresh the visual dashboard with `command-center` so the owner can track progress visually at `.agents/cache/command-center.html`)
+2. Skill: `setup-context` (then seed `docs/wiki/` as `Planned` via `project-wiki` and refresh `.agents/cache/command-center.html` via `command-center`)
    Agent profile: `planner`
    Stop if: governance mode (`solo-small-team` vs `enterprise-multi-role`), decision owners, or environment policy are still unassigned
 3. Skill: `write-prd` (skip only for a tiny single-behavior tool that goes straight to `shape-work`)
@@ -64,7 +64,7 @@ Infer the right depth from the user's scope and confirm in one plain-English lin
 11. Skill: `write-dev-tasks` (use `shape-work` instead when there is only one slice)
     Agent profile: `planner`
     Stop if: tasks lack yes/no acceptance checks
-12. Skill: `implement-change` (repeat per slice with `write-tests`, `verify-ui` if UI, and `review-change` — or follow `deliver-slice`)
+12. Skill: `implement-change` (repeat per slice with `write-tests`, `verify-ui` if UI, `review-change`, and automatic `project-wiki` capability sync flipping `Planned` → `Beta / Flagged` → `Live` — or follow `deliver-slice`)
     Agent profile: `implementer`
     Stop if: checks are claimed passing without command output
 13. Skill: `ready-to-merge`
@@ -77,7 +77,7 @@ Infer the right depth from the user's scope and confirm in one plain-English lin
     Agent profile: `releaser`
     Stop if: no spoken rollback sentence exists
 16. **Human gate:** Named go-live owner signs off on the exact release revision, target environment, Ready evidence, and rollback plan per `context/decision-rights.md`.
-17. Skill: `cut-release`
+17. Skill: `cut-release` (includes `project-wiki` Release Sync refreshing persona guides strictly from `Live` capabilities)
     Agent profile: `releaser`
     Stop if: go/no-go is unsigned or production execution belongs to a human
 

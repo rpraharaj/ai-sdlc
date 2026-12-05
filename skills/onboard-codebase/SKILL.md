@@ -65,7 +65,7 @@ Use [project memory](../project-memory/SKILL.md) to check for an existing baseli
 5. Open [references/evaluation-template.md](references/evaluation-template.md). Draft the **Project Baseline Evaluation** and concrete proposals for:
    - Root `AGENTS.md` (and nested package `AGENTS.md` for distinct monorepo packages)
    - Pre-filled drafts of `context/glossary.md`, `context/systems-of-record.md`, `context/resources.yaml` (non-secret pointers with safe `read-only` / `prod_rule: human-only` recommendations), `context/definition-of-done.md`, `context/environments.md`, and open gaps for `context/decision-rights.md`
-6. Hand off to `planner` to save the evaluation report (without overwriting existing product docs), then run `setup-context` to certify `INFERRED` and `AMBIGUOUS` items with the owner, refresh the visual Command Center (`command-center` `dashboard.py build --compact` when installed) so the owner can browse God Nodes, clusters, and CI drift visually, and optionally `verifier` to run discovered baseline checks.
+6. Hand off to `planner` to save the evaluation report (without overwriting existing product docs), then run `setup-context` to certify `INFERRED` and `AMBIGUOUS` items with the owner, bootstrap the Day-1 Living Project Wiki Spine (`project-wiki`: `docs/wiki/index.md`, `capabilities/_index.md`, `personas/engineering.md`, and top 1–3 critical capabilities with `[EXTRACTED]`/`[INFERRED]` tags), refresh the visual Command Center (`command-center` `dashboard.py build --compact` when installed) so the owner can browse God Nodes, clusters, CI drift, and the Project Wiki visually, and optionally `verifier` to run discovered baseline checks.
 
 ## Output
 

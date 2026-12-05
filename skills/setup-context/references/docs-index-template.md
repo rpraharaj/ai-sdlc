@@ -24,6 +24,7 @@ Link to each installed program context file from `docs/index.md` using relative 
 
 ## Product & specification chain
 
+- **Living Project Wiki (current state, capabilities, `BR-*` business rules & persona guides):** `docs/wiki/index.md`
 - **Product vision (multi-PRD, optional):** `docs/discover/vision.md`
 - **Discovery & idea briefs:** `docs/discover/`
 - **Product requirements (PRDs):** `docs/prd/`

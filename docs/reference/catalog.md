@@ -115,6 +115,7 @@ Legend:
 | `handoff` | Core | anyone | Continuation brief |
 | `setup-context` | Core | anyone | Human-certified `context/*.md` and governance mode (`solo-small-team` or `enterprise-multi-role`) |
 | `project-memory` | Core | anyone | Durable work records, resume briefs, and zero-conflict logs |
+| `project-wiki` | Core | anyone | Living visual Project Wiki (`docs/wiki/`), per-capability functional guides, `BR-*` business rules, and persona entry guides |
 | `command-center` | Core | anyone | Offline single-file HTML Software Factory Command Center dashboard (`.agents/cache/command-center.html`) |
 | `pack-doctor` | Core | anyone (auto-triggered) | Automatic diagnosis, Tier 0 ephemeral self-heal (`doctor.py`), and recovery routing |
 
@@ -135,7 +136,7 @@ Legend:
 
 ## Core — implemented (this pack)
 
-`project-memory`, `command-center`, `pack-doctor`, `shape-idea`, `setup-context`, `onboard-codebase`, `setup-ci-cd`, `write-prd`, `shape-work`, `write-dev-tasks`, `write-architecture`, `write-design-system`, `write-data-model`, `write-design`, `record-decision`, `explore-codebase`, `explain-code`, `implement-change`, `write-tests`, `debug`, `refactor-safely`, `data-change`, `review-change`, `lean-review`, `engineering-bar`, `security-pass`, `performance`, `production-pass`, `verify-ui`, `ready-to-merge`, `cut-release`, `ship-notes`, `incident-triage`, `fix-ci`, `handoff`, `start-project`, `write-docs`, `commit`, `open-pr`, `revert-change`.
+`project-memory`, `project-wiki`, `command-center`, `pack-doctor`, `shape-idea`, `setup-context`, `onboard-codebase`, `setup-ci-cd`, `write-prd`, `shape-work`, `write-dev-tasks`, `write-architecture`, `write-design-system`, `write-data-model`, `write-design`, `record-decision`, `explore-codebase`, `explain-code`, `implement-change`, `write-tests`, `debug`, `refactor-safely`, `data-change`, `review-change`, `lean-review`, `engineering-bar`, `security-pass`, `performance`, `production-pass`, `verify-ui`, `ready-to-merge`, `cut-release`, `ship-notes`, `incident-triage`, `fix-ci`, `handoff`, `start-project`, `write-docs`, `commit`, `open-pr`, `revert-change`.
 
 ## Wave 2 — implemented
 

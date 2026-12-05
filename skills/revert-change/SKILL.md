@@ -44,7 +44,7 @@ Use [project memory](../project-memory/SKILL.md) to find the original change and
 2. Shared/pushed/merge → `git revert` (`-m 1` on a merge). Default branch → revert only, never reset. Unpushed local commits on your branch → reset only as they asked.
 3. Deploy already out: identify the exact deployed revision and environment before any runtime action. Use the existing rollback plan and verify authorized human evidence using `context/decision-rights.md`. A git revert does not authorize production rollback. If policy reserves production execution for a human, hand off the reviewed command; otherwise run only the explicitly approved existing rollback. Unknown or stale authority → stop. If no rollback path exists, say what a human must decide.
 4. Secret files: a revert must not restore committed secrets without telling the user.
-5. Run `AGENTS.md` Test if cheap. If this stopped a fire, a focused check is enough — say what you did not run.
+5. Run `AGENTS.md` Test if cheap. If this stopped a fire, a focused check is enough — say what you did not run. If the reverted commit flipped a capability in `docs/wiki/` to `Live` (or modified files pinned in `docs/wiki/` `sources:`), revert or update that wiki capability's status back to `Planned` / `Rolled Back` via `project-wiki` so the wiki never claims a reverted feature exists.
 
 ## Output
 

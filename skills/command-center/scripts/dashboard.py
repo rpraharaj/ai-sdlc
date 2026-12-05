@@ -604,6 +604,7 @@ def build_pipeline(root: Path, docs: list[dict], tasks: list[dict], resources: d
             "artifacts": [
                 slot("Context", {"context"}, ("context/glossary.md", "context/"), "Set up project context using setup-context."),
                 res_slot,
+                slot("Project Wiki", {"wiki"}, ("docs/wiki/index.md", "docs/wiki/"), "Create or sync our living Project Wiki under docs/wiki/ using project-wiki."),
                 slot("RAID / Status", {"govern"}, ("raid.md", "status-"), "Update the RAID log or status report using update-raid."),
             ],
         },
@@ -611,6 +612,121 @@ def build_pipeline(root: Path, docs: list[dict], tasks: list[dict], resources: d
     for st in stages:
         st["present_count"] = sum(1 for a in st["artifacts"] if a["state"] != "missing")
     return stages
+
+
+def collect_wiki_data(root: Path, documents: list[dict], stale_sources: list) -> dict:
+    """Aggregate docs/wiki/ home, persona guides, capability pages, stale alerts, and BR-* business rules."""
+    stale_by_doc: dict[str, list[str]] = {}
+    for item in stale_sources or []:
+        if isinstance(item, dict) and item.get("doc"):
+            stale_by_doc.setdefault(str(item["doc"]), []).append(
+                f"{item.get('source', '')} ({item.get('current_revision', 'changed')})"
+            )
+        elif isinstance(item, str) and ":" in item:
+            doc_p, rest = item.split(":", 1)
+            stale_by_doc.setdefault(doc_p.strip(), []).append(rest.strip())
+
+    home = None
+    personas: list[dict] = []
+    capabilities: list[dict] = []
+    business_rules: list[dict] = []
+    br_re = re.compile(r"^BR-[A-Za-z0-9_-]+$")
+
+    for doc in documents:
+        rel = doc["path"]
+        if not rel.startswith("docs/wiki/"):
+            continue
+        raw_path = root / rel
+        raw_text = ""
+        if raw_path.is_file() and not raw_path.is_symlink():
+            try:
+                raw_text = redact_secrets(raw_path.read_text(encoding="utf-8", errors="replace"))
+            except OSError:
+                raw_text = ""
+        _, body = parse_frontmatter(raw_text) if raw_text else ({}, doc.get("body") or "")
+        stale_reasons = stale_by_doc.get(rel, [])
+
+        if rel == "docs/wiki/index.md":
+            home = {"path": rel, "title": doc["title"], "status": doc["status"] or "draft", "stale_reasons": stale_reasons}
+        elif rel.startswith("docs/wiki/personas/"):
+            personas.append({
+                "path": rel,
+                "slug": Path(rel).stem,
+                "title": doc["title"],
+                "status": doc["status"] or "draft",
+                "stale_reasons": stale_reasons,
+            })
+        elif rel.startswith("docs/wiki/capabilities/") and not rel.endswith("/_index.md"):
+            m_life = re.search(r"^\s*-\s*\*\*Lifecycle status:\*\*\s*(.+)$", body, re.M)
+            m_owner = re.search(r"^\s*-\s*\*\*Owner:\*\*\s*(.+)$", body, re.M)
+            lifecycle = m_life.group(1).strip().strip("`") if m_life else (doc["status"] or "draft")
+            if "|" in lifecycle:
+                lifecycle = doc["status"] or "draft"
+            owner = m_owner.group(1).strip().strip("`") if m_owner else "unassigned"
+            cap_rules = 0
+            for tbl in parse_markdown_tables(body):
+                for row in tbl["rows"]:
+                    rid = (row.get("Rule ID") or row.get("Id") or "").strip().strip("`")
+                    if br_re.fullmatch(rid):
+                        cap_rules += 1
+                        business_rules.append({
+                            "id": rid,
+                            "rule": row.get("Business Rule") or row.get("Statement") or row.get("Rule") or "",
+                            "verification": (row.get("Verification") or "UNVERIFIED").strip().strip("`"),
+                            "enforced_in": row.get("Enforced in (Code / Test)") or row.get("Source") or "",
+                            "capability": doc["title"].replace("Capability:", "").strip(),
+                            "path": rel,
+                        })
+            capabilities.append({
+                "path": rel,
+                "slug": Path(rel).stem,
+                "title": doc["title"].replace("Capability:", "").strip(),
+                "lifecycle": lifecycle,
+                "owner": owner,
+                "status": doc["status"] or "draft",
+                "rules_count": cap_rules,
+                "stale_reasons": stale_reasons,
+            })
+
+    # Also collect any Planned/Undocumented capabilities listed in capabilities/_index.md that don't have a page yet
+    cap_index = root / "docs/wiki/capabilities/_index.md"
+    existing_slugs = {c["slug"] for c in capabilities}
+    if cap_index.is_file() and not cap_index.is_symlink():
+        try:
+            idx_text = redact_secrets(cap_index.read_text(encoding="utf-8", errors="replace"))
+            for tbl in parse_markdown_tables(idx_text):
+                for row in tbl["rows"]:
+                    name = (row.get("Capability") or "").strip().strip("`")
+                    if not name or name.startswith("<"):
+                        continue
+                    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+                    if slug and slug not in existing_slugs:
+                        capabilities.append({
+                            "path": None,
+                            "slug": slug,
+                            "title": name,
+                            "lifecycle": (row.get("Status") or "Planned").strip().strip("`"),
+                            "owner": (row.get("Owner") or "unassigned").strip().strip("`"),
+                            "status": "planned",
+                            "rules_count": 0,
+                            "stale_reasons": [],
+                            "summary": (row.get("Summary") or "").strip(),
+                        })
+        except OSError:
+            pass
+
+    stale_wiki_pages = [
+        {"path": p, "reasons": reasons}
+        for p, reasons in sorted(stale_by_doc.items())
+        if p.startswith("docs/wiki/")
+    ]
+    return {
+        "home": home,
+        "personas": personas,
+        "capabilities": capabilities,
+        "business_rules": business_rules,
+        "stale_pages": stale_wiki_pages,
+    }
 
 
 def collect_payload(root: Path, since: str = "14d", include_docs: bool = True, mode: str = "snapshot") -> dict:
@@ -665,10 +781,17 @@ def collect_payload(root: Path, since: str = "14d", include_docs: bool = True, m
 
     doctor = run_json_helper(doc_script, ["check", "--root", str(root), "--compact"], root) or {"status": "unavailable", "findings": [], "counts": {}}
     resources = parse_resources_yaml(root / "context/resources.yaml")
-    stale_set = set(wg_validate.get("stale_docs") or []) | {
-        item.split(":", 1)[0].strip() for item in (wg_validate.get("stale_sources") or []) if isinstance(item, str)
+    stale_sources_list = wg_validate.get("stale_sources") or []
+    stale_set = set(
+        item.get("path") if isinstance(item, dict) else str(item)
+        for item in (wg_validate.get("stale_docs") or [])
+    ) | {
+        item.get("doc") if isinstance(item, dict) else item.split(":", 1)[0].strip()
+        for item in stale_sources_list
+        if isinstance(item, (dict, str))
     }
     documents = collect_documents(root, stale_set, include_bodies=include_docs)
+    wiki = collect_wiki_data(root, documents, stale_sources_list)
     pipeline = build_pipeline(root, documents, tasks, resources)
     pack_meta, gov_mode = parse_pack_meta(root)
     commands = parse_agents_commands(root)
@@ -695,6 +818,7 @@ def collect_payload(root: Path, since: str = "14d", include_docs: bool = True, m
             "coverage": coverage,
             "tasks": tasks,
         },
+        "wiki": wiki,
         "quality": {
             "commands": commands,
             "test_runs": test_runs,

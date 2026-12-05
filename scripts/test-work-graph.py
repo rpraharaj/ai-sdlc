@@ -330,6 +330,58 @@ sources:
             self.assertEqual(val3.returncode, 1)
             self.assertIn("missing source path docs/prd/does-not-exist.md", "\n".join(json.loads(val3.stdout)["errors"]))
 
+    def test_wiki_type_and_uncommitted_source_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            env = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "PATH": subprocess.os.environ.get("PATH", "")}
+            subprocess.run(["git", "-C", str(repo), "init", "-b", "main"], capture_output=True, check=True, env=env)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], capture_output=True, check=True, env=env)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.invalid"], capture_output=True, check=True, env=env)
+
+            write(repo / "src/refunds.py", "REFUND_DAYS = 30\n")
+            subprocess.run(["git", "-C", str(repo), "add", "."], capture_output=True, check=True, env=env)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "initial refunds"], capture_output=True, check=True, env=env)
+            rev = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, check=True, env=env).stdout.strip()
+
+            write(repo / "docs/wiki/capabilities/billing.md", f"""---
+type: wiki
+title: "Capability: Billing"
+status: draft
+sources:
+  - path: "src/refunds.py"
+    revision: "{rev[:10]}"
+---
+# Billing
+""")
+            subprocess.run(["git", "-C", str(repo), "add", "."], capture_output=True, check=True, env=env)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "add billing wiki"], capture_output=True, check=True, env=env)
+
+            # Clean before code edit
+            clean = json.loads(run_wg(repo, "validate", "--strict-okf", "--json").stdout)
+            self.assertEqual(clean["errors"], [])
+            self.assertEqual(clean["stale_sources"], [])
+
+            # Editing src/refunds.py in working tree immediately flags billing wiki as stale!
+            write(repo / "src/refunds.py", "REFUND_DAYS = 14\n")
+            dirty = json.loads(run_wg(repo, "validate", "--json").stdout)
+            self.assertEqual(len(dirty["stale_sources"]), 1)
+            self.assertEqual(dirty["stale_sources"][0]["doc"], "docs/wiki/capabilities/billing.md")
+            self.assertEqual(dirty["stale_sources"][0]["current_revision"], "working-tree")
+
+            # Updating billing.md in the same uncommitted working tree clears the working-tree warning
+            write(repo / "docs/wiki/capabilities/billing.md", f"""---
+type: wiki
+title: "Capability: Billing"
+status: draft
+sources:
+  - path: "src/refunds.py"
+    revision: "{rev[:10]}"
+---
+# Billing (14-day refund window)
+""")
+            synced = json.loads(run_wg(repo, "validate", "--json").stdout)
+            self.assertEqual(synced["stale_sources"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

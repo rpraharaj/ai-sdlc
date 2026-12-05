@@ -177,6 +177,51 @@ class CommandCenterTests(unittest.TestCase):
         self.assertEqual(len(data["governance"]["environments"]), 2)
         self.assertEqual(data["governance"]["raid_open_counts"]["risks"], 1)
 
+    def test_collects_project_wiki_personas_capabilities_business_rules_and_stale_drift(self):
+        rev = self.git("rev-parse", "HEAD").strip()
+        self.write(
+            "docs/wiki/index.md",
+            "---\ntype: wiki\ntitle: \"Acme Wiki\"\nstatus: draft\n---\n\n# Acme Wiki\n\n```mermaid\nflowchart LR\n  User[\"User\"] --> App[\"Acme\"]\n```\n",
+        )
+        self.write(
+            "docs/wiki/personas/engineering.md",
+            "---\ntype: wiki\ntitle: \"Persona Guide: Engineering\"\nstatus: draft\n---\n\n# Engineering Guide\n",
+        )
+        self.write(
+            "docs/wiki/capabilities/_index.md",
+            "---\ntype: wiki\ntitle: \"Capability Matrix\"\nstatus: draft\n---\n\n| Capability | Status | Owner | Summary | Guide |\n| --- | --- | --- | --- | --- |\n| Billing | `Live` | `payments` | Charges and refunds | [`billing.md`](billing.md) |\n| Analytics | `Planned` | `data` | Executive dashboards | [`analytics.md`](analytics.md) |\n",
+        )
+        self.write(
+            "docs/wiki/capabilities/billing.md",
+            f"---\ntype: wiki\ntitle: \"Capability: Billing\"\nstatus: draft\nsources:\n  - path: \"src/app.py\"\n    revision: \"{rev[:10]}\"\n---\n\n# Capability: Billing\n\n- **Lifecycle status:** `Live`\n- **Owner:** `payments`\n\n## Business rules catalog\n\n| Rule ID | Business Rule | Verification | Enforced in (Code / Test) |\n| --- | --- | --- | --- |\n| `BR-BILL-01` | Refunds after 30 days require manager approval. | `CERTIFIED` | `src/app.py` |\n",
+        )
+        self.git("add", ".")
+        self.git("commit", "-qm", "Add project wiki")
+
+        # Edit src/app.py without updating billing.md so wiki drift triggers immediately!
+        self.write("src/app.py", "from src.util import fmt\nprint(fmt(2))\n")
+
+        proc = subprocess.run(
+            [sys.executable, str(DASHBOARD), "build", "--root", str(self.root), "--compact"],
+            cwd=self.root, capture_output=True, text=True, timeout=30, env=ENV,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        html = (self.root / ".agents/cache/command-center.html").read_text(encoding="utf-8")
+        data = extract_embedded_json(html)
+        wiki = data["wiki"]
+
+        self.assertEqual(wiki["home"]["path"], "docs/wiki/index.md")
+        self.assertEqual(len(wiki["personas"]), 1)
+        cap_by_slug = {c["slug"]: c for c in wiki["capabilities"]}
+        self.assertEqual(cap_by_slug["billing"]["lifecycle"], "Live")
+        self.assertEqual(cap_by_slug["billing"]["rules_count"], 1)
+        self.assertEqual(cap_by_slug["analytics"]["lifecycle"], "Planned")
+        self.assertEqual(len(wiki["business_rules"]), 1)
+        self.assertEqual(wiki["business_rules"][0]["id"], "BR-BILL-01")
+        self.assertEqual(wiki["business_rules"][0]["verification"], "CERTIFIED")
+        self.assertEqual(len(wiki["stale_pages"]), 1)
+        self.assertEqual(wiki["stale_pages"][0]["path"], "docs/wiki/capabilities/billing.md")
+
     def test_redacts_secrets_skips_env_and_escapes_script_breakout(self):
         fake_tok = "ghp_" + "A" * 36
         self.write(".env", "SECRET_KEY=never-leak-this-value\n")

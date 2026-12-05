@@ -26,6 +26,7 @@ MINIMAL_SKILLS = frozenset({
     "plan-rollback",
     "cut-release",
     "project-memory",
+    "project-wiki",
     "pack-doctor",
     "command-center",
     "commit",

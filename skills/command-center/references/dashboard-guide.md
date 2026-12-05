@@ -15,6 +15,7 @@ Run the helper from the product repository root. Commands below use `dashboard.p
 ## Views included
 
 1. **Mission Control:** Pack health (`doctor.py`), 7-stage SDLC pipeline (`10 Discover` through `70 Govern`), team sync warnings (`ahead/behind` upstream), uncommitted memory record alerts, latest checkpoints (`next_step`), next ready tasks, 14-day activity sparkline, and active team branches.
+2. **Project Wiki:** Persona entry doors (`Product & Business`, `Engineering`, `QA & Support`, `End User`), capability matrix (`Live`, `Beta / Flagged`, `Planned`, `Deprecated`, `Undocumented`, `Stale`), searchable `BR-*` business rules catalog, and offline inline SVG rendering for Mermaid flowcharts inside the document drawer.
 2. **Delivery & Tasks:** Kanban board (`Ready`, `In Progress`, `In Review`, `Blocked`, `Done`), interactive SVG dependency DAG, and expandable Requirements & Scenarios Traceability Matrix (`R-*` / `@SC-*`).
 3. **Build Log:** Unified reverse-chronological feed fusing project memory events and plain Git commits (`Tracked` vs. `Git-only`), filterable by kind, branch, and text.
 4. **Bugs, Issues & Questions:** Severity-filterable (`S1`–`S4`) open/resolved issues and unanswered questions with 1-click **Copy Prompt** actions.

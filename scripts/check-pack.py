@@ -63,6 +63,7 @@ WAVE2 = [
 
 CORE = [
     "project-memory",
+    "project-wiki",
     "pack-doctor",
     "command-center",
     "shape-idea",

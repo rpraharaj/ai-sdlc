@@ -32,7 +32,7 @@ Brand-new empty repository with no runnable app yet — use `idea-to-production`
    Agent profile: `planner`
    Stop if: owner has not chosen governance mode (`solo-small-team` vs `enterprise-multi-role`) or confirmed `INFERRED`/`AMBIGUOUS` terms and decision rights
 4. **Human gate:** Owner certifies the drafted `context/*.md`, `context/resources.yaml` (allowed `mode` and `prod_rule: human-only`), and `AGENTS.md` updates (recording decision owners, approval home, and certified glossary terms).
-5. Skill: `project-memory` (and run `command-center` `dashboard.py build --compact` so the owner gets an immediate visual Command Center at `.agents/cache/command-center.html`)
+5. Skill: `project-memory` (then bootstrap the Day-1 Living Project Wiki Spine via `project-wiki` — `docs/wiki/index.md`, `capabilities/_index.md`, `personas/engineering.md`, and top 1–3 critical capabilities tagged `[EXTRACTED]`/`[INFERRED]` — and run `command-center` `dashboard.py build --compact` so the owner gets an immediate visual Command Center at `.agents/cache/command-center.html`)
    Agent profile: `planner`
    Stop if: baseline revision or certified context paths are missing
 6. Skill: `ready-to-merge` (optional baseline check run on the onboarding docs/context change, or hand discovered commands to `verifier` to confirm whether existing tests pass today)
