@@ -60,7 +60,7 @@ ai-sdlc/
       SKILL.md
       references/           # templates (OKF v0.3), long notes (loaded on demand)
       assets/               # only if a static file is required
-      scripts/              # stdlib helpers: scan_repo.py, memory.py, work_graph.py, acceptance_guard.py, doctor.py
+      scripts/              # stdlib helpers: scan_repo.py, memory.py, work_graph.py, acceptance_guard.py, doctor.py, dashboard.py
   agents/
     README.md
     <profile>.md            # capability envelope, Markdown

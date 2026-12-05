@@ -4,7 +4,7 @@ This repository is **not an application**. It is a set of procedures you install
 
 If you're still exploring an idea, start with the [copyable prompt](../README.md#start-with-an-idea). You can do this before installing the pack. Keep the decisions and next action from [shape-idea](../skills/shape-idea/SKILL.md) to start the next step.
 
-In an installed product repo, agents use [project memory](../skills/project-memory/SKILL.md) at the start of work and at checkpoints. To inspect it yourself, ask “Show the decisions and tests for this change” and provide a task ID or file path. The view is regenerated from the current checkout. The agent should surface unlinked changes and evidence for older revisions.
+In an installed product repo, agents use [project memory](../skills/project-memory/SKILL.md) at the start of returning sessions (`memory.py resume`) and at checkpoints. Ask *"Where did we leave off?"*, *"Show the build / bug / decision log"*, *"Update the project wiki"* (`project-wiki`), or *"Open my Command Center"* (`command-center` → `.agents/cache/command-center.html`) anytime. Views are regenerated from live Git history, OKF docs, and committed memory records with zero merge conflicts.
 
 ## Start a new product
 
@@ -95,6 +95,9 @@ You do not pick a “PM agent” or “BA agent,” and you do not need to memor
 - “Write an opportunity brief for …” → `write-opportunity`
 - “Write a PRD for this feature” → `write-prd`
 - “Turn this PRD into requirements” → `write-requirements`
+- “Where did we leave off? / Show open bugs & decisions” → `project-memory` (`memory.py resume` / `log`)
+- “Document how this product works / update the wiki” → `project-wiki` (`docs/wiki/`)
+- “Open my Command Center dashboard” → `command-center` (`.agents/cache/command-center.html`)
 - “Check if this branch is ready to merge” → `ready-to-merge`
 
 You can also name a skill explicitly (for example, *"Use `write-requirements` on `docs/prd/...`"*). The client loads the matching skill from `.agents/skills/` (name + description). If it does not list the skill, use an [adapter](../adapters/README.md) — symlink or one-line pointer. **Never copy a `SKILL.md` body into a vendor folder.**

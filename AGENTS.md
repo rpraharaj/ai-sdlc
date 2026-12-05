@@ -58,6 +58,6 @@ Follow the maintainer rules below:
 - `evals/` — fixtures + static cases (`scripts/check-evals.py`)
 - `docs/` — PRD, architecture, design, reference
 - `scripts/pack_files.py` — shared install-preset and file manifest
-- `scripts/check-pack.py` — pack validator (includes static evals and unit/regression suites for `check-pack`, `project-memory`, `scan_repo`, `work_graph`, `acceptance_guard`, and `doctor`)
+- `scripts/check-pack.py` — pack validator (includes 46 static evals and 101 unit/regression tests for `check-pack`, `project-memory`, `scan_repo`, `work_graph`, `acceptance_guard`, `doctor`, and `command-center`)
 - `scripts/install-pack.py` — non-overwriting initial installer (`--preset`, `--adapter`, `--navigation`, `--plan-update`); dry run unless `--apply`
 - `docs/reference/pilot.md` — consuming-program pilot evidence and exit criteria

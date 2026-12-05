@@ -140,7 +140,7 @@ Location in an installed product repo: `.agents/skills/project-memory/scripts/wo
 
 Parses OKF v0.3 YAML frontmatter across `docs/**` and `context/*.md` (stdlib-only parser, no `pyyaml`) and cross-checks `.agents/knowledge/records/`:
 
-- **`validate [--strict-okf] [--compact]`:** enforces valid OKF `type` and `status` (skipping `README.md`), checks `sources[].path` existence and warns in `stale_sources` when upstream files changed since recorded `sources[].revision`, warns on expired `stale_after` dates, rejects `status: stable` without human `verified` attestation or with `TBD`/`<placeholder>` text, rejects `x-sdlc-task-status: done` without `x-sdlc-evidence` or with open `S1`/`S2` bugs/blockers, detects `x-sdlc-depends-on` cycles, and checks local Markdown links.
+- **`validate [--strict-okf] [--compact]`:** enforces valid OKF `type` (including `wiki`) and `status` (skipping `README.md`), checks `sources[].path` existence and warns in `stale_sources` both when upstream files changed in Git since recorded `sources[].revision` AND when an upstream source file has uncommitted working-tree edits while the downstream doc/wiki page was not updated, warns on expired `stale_after` dates, rejects `status: stable` without human `verified` attestation or with `TBD`/`<placeholder>` text, rejects `x-sdlc-task-status: done` without `x-sdlc-evidence` or with open `S1`/`S2` bugs/blockers, detects `x-sdlc-depends-on` cycles, and checks local Markdown links.
 - **`next [--track T] [--compact]`:** returns ready tasks whose dependencies are `done` and have no open blockers, flagging `parallel_safe: false` if `x-sdlc-files-to-touch` overlaps an in-flight task on the current branch (for multi-branch parallel teams, use per-task OKF files and short-lived branches synced via `main`).
 - **`coverage [--compact]`:** maps `R-` requirements and `SC-` scenarios in `docs/` to covering and evidence-verified tasks.
 - **`impact <ID> [--compact]`:** performs transitive multi-hop BFS across OKF `sources:` (`PRD → Requirements → Design → Contracts/UI → Tasks`), `R-`/`SC-` coverage, and `x-sdlc-depends-on` for any `x-sdlc-id`, work ID, or path.
@@ -164,7 +164,7 @@ python3 .agents/skills/command-center/scripts/dashboard.py build [--open] [--sin
 python3 .agents/skills/command-center/scripts/dashboard.py serve [--open]
 ```
 
-Includes 7 views (Mission Control & 7-stage SDLC pipeline, Delivery Kanban + SVG task DAG + requirement coverage, Build Log fusing memory & Git-only commits, Bugs/Issues/Questions, Decisions/Conflicts/Lessons, Codebase Map/God Nodes/Stack Boundaries, and a built-in Markdown Docs Vault drawer), dark/light theme toggle, `Cmd+K` / `/` search, 1-click "Copy Prompt" actions, strict secret redaction, and safe DOM rendering.
+Includes 9 views (Mission Control & 7-stage SDLC pipeline + 14-day velocity + active branches, Project Wiki & searchable `BR-*` Business Rules Explorer with offline inline Mermaid SVG rendering, Delivery Kanban + SVG task DAG + expandable Requirements Traceability Matrix, Build Log fusing memory & Git-only commits, Bugs/Issues/Questions, Decisions/Conflicts/Lessons, Quality & Release gates + `shortcut:` tech-debt radar + RAID/Environments/Print-to-PDF, Codebase Map/God Nodes/Stack Boundaries, and a built-in Markdown Docs Vault drawer), dark/light theme toggle, `Cmd+K` / `/` search, 1-click "Copy Prompt" actions, strict secret redaction, and safe DOM rendering.
 
 ---
 
