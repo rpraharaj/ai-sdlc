@@ -84,10 +84,16 @@ def discover_guarded_paths(repo: Path, cli_paths: str | None) -> list[str]:
     agents_md = repo / "AGENTS.md"
     if agents_md.is_file() and not agents_md.is_symlink():
         text = agents_md.read_text(encoding="utf-8", errors="replace")
-        m = re.search(r"Guarded acceptance tests:\s*([^\n]+)", text, re.I)
+        m = re.search(r"Guarded acceptance tests:\**\s*([^\n]+)", text, re.I)
         if m:
-            raw = [tok.strip().strip("`") for tok in m.group(1).split(",") if tok.strip()]
-            raw = [tok for tok in raw if tok.lower() not in {"none", "n/a", "(unknown)"}]
+            line = m.group(1).strip()
+            # Drop trailing explanatory note (e.g. "— comma-separated globs ...")
+            line = re.split(r"\s+(?:—|--)\s+", line, maxsplit=1)[0].strip()
+            bt = re.match(r"^`([^`]+)`$", line)
+            if bt:
+                line = bt.group(1).strip()
+            raw = [tok.strip().strip("`'\" ") for tok in line.split(",") if tok.strip()]
+            raw = [tok for tok in raw if tok and tok.lower() not in {"none", "(none)", "n/a", "(n/a)", "unknown", "(unknown)"}]
             if raw:
                 return [p if p.startswith(":(") else f":(glob){p}" for p in raw]
     return list(DEFAULT_GUARDED)
@@ -130,17 +136,22 @@ def line_violations(path: str, old_text: str, new_text: str) -> list[str]:
     return found
 
 
-def check_repo(repo: Path, base: str, head: str, guarded: list[str],
+def check_repo(repo: Path, base: str, head: str | None, guarded: list[str],
                waived_by: str | None = None) -> GuardResult:
+    target_ref = head or "HEAD"
     try:
         shallow = git(repo, "rev-parse", "--is-shallow-repository").strip() == "true"
-        merge_base = None if shallow else git(repo, "merge-base", base, head).strip()
+        merge_base = None if shallow else git(repo, "merge-base", base, target_ref).strip()
     except (OSError, subprocess.SubprocessError):
         merge_base = None
     if not merge_base:
         raise GuardError(f"cannot diff against base {base!r}; fetch full Git history (fail closed)")
 
-    fields = git(repo, "diff", "--name-status", "-z", "-M", merge_base, head, "--", *guarded).split("\0")
+    diff_args = ["diff", "--name-status", "-z", "-M", merge_base]
+    if head is not None:
+        diff_args.append(head)
+    diff_args.extend(["--", *guarded])
+    fields = git(repo, *diff_args).split("\0")
     checked: list[str] = []
     violations: list[str] = []
     i = 0
@@ -157,7 +168,10 @@ def check_repo(repo: Path, base: str, head: str, guarded: list[str],
                 violations.append(f"{path}: acceptance test deleted without human approval")
             elif status != "A":
                 old_text = git(repo, "show", f"{merge_base}:{path}")
-                new_text = git(repo, "show", f"{head}:{path}")
+                if head is None:
+                    new_text = (repo / path).read_text(encoding="utf-8", errors="replace")
+                else:
+                    new_text = git(repo, "show", f"{head}:{path}")
                 violations.extend(line_violations(path, old_text, new_text))
         checked.append(path)
     return GuardResult(checked=checked, violations=[] if waived_by else violations, waived_by=waived_by)
@@ -169,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     chk = sub.add_parser("check", help="fail on deletion, rename, or weakening of guarded acceptance tests")
     chk.add_argument("--base", required=True, help="base branch or commit SHA")
-    chk.add_argument("--head", default="HEAD")
+    chk.add_argument("--head", default=None, help="optional target commit/ref (defaults to working tree + committed changes)")
     chk.add_argument("--paths", help="comma-separated glob patterns (overrides AGENTS.md Guarded acceptance tests)")
     chk.add_argument("--waived-by", help="explicit human approval/waiver reference from context/decision-rights.md")
     chk.add_argument("--labels", default=os.environ.get("PR_LABELS", ""), help="comma-separated PR labels (qa-approved waives)")

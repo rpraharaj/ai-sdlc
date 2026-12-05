@@ -103,7 +103,7 @@ When you're ready to turn your decisions into a repository, [`shape-idea`](skill
    - Run `git status --short` inside the `ai-sdlc` checkout. If the user downloaded a GitHub ZIP (no `.git` folder), explain in one plain sentence and clone a clean copy of `https://github.com/rpraharaj/ai-sdlc.git` into a temporary/sibling folder instead.
    - Verify the source checkout with `python3 scripts/check-pack.py --structure-only`.
 3. **Choose the right `--preset` and `--adapter` for the user:**
-   - Default to **`--preset starter --navigation`** (28 skills covering Idea → Production, Brownfield Onboarding, and `pack-doctor` with lean prompt overhead). Use `--preset minimal` (19 skills) for minimum token overhead, `--preset engineering` (45 skills) for larger eng/QA teams, or `--preset full` (72 skills) for multi-role enterprise programs.
+   - Default to **`--preset starter --navigation`** (30 skills covering Idea → Production, `DESIGN.md`, logical data modeling, Brownfield Onboarding, and `pack-doctor` with lean prompt overhead). Use `--preset minimal` (19 skills) for minimum token overhead, `--preset engineering` (47 skills) for larger eng/QA teams, or `--preset full` (74 skills) for multi-role enterprise programs.
    - Pass **`--adapter <client>`** matching the current coding tool (`antigravity`, `claude`, `codex`, `copilot`, `cursor`, `gemini`, or `kiro`). Never copy or edit `SKILL.md` bodies into vendor folders.
 4. **Preview first (dry run), confirm, install, and handle pre-existing `AGENTS.md`:**
    - Run: `python3 scripts/install-pack.py "<product_repo>" --preset starter --navigation --adapter <client>`
@@ -184,9 +184,9 @@ python3 scripts/check-pack.py --installed "$product_repo" --expect-navigation
 | Preset | Skills | Per-turn catalog | Included workflows (`--navigation`) | Best for |
 | --- | --- | --- | --- | --- |
 | `--preset minimal` | 19 | ~1,240 tokens | `onboard-repo` | Solo builders wanting minimum prompt overhead with all safety gates & helpers |
-| `--preset starter` *(recommended)* | 28 | ~1,920 tokens | `idea-to-production`, `onboard-repo` | New projects (Idea → Production) and small teams adopting on an existing repo |
-| `--preset engineering` | 45 | ~2,975 tokens | `idea-to-production`, `onboard-repo`, `deliver-slice`, `release-train`, `incident` | Full engineering, QA, security, performance, and release teams |
-| `--preset full` *(default)* | 72 | ~4,525 tokens | All 8 workflows (adds `shape-initiative`, `design-initiative`, `weekly-program`) | Multi-role enterprise programs (PM, BA, Architect, QA, DevOps, PMO) |
+| `--preset starter` *(recommended)* | 30 | ~2,060 tokens | `idea-to-production`, `onboard-repo` | New projects (Idea → Production, including `DESIGN.md` & data model) and small teams adopting on an existing repo |
+| `--preset engineering` | 47 | ~3,115 tokens | `idea-to-production`, `onboard-repo`, `deliver-slice`, `release-train`, `incident` | Full engineering, QA, security, performance, and release teams |
+| `--preset full` *(default)* | 74 | ~4,665 tokens | All 8 workflows (adds `shape-initiative`, `design-initiative`, `weekly-program`) | Multi-role enterprise programs (PM, BA, Architect, QA, DevOps, PMO) |
 
 ### Supported AI coding tools (`--adapter`)
 
@@ -226,7 +226,7 @@ This compares SHA-256 digests against `.agents/ai-sdlc-install.json` and classif
 │              decision-rights, environments}.md + resources.yaml      │
 ├──────────────────────────────────────────────────────────────────────┤
 │  2. Skills (on-demand Agent Skills in .agents/skills/<name>/)        │
-│     72 procedures · 48 OKF artifact templates · 5 stdlib helpers     │
+│     74 procedures · 60 OKF artifact templates · 5 stdlib helpers     │
 ├──────────────────────────────────────────────────────────────────────┤
 │  3. Agent Profiles (9 permission envelopes in agents/)               │
 │     explore · planner · shaper · implementer · reviewer · verifier   │
@@ -263,7 +263,7 @@ All five helpers ship in `.agents/skills/` across **every preset** and support `
 
 ### Enterprise-grade documents (OKF v0.3 aligned)
 
-All 48 durable artifact templates (`docs/**` and `context/*.md`) follow Google's **Open Knowledge Format (OKF v0.3)** ([`docs/reference/document-standard.md`](docs/reference/document-standard.md)):
+All 60 durable artifact and context templates (`docs/**`, `DESIGN.md`, and `context/*.md`) follow Google's **Open Knowledge Format (OKF v0.3)** ([`docs/reference/document-standard.md`](docs/reference/document-standard.md)):
 - **Standard YAML frontmatter:** `type`, `title`, `description`, `status` (`draft | review | stable | deprecated`), `stale_after`, `sources`, `generated`, `verified`, `tags`, and `x-sdlc-*` Task DAG extensions.
 - **Anti-shortcut validation (`work_graph.py validate`):** rejects `status: stable` docs missing human `verified` attestation or containing `TBD` / `<placeholder>`, rejects `done` tasks without `x-sdlc-evidence` or with open `S1`/`S2` bugs, detects DAG cycles, and catches broken links.
 - **Enterprise completeness without bloat:** includes domain rules, permissions, AI governance, tiered risk coverage (`POS`, `NEG/ERR`, `EDGE`, `PERM/ABUSE`, `DATA/STATE`, `COMPAT` + extended categories), Given/When/Then scenarios, and Journey Gap Triage — with `n/a — <reason>` for unused sections on small projects.
@@ -274,14 +274,14 @@ All 48 durable artifact templates (`docs/**` and `context/*.md`) follow Google's
 
 | Location | Contents | Where it is used |
 | --- | --- | --- |
-| [`skills/`](skills/README.md) | 72 skills, 48 OKF artifact templates, and 5 stdlib Python helpers | `.agents/skills/` (filtered by preset) |
+| [`skills/`](skills/README.md) | 74 skills, 60 OKF templates, and 5 stdlib Python helpers | `.agents/skills/` (filtered by preset) |
 | [`context/`](context/README.md) & [`templates/`](templates/consuming-AGENTS.md) | 5 OKF context templates + `resources.yaml` (MCPs, datastores, CLIs, contracts, design systems, sibling repos, artifacts) + auto-routing `AGENTS.md` + `docs/index.md` starter | Filled & certified via `setup-context` (agent-maintained) |
 | [`agents/`](agents/README.md) | 9 permission profiles + 6 [personas](agents/personas/README.md) | Optional (`--navigation`) |
 | [`playbooks/`](playbooks/README.md) | 9 human role guides (PM, BA, Architect, UI, Backend, QA, DevOps, Program/Project Mgr) | Optional (`--navigation`) |
 | [`workflows/`](workflows/README.md) | 8 Markdown workflows with human gates & loop limits | Optional (`--navigation`, filtered by preset) |
 | [`adapters/`](adapters/README.md) | 8 thin client pointer adapters | Optional (`--adapter <client>`) |
 | [`docs/`](docs/README.md) | Architecture, OKF document standard, skill/agent/workflow standards, pilot guide | Reference in source pack |
-| [`scripts/`](scripts/) & [`evals/`](evals/README.md) | Installer, pack validator, 39 static evals, and 87 automated tests | Run from source checkout |
+| [`scripts/`](scripts/) & [`evals/`](evals/README.md) | Installer, pack validator, 44 static evals, and 91 automated tests | Run from source checkout |
 
 ---
 
@@ -306,7 +306,7 @@ All 48 durable artifact templates (`docs/**` and `context/*.md`) follow Google's
 python3 scripts/check-pack.py
 ```
 
-CI ([`.github/workflows/check-pack.yml`](.github/workflows/check-pack.yml)) runs the same command — checking structure, frontmatter, denylist, links, 39 static evals, and 87 tests covering the installer, validator, `memory.py`, `scan_repo.py`, `work_graph.py`, `acceptance_guard.py`, and `doctor.py`.
+CI ([`.github/workflows/check-pack.yml`](.github/workflows/check-pack.yml)) runs the same command — checking structure, frontmatter, denylist, links, 44 static evals, and 91 tests covering the installer, validator, `memory.py`, `scan_repo.py`, `work_graph.py`, `acceptance_guard.py`, and `doctor.py`.
 
 - [docs/README.md](docs/README.md) — full documentation index and [docs/how-to-use.md](docs/how-to-use.md) walkthrough.
 - [docs/reference/pilot.md](docs/reference/pilot.md) — supervised two-client pilot checklist.

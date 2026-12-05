@@ -61,6 +61,8 @@ SOURCE_EXTS = {
 RESOURCE_SECTIONS = {
     "mcps",
     "clis",
+    "package_registries",
+    "stack_boundaries",
     "datastores",
     "apis_and_contracts",
     "design_and_ui",
@@ -70,9 +72,13 @@ RESOURCE_SECTIONS = {
 }
 VALID_RESOURCE_MODES = {"read-only", "draft-only", "write-with-approval", "forbidden"}
 VALID_RESOURCE_TRUST = {"canonical", "reference-only", "stale"}
+VALID_STACK_POLICIES = {"pinned", "latest-lts", "latest-stable"}
+VALID_LICENSE_POLICIES = {"open-source-only", "open-source-first", "commercial-allowed"}
+VALID_YES_NO = {"yes", "no"}
 EMBEDDED_SECRET_RE = re.compile(
     r"(?:"
-    r"(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqp|amqps)://[^/\s:@]+:[^/\s@]+@"
+    r"(?:https?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqp|amqps)://[^/\s:@]+:[^/\s@]+@"
+    r"|_authToken\s*="
     r"|AKIA[0-9A-Z]{16}"
     r"|ghp_[A-Za-z0-9]{36}"
     r"|github_pat_[A-Za-z0-9_]{20,}"
@@ -861,6 +867,15 @@ def check_resources_yaml(root: Path, findings: list[dict[str, str]]) -> None:
             trust = item.get("trust", "")
             if trust and trust not in VALID_RESOURCE_TRUST:
                 schema_errors.append(f"{label}: invalid trust {trust!r} (allowed: {', '.join(sorted(VALID_RESOURCE_TRUST))})")
+            policy = item.get("policy", "")
+            if policy and policy not in VALID_STACK_POLICIES:
+                schema_errors.append(f"{label}: invalid policy {policy!r} (allowed: {', '.join(sorted(VALID_STACK_POLICIES))})")
+            lic_policy = item.get("license_policy", "")
+            if lic_policy and lic_policy not in VALID_LICENSE_POLICIES:
+                schema_errors.append(f"{label}: invalid license_policy {lic_policy!r} (allowed: {', '.join(sorted(VALID_LICENSE_POLICIES))})")
+            pub_allowed = item.get("public_allowed", "")
+            if pub_allowed and pub_allowed.lower() not in VALID_YES_NO:
+                schema_errors.append(f"{label}: invalid public_allowed {pub_allowed!r} (allowed: yes, no)")
 
             if section == "datastores":
                 prod_rule = item.get("prod_rule", "").strip().lower()

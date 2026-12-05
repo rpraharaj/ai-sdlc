@@ -367,6 +367,49 @@ class DoctorTests(unittest.TestCase):
         code2, report2 = self.run_doctor("check")
         self.assertEqual(code2, 0, report2)
 
+    def test_resources_yaml_validates_stack_boundaries_and_private_registries(self) -> None:
+        (self.repo / "context").mkdir(exist_ok=True)
+        # Valid pinned enterprise stack + private registry (no secrets)
+        (self.repo / "context/resources.yaml").write_text(
+            "version: 1\n"
+            "package_registries:\n"
+            "  - ecosystem: npm\n"
+            "    name: corp-artifactory\n"
+            "    url: https://artifactory.example.internal/npm/\n"
+            "    public_allowed: no\n"
+            "stack_boundaries:\n"
+            "  - component: java\n"
+            "    version: \"17 LTS\"\n"
+            "    policy: pinned\n"
+            "    license_policy: open-source-first\n"
+            "    audit_command: mvn dependency-check:check\n",
+            encoding="utf-8",
+        )
+        _, ok_rep = self.run_doctor("check")
+        res_findings = [f for f in ok_rep["findings"] if f["id"].startswith("RESOURCES_")]
+        self.assertEqual(res_findings, [], ok_rep)
+
+        # Invalid enums + embedded credentials in registry URL must fail (Tier 1 + Tier 2)
+        (self.repo / "context/resources.yaml").write_text(
+            "version: 1\n"
+            "package_registries:\n"
+            "  - ecosystem: npm\n"
+            "    url: https://ci-user:topsecret123@artifactory.example.internal/npm/\n"
+            "    public_allowed: maybe\n"
+            "stack_boundaries:\n"
+            "  - component: angular\n"
+            "    policy: yolo\n"
+            "    license_policy: anything-goes\n",
+            encoding="utf-8",
+        )
+        code_bad, bad_rep = self.run_doctor("check")
+        self.assertEqual(code_bad, 1)
+        self.assertEqual(bad_rep["status"], "blocked")
+        by_id = {f["id"]: f for f in bad_rep["findings"]}
+        self.assertIn("RESOURCES_SECRET_DETECTED", by_id)
+        self.assertEqual(by_id["RESOURCES_SECRET_DETECTED"]["tier"], "tier2")
+        self.assertIn("RESOURCES_YAML_INVALID", by_id)
+
 
 if __name__ == "__main__":
     unittest.main()

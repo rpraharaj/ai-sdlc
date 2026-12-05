@@ -15,6 +15,9 @@ Use two-space indentation, flat list items (`- key: value`), and keep values sin
 
 - Allowed `mode`: `read-only` | `draft-only` | `write-with-approval` | `forbidden`
 - Allowed `trust`: `canonical` | `reference-only` | `stale`
+- Allowed `policy` (`stack_boundaries`): `pinned` | `latest-lts` | `latest-stable`
+- Allowed `license_policy`: `open-source-only` | `open-source-first` | `commercial-allowed`
+- Allowed `public_allowed` (`package_registries`): `yes` | `no`
 
 ```yaml
 version: 1
@@ -38,6 +41,26 @@ clis:
     command: make seed-dev
     mode: write-with-approval
     when: Populate anonymized fixture data in a local dev database
+
+package_registries:
+  - ecosystem: npm
+    name: corp-artifactory
+    url: https://artifactory.example.internal/artifactory/api/npm/npm-virtual/
+    public_allowed: no
+    notes: Auth stays in local ~/.npmrc or CI secret store — never here
+
+stack_boundaries:
+  - component: node
+    version: "20.x LTS"
+    policy: pinned
+    license_policy: open-source-first
+    audit_command: npm audit --audit-level=high
+    notes: Enterprise LTS boundary; major upgrades require an ADR
+  - component: "@angular/core"
+    version: "17.3.x"
+    policy: pinned
+    license_policy: open-source-first
+    notes: Stay on Angular 17 until planned platform migration
 
 datastores:
   - name: primary-db

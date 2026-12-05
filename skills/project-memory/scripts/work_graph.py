@@ -15,6 +15,7 @@ import argparse
 import datetime
 import json
 import re
+import subprocess
 import sys
 from collections import defaultdict, deque
 from pathlib import Path, PurePosixPath
@@ -22,7 +23,8 @@ from urllib.parse import unquote, urlsplit
 
 
 VALID_TYPES = {
-    "prd", "requirements", "feature-spec", "architecture", "design", "decision",
+    "vision", "prd", "requirements", "feature-spec", "architecture", "design",
+    "design-system", "data-model", "threat-model", "guidelines", "decision",
     "contract", "nfr", "task", "task-batch", "runbook", "rollback", "evaluation",
     "context", "index", "discover", "qa", "govern", "handoff", "concept", "metric",
 }
@@ -46,6 +48,22 @@ PLACEHOLDER_RE = re.compile(
 REQ_ID_RE = re.compile(r"^ {0,3}\|\s*(R-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)\s*\|", re.M)
 SC_ID_RE = re.compile(r"@(SC-\d+)\b")
 ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
+GIT_SHA_RE = re.compile(r"^[0-9a-f]{7,40}$", re.I)
+
+
+def git_file_head(root: Path, rel_path: str, cache: dict[str, str | None]) -> str | None:
+    if rel_path in cache:
+        return cache[rel_path]
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "log", "-n", "1", "--format=%H", "--", rel_path],
+            capture_output=True, text=True, timeout=5,
+        )
+        sha = proc.stdout.strip() if proc.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        sha = ""
+    cache[rel_path] = sha or None
+    return cache[rel_path]
 
 
 def strip_code_and_comments(text: str) -> str:
@@ -206,6 +224,8 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
     errors: list[str] = []
     warnings: list[str] = []
     stale_docs: list[dict] = []
+    stale_sources: list[dict] = []
+    git_sha_cache: dict[str, str | None] = {}
     docs: dict[str, dict] = {}
     tasks: dict[str, dict] = {}
     by_sdlc_id: dict[str, str] = {}
@@ -218,9 +238,14 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
         for p in sorted(base.rglob("*.md")):
             if p.is_symlink() or not p.is_file():
                 continue
+            if p.name == "README.md":
+                continue
             if any(part.startswith(".") for part in p.relative_to(root).parts):
                 continue
             md_files.append(p)
+    root_design_md = root / "DESIGN.md"
+    if root_design_md.is_file() and not root_design_md.is_symlink():
+        md_files.append(root_design_md)
 
     for path in md_files:
         rel = posix_rel(path, root)
@@ -273,6 +298,39 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
             resolved = (path.parent / unquote(parsed.path)).resolve()
             if not resolved.is_relative_to(root.resolve()) or not resolved.exists():
                 errors.append(f"{rel}: broken link {target}")
+
+        # Validate OKF `sources:` paths and check upstream revision freshness
+        for src in (meta.get("sources") or []):
+            if isinstance(src, dict):
+                src_path = str(src.get("path") or "").strip()
+                src_rev = str(src.get("revision") or "").strip()
+            elif isinstance(src, str):
+                src_path = src.strip()
+                src_rev = ""
+            else:
+                continue
+            if (
+                not src_path
+                or src_path.startswith(("<", "http://", "https://", "waived:"))
+                or src_path.lower() in {"none", "n/a", "unknown"}
+            ):
+                continue
+            resolved_src = (root / src_path).resolve()
+            if not resolved_src.is_relative_to(root.resolve()) or not resolved_src.exists():
+                errors.append(f"{rel}: missing source path {src_path}")
+                continue
+            if src_rev and GIT_SHA_RE.fullmatch(src_rev):
+                latest_sha = git_file_head(root, src_path, git_sha_cache)
+                if latest_sha and not (latest_sha.startswith(src_rev) or src_rev.startswith(latest_sha)):
+                    stale_sources.append({
+                        "doc": rel,
+                        "source": src_path,
+                        "recorded_revision": src_rev,
+                        "current_revision": latest_sha[:12],
+                    })
+                    warnings.append(
+                        f"{rel}: source {src_path} changed since recorded revision {src_rev} (now {latest_sha[:12]})"
+                    )
 
         sdlc_id = meta.get("x-sdlc-id")
         if isinstance(sdlc_id, str) and sdlc_id and not sdlc_id.startswith("<"):
@@ -346,6 +404,7 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
         "blocked_by": dict(blocked_by),
         "severe_bugs": dict(severe_bugs),
         "stale_docs": stale_docs,
+        "stale_sources": stale_sources,
         "errors": sorted(errors),
         "warnings": sorted(warnings),
     }
@@ -435,16 +494,59 @@ def compute_coverage(bundle: dict) -> dict:
 def compute_impact(bundle: dict, query: str) -> dict:
     tasks = bundle["tasks"]
     docs = bundle["docs"]
-    matched_docs = [
-        rel for rel, d in sorted(docs.items())
+
+    # Build transitive doc dependency adjacency via OKF `sources`
+    doc_downstream: dict[str, set[str]] = defaultdict(set)
+    for rel, d in docs.items():
+        for s in (d["meta"].get("sources") or []):
+            spath = s.get("path") if isinstance(s, dict) else (s if isinstance(s, str) else "")
+            if spath:
+                doc_downstream[spath].add(rel)
+
+    seed_docs = {
+        rel for rel, d in docs.items()
         if query in {rel, d["meta"].get("x-sdlc-id"), d["meta"].get("x-sdlc-work")}
-        or any(isinstance(s, dict) and s.get("path") == query for s in (d["meta"].get("sources") or []))
-    ]
-    # BFS downstream tasks depending on query or covering query
-    seeds = {
-        tid for tid, t in tasks.items()
-        if tid == query or t["path"] == query or query in t["covers"] or t["work"] == query
+        or any(
+            (s.get("path") if isinstance(s, dict) else s) == query
+            for s in (d["meta"].get("sources") or [])
+        )
     }
+    matched_docs: set[str] = set(seed_docs)
+    dq = deque(sorted(seed_docs))
+    while dq:
+        cur_doc = dq.popleft()
+        cur_id = docs.get(cur_doc, {}).get("meta", {}).get("x-sdlc-id")
+        next_docs = set(doc_downstream.get(cur_doc, ()))
+        if cur_id:
+            next_docs |= set(doc_downstream.get(cur_id, ()))
+        for nxt in sorted(next_docs):
+            if nxt not in matched_docs:
+                matched_docs.add(nxt)
+                dq.append(nxt)
+
+    # Collect requirement/scenario IDs declared inside matched docs so tasks covering them are seeded too
+    matched_req_ids: set[str] = {query}
+    for rel in matched_docs:
+        body = docs.get(rel, {}).get("body", "")
+        matched_req_ids.update(REQ_ID_RE.findall(body))
+        matched_req_ids.update(SC_ID_RE.findall(body))
+
+    # BFS downstream tasks depending on query, living in matched_docs, or covering matched requirements/scenarios
+    seeds = set()
+    for tid, t in tasks.items():
+        cover_tokens = set()
+        for item in t["covers"]:
+            cover_tokens.add(item)
+            cover_tokens.add(item.rsplit(".", 1)[-1].rsplit("#", 1)[-1])
+        if (
+            tid == query
+            or t["path"] == query
+            or t["path"] in matched_docs
+            or t["work"] == query
+            or bool(cover_tokens & matched_req_ids)
+        ):
+            seeds.add(tid)
+
     adj: dict[str, list[str]] = defaultdict(list)
     for tid, t in tasks.items():
         for dep in t["depends_on"]:
@@ -459,7 +561,7 @@ def compute_impact(bundle: dict, query: str) -> dict:
                 q.append(nxt)
     return {
         "query": query,
-        "matched_docs": matched_docs,
+        "matched_docs": sorted(matched_docs),
         "downstream_tasks": [tasks[tid] for tid in sorted(downstream)],
     }
 
@@ -522,6 +624,7 @@ def main() -> int:
             "docs_checked": len(bundle["docs"]),
             "tasks_checked": len(bundle["tasks"]),
             "stale_docs": bundle["stale_docs"],
+            "stale_sources": bundle["stale_sources"],
             "warnings": bundle["warnings"],
             "errors": bundle["errors"],
         }

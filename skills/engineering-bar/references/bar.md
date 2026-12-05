@@ -4,7 +4,7 @@ Walk each section on the **current diff**. Pass, fail, or n/a.
 
 ## How to load
 
-Other skills load `../engineering-bar/SKILL.md`, then this file.
+Other skills load `../engineering-bar/SKILL.md`, then this file. Also read `docs/engineering/dev-guidelines.md` (and `DESIGN.md` if UI, `docs/data/logical-model.md` if DB) when present in the consuming repo.
 
 ## Secret files
 
@@ -13,85 +13,97 @@ Fail commit and ready-to-merge if the change adds:
 - `.env`, `.env.*` except a tracked `.env.example`
 - private keys, `*.pem`, `*.p12`, `id_rsa`, `id_ed25519`
 - credential files, keystores, dumped tokens
-- secrets pasted into otherwise-normal files
+- secrets pasted into otherwise-normal files or exposed via public client env prefixes
 
 ## Defaults when AGENTS.md is missing
 
 - Do not claim tests, types, lint, or builds passed unless this session ran the command and captured the output.
 - Do not commit secrets.
 - Match this repository. Do not introduce a new stack, formatter, or test runner.
-- Smallest change. Prefer reuse, stdlib, and native platform features. No drive-by refactors.
+- Smallest complete change. Prefer reuse, house components, stdlib, and native platform features. No drive-by refactors.
 - Do not force-push shared branches. Do not amend other people's commits.
 - Do not delete or skip a failing test to get a green run.
 
 ## Correctness
 
-- Acceptance checks from `shape-work` (if any) are met, or the task is not done.
-- Happy path, edge cases, and error paths this change can hit are handled.
+- Acceptance checks from `shape-work` / task spec (if any) are met, or the task is not done.
+- Happy path, edge cases (empty, zero, boundaries, time zones), and error paths this change can hit are handled.
 - No empty `catch` / swallowed rejection / ignored error return.
+- Code moved or merged keeps its original error handling and validation.
+- All affected callers, tests, fixtures, config, and exports are updated (lazy about the solution, never about the change itself).
 
-## Minimum path
+## Minimum path & reusability
 
-Stop at the first rung that holds: Need? Already here? Stdlib? Native platform? Already installed? One line? Only then write the minimum.
+Stop at the first rung that holds: Need? Already here (check `docs/engineering/dev-guidelines.md` Reusable Primitives Registry)? House component or stdlib/native platform (**a house component beats a native widget**)? Already installed? Clear one-liner (not cryptic)? Only then write the minimum code that works.
 
-**Never cut** to win a smaller diff: validation at trust boundaries, error handling that prevents data loss, authorization, secret handling, or accessibility of new interactive UI.
-
-If you accept a known ceiling, say the ceiling and the trigger to revisit.
+- **Eliminate boilerplate, avoid premature abstraction:** centralize cross-cutting concerns (auth, validation, error mapping, logging, fetch/API clients, tenant query scopes) in shared middleware/primitives rather than copy-pasting across handlers or components; never build speculative factories/wrappers for a single caller.
+- **Agent-readable reusable code:** explicit typed inputs/outputs at module boundaries, flat guard-clause control flow, zero magic constants, and a 1-line intent/invariant docstring on new exported reusable helpers (registered in `docs/engineering/dev-guidelines.md` when present).
+- **Never cut** to win a smaller diff: validation at trust boundaries, error handling that prevents data loss, authorization, secret handling, or accessibility of new interactive UI.
+- **Explicit debt markers:** if you accept a known ceiling, mark it in code as `shortcut: <the limit>, <when to upgrade>` (and summarize it in the report).
 
 ## Change hygiene
 
-- Smallest diff after Minimum path.
+- Smallest complete diff after Minimum path.
 - No unused code, commented-out blocks, or unrelated cleanup.
-- No interface/factory/config for a single implementation or a value that never changes.
+- No interface/factory/config/type-conversion wrapper for a single implementation or a value that never changes; keep values in the form the platform already gives you.
 
 ## Structure
 
-- Logic lives in the layer that already owns that concept.
-- Do not grow a hard-to-scan file when a split is obvious.
+- Logic lives in the layer that already owns that concept (thin handlers, pure services, thin repositories; presentational primitives separated from feature containers).
+- Split by job, never by line count — do not grow a function/component that mixes unrelated jobs, and do not extract single-use helpers solely to shrink line count.
 - Do not add a flag that turns one function into two programs.
 
-## Failure
+## Failure & external integrations
 
-- I/O has a timeout or this repo's equivalent.
-- Retries are bounded and safe to repeat, or there are no retries.
-- Failures carry enough context to debug and never carry secrets.
+- Every I/O or external API call has an explicit timeout (and cancellation propagation where supported).
+- Retries are bounded (backoff + jitter) and applied **only** on idempotent transient failures (`429`, `502–504`, timeout), with `Idempotency-Key` on mutations — never on `4xx` validation/auth errors.
+- Each third-party API/SDK is wrapped in one typed Anti-Corruption Layer client (not raw `fetch`/SDK calls scattered across business logic).
+- Webhooks verify signatures on raw bytes, check replay windows, and deduplicate by `event_id`; failures carry debug context and never secrets.
 
-## Data
+## Data & database queries
 
-- Input is validated where it enters.
-- Schema and public contract changes are expand, then deploy, then contract — not both in one step.
-- Lists, pages, and jobs are bounded.
+- Untrusted input is validated at entry; response DTOs are explicitly allowlisted (never return raw DB/ORM entities).
+- Queries are 100% parameterized; dynamic `ORDER BY`/filter columns are allowlisted; no `SELECT *` in app code.
+- Tenant isolation (`tenant_id`) and soft-delete filters are enforced through a centralized repository scope helper when multi-tenant.
+- **Never hold a DB transaction open across external HTTP/network calls.** Contested state/balance updates use optimistic or row locks.
+- Schema, public contract, cache key, session, and queue/event payload changes stay backward-compatible for **N-1 / N rolling-deploy coexistence** (expand, then deploy, then contract — not both in one step).
+- Money uses integer minor units or fixed-point `Decimal` (never binary floats); timestamps stored in UTC with separate IANA timezones for calendar dates.
+- Lists, pages, and jobs are bounded with hard upper limits (cursor/keyset pagination for large tables).
 
 ## Security (this delta only)
 
-- New reachable surface has authorization, not only authentication, if this repo uses auth.
-- Untrusted input stays untrusted.
+- New reachable surface has deny-by-default authorization (not only authentication); actor/tenant derived from verified session/token, never client payload.
+- Untrusted input stays untrusted (no unsanitized HTML injection, SQLi, path traversal, outbound SSRF to private/metadata IPs, or unverified file uploads served inline on app origin).
+- New or updated packages obey `context/resources.yaml` (`package_registries`, `stack_boundaries`, license policy, lockfile pin, and low-CVE audit).
 - Secrets are not in source, logs, client bundles, or fixtures.
 
 ## Performance (guard)
 
-- No new query/RPC inside a loop (N+1).
-- No unbounded work on a request or UI path.
+- No new query/RPC inside a loop (N+1); bulk writes batched.
+- No unbounded work on a request or UI path; new hot `WHERE`/`JOIN`/`ORDER BY` queries backed by indexes.
 - No accidental full-collection scan.
-- No huge eager import on a hot route.
+- No huge eager import on a hot route; lists >100 rows paginated or virtualized.
 
-Do not optimize without a measurement unless the diff clearly adds one of the above. Guess-caching is a fail.
+Judge scale against the repo's expected load (do not optimize without a measurement unless the diff clearly adds one of the above; guess-caching is a fail).
 
-## UI
+## UI & modern web
 
 When the diff adds or changes interactive UI:
 
-- New controls have an accessible name, are keyboard-reachable, and are not unreadable.
-- No layout jump from images/embeds/fonts with no reserved size.
-- Empty, error, and loading states the change can hit are handled.
+- Follows `DESIGN.md` / house primitives first; otherwise native web platform (`<dialog>`, `<details>`, `Intl.*`, native forms) before new JS deps.
+- Calls backend through the shared typed API layer; cancels stale async requests (`AbortController` / query keys); locks double-submits.
+- New controls have an accessible name, are keyboard-reachable, have visible focus, and meet contrast targets.
+- No layout jump from images/embeds/fonts/skeletons with no reserved size.
+- Empty, loading, error, and partial-failure states the change can hit are handled; filters/tabs/pagination live in URL state where appropriate.
 
 Walk-through is `verify-ui`.
 
 ## Operability
 
-- A new failure mode is visible with whatever this repo already uses.
+- A new failure mode is visible with whatever this repo already uses (structured logs + correlation ID; never attach unbounded high-cardinality IDs as metric labels; bound AI/LLM token and spend loops).
+- Sensitive mutations record an immutable audit trail when required; risky features sit behind kill-switch flags with an expiry date.
 - Risky behavior has a rollback sentence you can say out loud.
-- Docs, types, or generated clients this change made wrong are updated in the same work.
+- Docs, types, Reusable Primitives Registry, or generated clients this change made wrong are updated in the same work.
 
 ## Output
 

@@ -16,7 +16,7 @@ x-sdlc-work: "<work-or-issue-id>"
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent scores.
 
-- **Status:** draft | review | accepted
+- **Status:** draft | review | stable | deprecated
 - **Author:** <names or "this session">
 - **Method:** RICE / WSJF / user-stated / mixed — fields only when sourced
 

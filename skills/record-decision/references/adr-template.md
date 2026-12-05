@@ -17,7 +17,7 @@ x-sdlc-work: "<work-or-issue-id>"
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent the choice.
 
-- **Status:** proposed | accepted | superseded by <id>
+- **Status:** draft | review | stable | deprecated (ADR: proposed | accepted | superseded by <id>)
 - **Date:** <YYYY-MM-DD>
 - **Deciders:** <authorized human names or unassigned>
 - **Related:** <PRD / architecture / design / other ADR paths, or none>

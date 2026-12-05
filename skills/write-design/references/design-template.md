@@ -9,6 +9,7 @@ generated:
   by: "this-session"
   at: "<YYYY-MM-DD>"
 verified: []
+x-sdlc-id: "DES-<AREA>-01"
 x-sdlc-work: "<work-or-issue-id>"
 ---
 

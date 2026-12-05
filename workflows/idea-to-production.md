@@ -18,10 +18,20 @@ Adopting this pack in an existing complex codebase — use `onboard-repo` first.
 
 ## Outputs
 
-- Idea brief and certified `context/*.md` (including `solo-small-team` or `enterprise-multi-role` governance)
-- PRD (plus optional requirements/design/tasks for multi-slice scopes)
+- Idea brief (plus `docs/discover/vision.md` for multi-PRD enterprise products) and certified `context/*.md` + `context/resources.yaml`
+- PRD (plus adaptive Tier M/L artifacts: `requirements`, `architecture`, `DESIGN.md`, `docs/data/logical-model.md`, `docs/security/threat-model.md`, `design`, `contracts`, `docs/engineering/dev-guidelines.md`, and `dev-tasks`)
 - Runnable scaffold, tested slices, Ready-to-merge evidence
 - Minimal CI/CD & release path, rollback plan, release notes, and human-approved release
+
+## Adaptive project depth (recommend once — never bury small builds)
+
+Infer the right depth from the user's scope and confirm in one plain-English line during Step 1–2:
+
+| Tier | Best for | Recommended artifact chain |
+| --- | --- | --- |
+| **Tier S — Solo / Quick MVP** | Single-purpose CLI, script, or tiny MVP | `shape-idea` → `setup-context` → `write-prd` → `write-design-system` *(if UI)* → `start-project` → `shape-work` → `deliver-slice` → `setup-ci-cd` → `plan-rollback` |
+| **Tier M — Full-Stack App** | Frontend + backend + API + database | Adds `write-requirements`, `write-design-system` (`DESIGN.md`), `write-data-model` (`docs/data/logical-model.md`), `write-design`, `docs/engineering/dev-guidelines.md`, and `write-dev-tasks` |
+| **Tier L — Complex / Regulated Enterprise** | Multi-service, multi-PRD, external integrations, compliance | Full OKF bundle: adds `docs/discover/vision.md`, `write-architecture`, living `docs/security/threat-model.md`, `write-nfr` (Web/API perf budgets), integration contracts, `classify-data`, ADRs, `write-test-plan`, observability, and runbooks |
 
 ## Steps
 
@@ -35,33 +45,39 @@ Adopting this pack in an existing complex codebase — use `onboard-repo` first.
    Agent profile: `shaper`
    Stop if: problem or yes/no success checks are invented
 4. **Human gate:** Owner / product manager confirms the PRD problem, non-goals, and success checks for this revision per `context/decision-rights.md`.
-5. Skill: `write-requirements` (optional for a small solo MVP; required for multi-role initiatives)
+5. Skill: `write-requirements` (optional for Tier S; recommended for Tier M/L multi-role initiatives)
    Agent profile: `shaper`
    Stop if: PRD approval is missing or Must vs Should is invented
-6. Skill: `write-design` (and `write-architecture` / `record-decision` when system boundaries or irreversible choices exist; optional for a single-slice MVP)
+6. Skill: `write-design-system` (when the product has a web/mobile/desktop UI — produces `DESIGN.md` / `docs/ui/design-system.md` with tokens, primitives, and low-fi wireframes; skip for headless APIs/CLIs)
+   Agent profile: `planner`
+   Stop if: aesthetic direction or component library was invented without human confirmation
+7. Skill: `write-data-model` (when the product persists domain entities — produces `docs/data/logical-model.md` with ERD, tenancy, state machines, indexes, and caching; skip for stateless tools)
+   Agent profile: `planner`
+   Stop if: multi-tenancy or owning datastore is undecided
+8. Skill: `write-design` (plus `write-architecture`, `record-decision`, integration contracts, living `docs/security/threat-model.md`, and `write-nfr` performance budgets for Tier L; optional for a single-slice Tier S MVP)
    Agent profile: `planner`
    Stop if: product why is still open
-7. **Human gate:** Owner / architect approves the approach and stack choice per `context/decision-rights.md`.
-8. Skill: `start-project`
-   Agent profile: `implementer`
-   Stop if: the user has not chosen the stack
-9. Skill: `write-dev-tasks` (use `shape-work` instead when there is only one slice)
-   Agent profile: `planner`
-   Stop if: tasks lack yes/no acceptance checks
-10. Skill: `implement-change` (repeat per slice with `write-tests`, `verify-ui` if UI, and `review-change` — or follow `deliver-slice`)
+9. **Human gate:** Owner / architect approves the approach, visual/data direction, and stack choice per `context/decision-rights.md`.
+10. Skill: `start-project` (also offers `docs/engineering/dev-guidelines.md` for Tier M/L repos)
+    Agent profile: `implementer`
+    Stop if: the user has not chosen the stack
+11. Skill: `write-dev-tasks` (use `shape-work` instead when there is only one slice)
+    Agent profile: `planner`
+    Stop if: tasks lack yes/no acceptance checks
+12. Skill: `implement-change` (repeat per slice with `write-tests`, `verify-ui` if UI, and `review-change` — or follow `deliver-slice`)
     Agent profile: `implementer`
     Stop if: checks are claimed passing without command output
-11. Skill: `ready-to-merge`
+13. Skill: `ready-to-merge`
     Agent profile: `verifier`
     Stop if: any required check is failed, unknown, or not run without an authorized waiver
-12. Skill: `setup-ci-cd` (when no CI or release path exists yet)
+14. Skill: `setup-ci-cd` (when no CI or release path exists yet)
     Agent profile: `implementer`
     Stop if: the user has not chosen a CI provider or deployment target, or if a command would spend money
-13. Skill: `plan-rollback` (plus `ship-notes` and `write-runbook` for production services)
+15. Skill: `plan-rollback` (plus `ship-notes` and `write-runbook` for production services)
     Agent profile: `releaser`
     Stop if: no spoken rollback sentence exists
-14. **Human gate:** Named go-live owner signs off on the exact release revision, target environment, Ready evidence, and rollback plan per `context/decision-rights.md`.
-15. Skill: `cut-release`
+16. **Human gate:** Named go-live owner signs off on the exact release revision, target environment, Ready evidence, and rollback plan per `context/decision-rights.md`.
+17. Skill: `cut-release`
     Agent profile: `releaser`
     Stop if: go/no-go is unsigned or production execution belongs to a human
 

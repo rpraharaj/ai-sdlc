@@ -1,14 +1,15 @@
 ---
 name: write-opportunity
 description: >
-  Write a 1-2 page opportunity brief — problem, evidence, bets, non-goals,
-  and the ask. Use when the user wants an opportunity brief, a pitch, or a
-  problem statement. Do not write a PRD, requirements,
-  or product code.
+  Write a 1-2 page opportunity brief (for a single initiative) OR a product
+  vision document (docs/discover/vision.md, for a multi-PRD product) covering
+  problem, evidence, principles, bets, non-goals, and the ask. Use when the
+  user wants a vision doc, opportunity brief, pitch, or problem statement.
+  Do not write a PRD, requirements, or product code.
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.1.0"
+  version: "0.2.0"
   stage: "10-discover"
 ---
 
@@ -49,8 +50,10 @@ Use [project memory](../project-memory/SKILL.md) to recall prior idea-brief answ
 
 1. Read `AGENTS.md` if present. Read `context/` files it points at. Use terms as the glossary defines them.
 2. Find the home: first existing `docs/discover/`, a path `AGENTS.md` names, or offer to create `docs/discover/`.
-3. Name the file like existing briefs. If none, `docs/discover/YYYY-MM-DD-<slug>.md`.
-4. Open [references/opportunity-template.md](references/opportunity-template.md). Copy every heading. Write `n/a` when unused. Do not add sections.
+3. Choose the right template:
+   - **Single initiative (default):** name the file `docs/discover/YYYY-MM-DD-<slug>.md` and open [references/opportunity-template.md](references/opportunity-template.md).
+   - **Multi-PRD product vision:** name the file `docs/discover/vision.md` and open [references/vision-template.md](references/vision-template.md).
+4. Copy every heading. Write `n/a — <reason>` when unused. Do not invent sections or market numbers.
 5. Fill only from the user and files you read:
    - **Problem** is a hurt, not a feature.
    - **Evidence** names sources (path, ticket id, quote). No source → `unknown`, not a story.
@@ -61,8 +64,8 @@ Use [project memory](../project-memory/SKILL.md) to recall prior idea-brief answ
 
 ## Output
 
-- Path: `docs/discover/YYYY-MM-DD-<slug>.md` (or the existing discover home)
-- Template: `references/opportunity-template.md`
+- Path: `docs/discover/YYYY-MM-DD-<slug>.md` (opportunity brief) or `docs/discover/vision.md` (multi-PRD product vision)
+- Template: `references/opportunity-template.md` or `references/vision-template.md`
 
 ## Quality bar
 

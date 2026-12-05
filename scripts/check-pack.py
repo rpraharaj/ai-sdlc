@@ -72,6 +72,8 @@ CORE = [
     "shape-work",
     "write-dev-tasks",
     "write-architecture",
+    "write-design-system",
+    "write-data-model",
     "write-design",
     "record-decision",
     "explore-codebase",

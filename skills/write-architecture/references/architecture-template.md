@@ -10,6 +10,7 @@ generated:
   by: "this-session"
   at: "<YYYY-MM-DD>"
 verified: []
+x-sdlc-id: "ARCH-<AREA>-01"
 x-sdlc-work: "<work-or-issue-id>"
 ---
 

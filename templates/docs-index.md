@@ -22,6 +22,7 @@ Entry point for humans and AI agents navigating this repository's documentation.
 
 ## Product & specification chain
 
+- **Product vision (multi-PRD, optional):** `docs/discover/vision.md`
 - **Discovery & idea briefs:** `docs/discover/`
 - **Product requirements (PRDs):** `docs/prd/`
 - **Requirements & feature specs:** `docs/requirements/`
@@ -37,6 +38,8 @@ Entry point for humans and AI agents navigating this repository's documentation.
 - **Non-functional requirements (NFRs):** `docs/nfr/`
 - **Living threat model (optional):** `docs/security/threat-model.md`
 - **Living logical data model (optional):** `docs/data/logical-model.md`
+- **Visual design system & wireframes (optional):** `DESIGN.md` (or `docs/ui/design-system.md`)
+- **Engineering & web dev guidelines (optional):** `docs/engineering/dev-guidelines.md`
 
 ## Delivery, QA & operations
 

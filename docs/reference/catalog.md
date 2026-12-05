@@ -34,6 +34,8 @@ Legend:
 | Skill | Wave | Primary users | Produces |
 | --- | --- | --- | --- |
 | `write-architecture` | Core | Architect | Durable system shape |
+| `write-design-system` | Core | UI, product, architect | Product-wide visual design system, tokens, primitives & wireframes (`DESIGN.md`) |
+| `write-data-model` | Core | Architect, backend | Living logical data model, ERD, tenancy, state machines, indexes & caching (`docs/data/logical-model.md`) |
 | `write-design` | Core | Architect, tech lead | How this initiative is built |
 | `record-decision` | Core | Architect | One-page ADR |
 | `write-nfr` | 1 | Architect, BA, DevOps | Measurable NFRs or explicit `unknown` |
@@ -50,7 +52,6 @@ Legend:
 | --- | --- | --- | --- |
 | `explore-codebase` | Core | anyone | Repo map / AGENTS.md updates |
 | `onboard-codebase` | Core | anyone adopting on an existing repo | Deterministic codebase graph, God Nodes, baseline evaluation, and context drafts |
-| `onboard-codebase` | Core | anyone adopting pack in an existing repo | Deterministic codebase graph, baseline evaluation, context drafts |
 | `explain-code` | Core | anyone | How a path works |
 | `implement-change` | Core | UI, backend | The change |
 | `write-tests` | Core | implementer, QA | Tests at public seams |

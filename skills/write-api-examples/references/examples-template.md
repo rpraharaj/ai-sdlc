@@ -16,7 +16,7 @@ x-sdlc-work: "<work-or-issue-id>"
 
 Keep every heading. Write `n/a` when a section does not apply. Do not add fields.
 
-- **Status:** draft | review | accepted
+- **Status:** draft | review | stable | deprecated
 - **Date:** <YYYY-MM-DD>
 - **Contract:** <path>
 - **Normative?** no (illustrative) | yes (human said so)

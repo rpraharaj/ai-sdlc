@@ -97,6 +97,36 @@ class AcceptanceGuardTests(unittest.TestCase):
             self.assertEqual(res.returncode, 1)
             self.assertIn("fail closed", res.stderr)
 
+    def test_agents_md_bold_markdown_and_uncommitted_edits_are_guarded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.init_repo(Path(tmp))
+            # Use the exact bold Markdown format from templates/consuming-AGENTS.md
+            (repo / "custom_specs").mkdir()
+            (repo / "custom_specs/checkout.spec.py").write_text("def test_pay():\n    assert 1 == 1\n", encoding="utf-8")
+            (repo / "AGENTS.md").write_text(
+                "- **Guarded acceptance tests:** `custom_specs/**, e2e/qa/**` — comma-separated globs\n",
+                encoding="utf-8",
+            )
+            git(repo, "add", ".")
+            git(repo, "commit", "-m", "add custom guarded path in AGENTS.md")
+            git(repo, "checkout", "-b", "uncommitted-cheat")
+
+            # Uncommitted weakening (not yet committed to HEAD) must still be caught!
+            (repo / "custom_specs/checkout.spec.py").write_text("def test_pay():\n    assert True\n", encoding="utf-8")
+            res = run_guard(repo, "check", "--base", "main")
+            self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+            self.assertIn("custom_specs/checkout.spec.py", res.stderr)
+
+            # Default `(none)` line from template falls back to DEFAULT_GUARDED cleanly
+            (repo / "AGENTS.md").write_text(
+                "- **Guarded acceptance tests:** `(none)` — comma-separated globs checked by `acceptance_guard.py` (e.g. `tests/acceptance/**, e2e/qa/**`)\n",
+                encoding="utf-8",
+            )
+            (repo / "tests/acceptance/test_checkout.py").unlink()
+            res2 = run_guard(repo, "check", "--base", "main")
+            self.assertEqual(res2.returncode, 1, res2.stdout + res2.stderr)
+            self.assertIn("tests/acceptance/test_checkout.py: acceptance test deleted", res2.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

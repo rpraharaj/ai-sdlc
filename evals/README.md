@@ -10,7 +10,7 @@ python3 scripts/check-evals.py
 
 ## What is automated
 
-- **Static eval cases (`evals/cases.json`, 39 cases):**
+- **Static eval cases (`evals/cases.json`, 44 cases):**
   - Skill bodies keep required refusal and guardrail instructions (`stop`, next skill, `unknown`, loop limits, `acceptance_guard.py`, Journey Gap Triage, `pack-doctor` tier boundaries, agent-owned `context/resources.yaml` capture, and onboarding/context/CI-CD checks for `onboard-codebase`, `setup-context`, and `setup-ci-cd`).
   - “Good” fixtures keep the headings a stranger would need.
   - “Bad” fixtures keep their `eval-fail` markers so we do not accidentally clean them into passing docs.

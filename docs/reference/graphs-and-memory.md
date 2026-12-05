@@ -54,9 +54,9 @@ flowchart LR
 Location in an installed product repo: `.agents/skills/onboard-codebase/scripts/scan_repo.py`
 
 ### What it parses (100% Python stdlib)
-- **Languages & imports:** Python (`ast`, including `from pkg import submodule`), JavaScript/TypeScript (relative imports + `tsconfig.json`/`jsconfig.json` `compilerOptions.paths` aliases like `@/*` and `~/*`), Kotlin & Java (including `src/main/{kotlin,java}` and semicolon-optional Kotlin imports), Go, Rust, C#, Ruby, PHP.
+- **Languages & imports:** Python (`ast`, including `from pkg import submodule`), JavaScript/TypeScript (relative imports, `tsconfig.json`/`jsconfig.json` `compilerOptions.paths` aliases like `@/*`, and monorepo `package.json` workspace package names like `@org/pkg`), Kotlin & Java (including `src/main/{kotlin,java}` and semicolon-optional Kotlin imports), Go, Rust, C#, Ruby, PHP.
 - **Workspaces & infra:** `package.json`, `pnpm-workspace.yaml`, `pyproject.toml`, `go.mod`/`go.work`, `Cargo.toml`, Gradle/Maven, `.csproj`/`.sln`, `Dockerfile`, Compose, Terraform, Wrangler, Serverless, `Makefile`, Nx/Turbo.
-- **CI, schemas & hotspots:** `.github/workflows/*.yml`, `.gitlab-ci.yml`, `Jenkinsfile`, SQL/Prisma/OpenAPI/GraphQL/Protobuf specs, generated/do-not-edit dirs, untested areas, and Git commit churn (last 200 commits).
+- **CI, schemas, resource clues & hotspots:** `.github/workflows/*.yml`, `.gitlab-ci.yml`, `Jenkinsfile`, SQL/Prisma/OpenAPI/GraphQL/Protobuf specs, non-secret `resource_clues` (`.mcp.json` server names, Compose service images, API specs, Storybook/design tokens, seed scripts — feeding `context/resources.yaml`), generated/do-not-edit dirs, untested areas, and Git commit churn (last 200 commits).
 - **Security boundary:** Never reads `.env*` (except key *names* from `.env.example`) or private-key/credential files; never follows symlinks outside the repository.
 
 ### Epistemic confidence tags
@@ -119,10 +119,10 @@ Location in an installed product repo: `.agents/skills/project-memory/scripts/wo
 
 Parses OKF v0.3 YAML frontmatter across `docs/**` and `context/*.md` (stdlib-only parser, no `pyyaml`) and cross-checks `.agents/knowledge/records/`:
 
-- **`validate [--strict-okf] [--compact]`:** enforces valid OKF `type` and `status`, warns on expired `stale_after` dates, rejects `status: stable` without human `verified` attestation or with `TBD`/`<placeholder>` text, rejects `x-sdlc-task-status: done` without `x-sdlc-evidence` or with open `S1`/`S2` bugs/blockers, detects `x-sdlc-depends-on` cycles, and checks local Markdown links.
-- **`next [--track T] [--compact]`:** returns ready tasks whose dependencies are `done` and have no open blockers, flagging `parallel_safe: false` if `x-sdlc-files-to-touch` overlaps an in-flight task.
+- **`validate [--strict-okf] [--compact]`:** enforces valid OKF `type` and `status` (skipping `README.md`), checks `sources[].path` existence and warns in `stale_sources` when upstream files changed since recorded `sources[].revision`, warns on expired `stale_after` dates, rejects `status: stable` without human `verified` attestation or with `TBD`/`<placeholder>` text, rejects `x-sdlc-task-status: done` without `x-sdlc-evidence` or with open `S1`/`S2` bugs/blockers, detects `x-sdlc-depends-on` cycles, and checks local Markdown links.
+- **`next [--track T] [--compact]`:** returns ready tasks whose dependencies are `done` and have no open blockers, flagging `parallel_safe: false` if `x-sdlc-files-to-touch` overlaps an in-flight task on the current branch (for multi-branch parallel teams, use per-task OKF files and short-lived branches synced via `main`).
 - **`coverage [--compact]`:** maps `R-` requirements and `SC-` scenarios in `docs/` to covering and evidence-verified tasks.
-- **`impact <ID> [--compact]`:** returns all matching docs and downstream dependent tasks for any `x-sdlc-id`, work ID, or path.
+- **`impact <ID> [--compact]`:** performs transitive multi-hop BFS across OKF `sources:` (`PRD → Requirements → Design → Contracts/UI → Tasks`), `R-`/`SC-` coverage, and `x-sdlc-depends-on` for any `x-sdlc-id`, work ID, or path.
 - **`view --format mermaid`:** renders a color-coded Mermaid task DAG on demand.
 
 Document schema & rules: [document-standard.md](document-standard.md).

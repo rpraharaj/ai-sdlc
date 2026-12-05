@@ -1,39 +1,64 @@
 ---
 type: design
 title: "UI spec: <slug>"
-description: "Screen flows, happy/empty/loading/error states, and accessibility traces."
+description: "Screen flows, design-system bindings, responsive/interactive states, API contracts, permissions, and accessibility traces."
 status: draft
 tags: [ui, design]
-sources: []
+sources:
+  - path: "<requirements-or-prd-path>"
+    revision: "<git-sha-or-unknown>"
 generated:
   by: "this-session"
   at: "<YYYY-MM-DD>"
 verified: []
+x-sdlc-id: "UI-<AREA>-01"
 x-sdlc-work: "<work-or-issue-id>"
 ---
 
 # UI spec: <title>
 
-Keep every heading. Write `n/a` when a section does not apply. Do not invent journeys.
+Keep every heading. Write `n/a — <reason>` when a section does not apply. Do not invent journeys, tokens, or API fields.
 
-- **Status:** draft | review | accepted
+- **Status:** draft | review | stable | deprecated
 - **Date:** <YYYY-MM-DD>
+- **Source revision / approval evidence:** <revision and reference in the home named by context/decision-rights.md, or unassigned>
 - **Author:** <names or "this session">
-- **Related:** <PRD / requirements / design / none>
+- **Related:** <PRD / requirements / design / contract / none>
+
+## Design system & component reuse
+
+Check `context/resources.yaml` (`design_and_ui`) before inventing new components or styles.
+
+- **Design system / Storybook / Figma:** <path, URL, or `none`>
+- **Tokens & typography:** <token file / CSS variables path, or `existing repo defaults`>
+- **Reused components:** <list existing components to reuse>
+- **New components required:** <list or `none`>
 
 ## Views
 
 ### V-1 — <name>
 
-- Traces to:
-- Entry:
-- Happy:
-- Empty:
-- Error:
-- Loading:
-- Keyboard / name notes:
+- **Traces to:** <`R-` / `SC-` / `UC-` IDs>
+- **Entry & route:** <route/trigger and how the user arrives>
+- **Permissions & role visibility:** <who sees it; hidden vs disabled vs 403/redirect on deny>
+- **API / data binding:** <endpoint, query, or DTO contract path + fields rendered>
+- **Happy state:** <primary layout and data shown>
+- **Empty / first-time state:** <message and primary CTA>
+- **Loading & skeleton state:** <initial load and in-flight mutation/optimistic state>
+- **Validation & error states:** <inline field validation, recoverable API error, retry/fallback>
+- **Responsive behavior:** <mobile / tablet / desktop breakpoints or `n/a — desktop-only`>
+- **Copy, formatting & i18n:** <truncation, dates/currencies/timezones, localization keys or `n/a`>
+- **Accessibility (a11y):** <landmarks, accessible names, keyboard tab order, modal focus trap/return, contrast/reduced-motion>
 
 ### V-2 — …
+
+## Verification (`verify-ui`)
+
+Concrete checks an engineer or verifier can run in a live browser/viewport:
+
+- [ ] <flow exercised across happy, empty, and error states>
+- [ ] <keyboard-only traversal and focus management verified>
+- [ ] <responsive layout verified at target viewports>
 
 ## Out of this slice
 
@@ -41,9 +66,9 @@ Keep every heading. Write `n/a` when a section does not apply. Do not invent jou
 
 ## Open questions
 
-- Blocking:
-- Non-blocking:
+- Blocking: <none | list>
+- Non-blocking: <none | list>
 
 ## Next
 
-<map-design-handoff | shape-work | implement-change | stop — need user>
+<map-design-handoff | write-dev-tasks | shape-work | implement-change | stop — need user>

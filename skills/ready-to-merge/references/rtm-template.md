@@ -1,7 +1,7 @@
 ---
 type: qa
 title: "Ready-to-merge: <id>"
-description: "Revision-bound verification verdict, check outputs, dispatches, and approvals."
+description: "Revision-bound verification verdict, check outputs, mechanical guards, dispatches, and approvals."
 status: draft
 tags: [qa, ready-to-merge]
 sources: []
@@ -14,11 +14,15 @@ x-sdlc-work: "<work-or-issue-id>"
 
 # Ready to merge: yes | no
 
-- Mechanical:
-- Secrets: pass | fail
+- Mechanical checks: pass | fail | blocked
+- Secrets scan: pass | fail
+- Acceptance guard (`acceptance_guard.py`): pass | fail | waived (<ref>) | n/a (<reason>)
+- Work-graph & OKF (`work_graph.py validate`): pass | fail | n/a (<reason>)
+- Project memory blockers & `S1`/`S2` bugs (`memory.py check`): clear | blocked (<ids>) | n/a
+- Pack doctor (`doctor.py check`): ok | needs_attention | blocked | n/a
 - Engineering bar: pass | fails… | waivers…
-- Acceptance: pass | fail | n/a
-- Dispatched:
+- Acceptance criteria: pass | fail | n/a
+- Dispatched passes: <security-pass / performance / production-pass / data-change / verify-ui / none>
 
 ## Verification evidence
 
@@ -29,7 +33,7 @@ x-sdlc-work: "<work-or-issue-id>"
 - Definition of done / acceptance sources:
 - Human approval and waiver evidence (from the home named in `context/decision-rights.md`):
 
-| Required check / dispatch / acceptance id | Command or observation | State | Exit status | Output / evidence | Revision | Waiver or n/a reason |
+| Required check / guard / dispatch / acceptance id | Command or observation | State | Exit status | Output / evidence | Revision | Waiver or n/a reason |
 | --- | --- | --- | --- | --- | --- | --- |
 | | | pass / fail / not applicable / unknown / not run | | | | |
 

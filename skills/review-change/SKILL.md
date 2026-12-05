@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.6.0"
+  version: "0.7.0"
   stage: "50-verify"
 ---
 
@@ -40,12 +40,13 @@ If the diff is empty, **stop**. If it is huge, summarize by file and ask what to
 
 Refresh [project memory](../project-memory/SKILL.md) for the review base and candidate. Include missing or stale links in the findings and carry the work ID into the review report. Hand off any capture requiring write access.
 
-1. Collect the diff and read only the task's subgraph: applicable `AGENTS.md` files, linked spec/contracts/ADRs (`work_graph.py impact`), `scan_repo.py impact` on modified modules (if installed), and active decisions/open issues (`memory.py context --active-only`). When a change affects a callable interface, contract, or shared behavior, trace affected callers and consumers, including unchanged code and tests. Tie each regression finding to a reachable case and the behavior it breaks.
+1. Collect the diff and read only the task's subgraph: applicable `AGENTS.md` files, `docs/engineering/dev-guidelines.md` (and `DESIGN.md` / `docs/data/logical-model.md` if relevant), linked spec/contracts/ADRs (`work_graph.py impact`), `scan_repo.py impact` on modified modules (if installed), and active decisions/open issues (`memory.py context --active-only`). When a change affects a callable interface, contract, or shared behavior, trace affected callers and consumers, including unchanged code and tests. State the **assumed load** (e.g., single-user CLI vs. concurrent multi-tenant web traffic) before judging scale issues.
 2. Load `../engineering-bar/SKILL.md` and `../engineering-bar/references/bar.md`.
-3. Also look for incorrect behavior vs stated intent, missing tests (`write-tests`), authz (`security-pass`), over-engineering (`lean-review` — do not turn this into a delete-list).
-4. If a shape-work / spec exists, report spec axis separately (missing / extra / wrong).
-5. Severity: **bug** / **suggestion** / **nit**. Do not flood nits when there are bugs.
-6. Write findings from [references/review-template.md](references/review-template.md). Empty Issues is valid after you read the diff. **Loop limit:** after 2 `changes_requested` review rounds on the same task, mark the task `blocked` and escalate to the owner with root-cause options instead of looping further; human reopen is required to continue.
+3. Evaluate in priority order: **correct, safe, holds under assumed load, tested, fast, lean**. Flag duplicated helpers or boilerplate that bypassed an existing entry in the **Reusable Primitives Registry** (`dev-guidelines.md`), missing tests (`write-tests`), authz/DB/integration bugs (`security-pass`), or over-engineering (`lean-review` — do not turn this into a delete-list).
+4. **No concrete case, no finding:** every issue must name a concrete failing input or scenario (*"this input or situation leads to this wrong result"*). Re-read lines to confirm callers exist and values can really be empty. Treat a documented `shortcut: <ceiling>, <trigger>` code comment as an explicit decision, not a finding — unless expected load already crosses its ceiling. Zero style-taste nitpicks or vague *"consider..."* filler.
+5. If a shape-work / spec exists, report spec axis separately (missing / extra / wrong).
+6. Group numbered findings across **Must fix** (`bug` / security / data loss / breaks at load), **Should fix** (`suggestion` / missing test / duplication / mixed jobs), and **Nice to have** (`nit` / minor speedup). Do not flood nits when there are bugs.
+7. Write findings from [references/review-template.md](references/review-template.md) with plain-English `What this is / Problem / Fix / If we skip it`, a crisp `Verdict`, and an honest `Not checked:` line. Empty Issues is valid after you read the diff. **Loop limit:** after 2 `changes_requested` review rounds on the same task, mark the task `blocked` and escalate to the owner with root-cause options instead of looping further; human reopen is required to continue.
 
 ## Output
 

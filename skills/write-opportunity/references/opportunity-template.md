@@ -16,7 +16,7 @@ x-sdlc-work: "<work-or-issue-id>"
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent users, market size, or competitors.
 
-- **Status:** draft | review | accepted | dropped
+- **Status:** draft | review | stable | deprecated (use `deprecated` if dropped)
 - **Date:** <YYYY-MM-DD>
 - **Author:** <names or "this session">
 - **Related:** <synthesis / PRD / none>

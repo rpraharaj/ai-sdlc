@@ -171,6 +171,75 @@ class ScanRepoTests(unittest.TestCase):
             self.assertNotIn("edges", cdata)
             self.assertLess(len(compact.stdout), len(res.stdout))
 
+    def test_workspace_package_aliases_and_non_secret_resource_clues(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / "packages/ui/src").mkdir(parents=True)
+            (repo / "apps/web/src").mkdir(parents=True)
+            (repo / "docs/contracts").mkdir(parents=True)
+            (repo / "scripts").mkdir(parents=True)
+            (repo / "packages/ui/package.json").write_text(
+                json.dumps({"name": "@acme/ui", "main": "src/index.ts"}), encoding="utf-8"
+            )
+            (repo / "packages/ui/src/index.ts").write_text("export const UI = 1;\n", encoding="utf-8")
+            (repo / "packages/ui/src/button.ts").write_text("export const Btn = 1;\n", encoding="utf-8")
+            (repo / "apps/web/src/page.tsx").write_text(
+                "import { UI } from '@acme/ui';\nimport { Btn } from '@acme/ui/button';\n",
+                encoding="utf-8",
+            )
+            (repo / ".mcp.json").write_text(
+                json.dumps({"mcpServers": {"postgres-dev": {"env": {"DB_PASSWORD": "super-secret-value"}}}}),
+                encoding="utf-8",
+            )
+            (repo / "docker-compose.yml").write_text(
+                "services:\n  db:\n    image: postgres:16\n    environment:\n      POSTGRES_PASSWORD: secret-db-pass\n",
+                encoding="utf-8",
+            )
+            (repo / "docs/contracts/openapi.yaml").write_text("openapi: 3.1.0\n", encoding="utf-8")
+            (repo / "packages/ui/tokens.json").write_text("{}\n", encoding="utf-8")
+            (repo / "scripts/seed_dev.py").write_text("print('seed')\n", encoding="utf-8")
+            (repo / ".nvmrc").write_text("20.11.0\n", encoding="utf-8")
+            (repo / ".npmrc").write_text(
+                "registry=https://ci:leaked-pass@artifactory.corp.internal/npm/\n"
+                "//artifactory.corp.internal/npm/:_authToken=secret-npm-token-xyz\n",
+                encoding="utf-8",
+            )
+            (repo / "apps/web/package.json").write_text(
+                json.dumps({"name": "@acme/web", "dependencies": {"@angular/core": "17.3.5"}}),
+                encoding="utf-8",
+            )
+
+            res = run_scan(repo, "scan")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            # Secrets from .mcp.json, .npmrc, and docker-compose.yml must NEVER appear in output
+            self.assertNotIn("super-secret-value", res.stdout)
+            self.assertNotIn("secret-db-pass", res.stdout)
+            self.assertNotIn("leaked-pass", res.stdout)
+            self.assertNotIn("secret-npm-token-xyz", res.stdout)
+            data = json.loads(res.stdout)
+            edge_pairs = {(e["from"], e["to"]) for e in data["edges"]}
+            self.assertIn(("apps/web/src/page.tsx", "packages/ui/src/index.ts"), edge_pairs)
+            self.assertIn(("apps/web/src/page.tsx", "packages/ui/src/button.ts"), edge_pairs)
+
+            clues = data["resource_clues"]
+            self.assertEqual([m["name"] for m in clues["mcp_servers"]], ["postgres-dev"])
+            self.assertEqual([r["url"] for r in clues["package_registries"]], ["https://artifactory.corp.internal/npm/"])
+            sv_pairs = {(v["component"], v["version"]) for v in clues["stack_versions"]}
+            self.assertIn(("node", "20.11.0"), sv_pairs)
+            self.assertIn(("@angular/core", "17.3.5"), sv_pairs)
+            self.assertEqual([(c["service"], c["image"]) for c in clues["compose_services"]], [("db", "postgres:16")])
+            self.assertIn("docs/contracts/openapi.yaml", clues["api_specs"])
+            self.assertIn("packages/ui/tokens.json", clues["design_assets"])
+            self.assertIn("scripts/seed_dev.py", clues["seed_scripts"])
+
+            rep = run_scan(repo, "report")
+            self.assertEqual(rep.returncode, 0, rep.stderr)
+            self.assertIn("Detected resource clues", rep.stdout)
+            self.assertIn("Package registries", rep.stdout)
+            self.assertIn("Detected runtime/framework versions", rep.stdout)
+            self.assertNotIn("super-secret-value", rep.stdout)
+            self.assertNotIn("secret-npm-token-xyz", rep.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

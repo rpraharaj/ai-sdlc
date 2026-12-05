@@ -16,7 +16,8 @@ x-sdlc-work: "<work-or-issue-id>"
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent dates or capacity.
 
-- **Status:** draft | recommended | accepted | accepted-with-conditions | rejected
+- **Status:** draft | review | stable | deprecated
+- **Change decision:** recommended | approved | approved-with-conditions | rejected
 - **Date:** <YYYY-MM-DD>
 - **Author:** <names or "this session">
 - **Decision:** unassigned — need human | accepted | … by <role>

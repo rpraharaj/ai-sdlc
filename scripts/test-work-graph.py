@@ -222,6 +222,114 @@ x-sdlc-evidence: []
             self.assertIn("without x-sdlc-evidence", errs)
             self.assertIn("cycle detected", errs)
 
+    def test_strict_okf_skips_readme_and_checks_sources_and_transitive_impact(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            env = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "PATH": subprocess.os.environ.get("PATH", "")}
+            subprocess.run(["git", "-C", str(repo), "init", "-b", "main"], capture_output=True, check=True, env=env)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], capture_output=True, check=True, env=env)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.invalid"], capture_output=True, check=True, env=env)
+
+            # context/README.md has no OKF frontmatter and must not fail --strict-okf
+            write(repo / "context/README.md", "# Program context\n")
+            write(repo / "docs/prd/billing.md", """---
+type: prd
+title: "Billing PRD"
+description: "Billing scope."
+status: draft
+x-sdlc-id: "PRD-BILL-01"
+---
+# Billing PRD
+""")
+            subprocess.run(["git", "-C", str(repo), "add", "."], capture_output=True, check=True, env=env)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "v1 prd"], capture_output=True, check=True, env=env)
+            v1_sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, check=True, env=env).stdout.strip()
+
+            write(repo / "docs/requirements/billing.md", f"""---
+type: requirements
+title: "Billing Reqs"
+description: "Reqs from PRD."
+status: draft
+sources:
+  - path: "docs/prd/billing.md"
+    revision: "{v1_sha[:10]}"
+x-sdlc-id: "REQ-BILL-01"
+---
+# Billing Reqs
+| Id | Statement | Priority | Traces to | Acceptance | Accountable |
+| --- | --- | --- | --- | --- | --- |
+| R-10 | Charge invoice | Must | G-1 | returns 200 | owner |
+""")
+            write(repo / "docs/design/billing.md", """---
+type: design
+title: "Billing Design"
+description: "Design from Reqs."
+status: draft
+sources:
+  - path: "docs/requirements/billing.md"
+    revision: "unknown"
+x-sdlc-id: "DES-BILL-01"
+---
+# Billing Design
+""")
+            write(repo / "docs/tasks/TASK-BILL-01.md", """---
+type: task
+title: "Charge endpoint"
+description: "Implement charge."
+status: draft
+sources:
+  - path: "docs/design/billing.md"
+    revision: "unknown"
+x-sdlc-id: "TASK-BILL-01"
+x-sdlc-task-status: "ready"
+x-sdlc-covers: [R-10]
+---
+# TASK-BILL-01
+""")
+            # Clean --strict-okf pass (skipping context/README.md)
+            val = run_wg(repo, "validate", "--strict-okf", "--json")
+            self.assertEqual(val.returncode, 0, val.stdout + val.stderr)
+            self.assertEqual(json.loads(val.stdout)["stale_sources"], [])
+
+            # Multi-hop transitive impact from PRD-BILL-01 reaches requirements, design, and task!
+            imp = json.loads(run_wg(repo, "impact", "PRD-BILL-01", "--json").stdout)
+            self.assertEqual(
+                set(imp["matched_docs"]),
+                {"docs/prd/billing.md", "docs/requirements/billing.md", "docs/design/billing.md", "docs/tasks/TASK-BILL-01.md"},
+            )
+            self.assertEqual([t["id"] for t in imp["downstream_tasks"]], ["TASK-BILL-01"])
+
+            # Mutating upstream PRD flags stale_sources warning
+            write(repo / "docs/prd/billing.md", """---
+type: prd
+title: "Billing PRD v2"
+description: "Updated scope."
+status: draft
+x-sdlc-id: "PRD-BILL-01"
+---
+# Billing PRD v2
+""")
+            subprocess.run(["git", "-C", str(repo), "add", "docs/prd/billing.md"], capture_output=True, check=True, env=env)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "v2 prd"], capture_output=True, check=True, env=env)
+            val2 = json.loads(run_wg(repo, "validate", "--json").stdout)
+            self.assertEqual(len(val2["stale_sources"]), 1)
+            self.assertEqual(val2["stale_sources"][0]["source"], "docs/prd/billing.md")
+
+            # Missing source path fails validation
+            write(repo / "docs/design/broken.md", """---
+type: design
+title: "Broken Design"
+status: draft
+sources:
+  - path: "docs/prd/does-not-exist.md"
+    revision: "unknown"
+---
+# Broken
+""")
+            val3 = run_wg(repo, "validate", "--json")
+            self.assertEqual(val3.returncode, 1)
+            self.assertIn("missing source path docs/prd/does-not-exist.md", "\n".join(json.loads(val3.stdout)["errors"]))
+
 
 if __name__ == "__main__":
     unittest.main()

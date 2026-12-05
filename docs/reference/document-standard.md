@@ -8,7 +8,7 @@ Project documents produced by this pack in a consuming repository (`docs/**` and
 
 A consuming repo's `docs/` directory is a traversable OKF knowledge bundle:
 
-- `docs/index.md` — bundle entry point listing canonical artifact homes (starter: `templates/docs-index.md`), including optional living homes for `docs/security/threat-model.md` and `docs/data/logical-model.md`.
+- `docs/index.md` — bundle entry point listing canonical artifact homes (starter: `templates/docs-index.md`), including optional living homes for `docs/discover/vision.md`, `DESIGN.md` / `docs/ui/design-system.md`, `docs/data/logical-model.md`, `docs/security/threat-model.md`, and `docs/engineering/dev-guidelines.md`.
 - Every artifact uses relative Markdown links (path-as-ID) to upstream and downstream documents.
 
 ## Standard frontmatter
@@ -17,7 +17,7 @@ Every enterprise artifact template starts with OKF-conformant YAML frontmatter:
 
 ```yaml
 ---
-type: prd                    # required by OKF: prd | requirements | architecture | design | decision | contract | nfr | task | runbook | rollback | evaluation | context | index
+type: prd                    # required by OKF: vision | prd | requirements | architecture | design | design-system | data-model | threat-model | guidelines | decision | contract | nfr | task | runbook | rollback | evaluation | context | index
 title: "Checkout v2"         # human-readable title
 description: "Short abstract for agent relevance filtering."
 status: draft                # draft | review | stable | deprecated

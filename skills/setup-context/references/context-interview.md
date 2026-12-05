@@ -17,11 +17,12 @@ Questions (ask only what is still missing):
 
 ## 2. Systems of record & connected resources (`context/systems-of-record.md`, `context/resources.yaml`)
 
-Show any `EXTRACTED` systems (Git host, CI, local `docs/`, DB/API schemas, `docker-compose`, design tokens, `.mcp.json` server names) plus any MCP servers or CLIs already connected in the host session. Present a **short plain-English recommendation** (never raw YAML, never asking all 8 sections upfront):
+Show any `EXTRACTED` systems (Git host, CI, local `docs/`, DB/API schemas, `docker-compose`, design tokens, `.mcp.json` server names, detected runtime/framework versions, and non-secret private package registry URLs) plus any MCP servers or CLIs already connected in the host session. Present a **short plain-English recommendation** (never raw YAML, never asking all sections upfront):
 
-- Recommend saving detected non-secret pointers into `context/resources.yaml` with safe defaults (`mode: read-only`, `prod_rule: human-only`).
+- Recommend saving detected non-secret pointers into `context/resources.yaml` with safe defaults (`mode: read-only`, `prod_rule: human-only`, `license_policy: open-source-first`).
+- If existing enterprise versions (e.g. Java 17, Angular 17) or private registries (`.npmrc`, `pip.conf`) were detected, recommend locking them in `stack_boundaries` (`policy: pinned`) and `package_registries` (`public_allowed: no` if internal-only) so agents never pull blindly from public registries or bump major versions.
 - Ask **one** concise question:
-  > *"Want me to save these detected tools/schemas/docs so future sessions use them automatically? And are there any other connected MCPs, dev datastores, sibling repos, design systems, or external docs/wikis (like Confluence, Notion, Figma, or Sentry) I should note — and which must stay read-only?"*
+  > *"Want me to save these detected tools, runtime/framework boundaries, and registries in `context/resources.yaml`? Should we stick to open-source / cost-efficient packages by default (or allow licensed tools when needed), and are there any other connected MCPs, dev datastores, sibling repos, design systems, or external docs I should note?"*
 - Ask only for missing external systems in `systems-of-record.md` (work tracker, design tool, observability, identity — or `none`).
 - Never ask the user to hand-edit `context/resources.yaml`; update it yourself following `references/resources-guide.md`, strip any accidentally pasted credentials, and run `doctor.py check --compact`. Leave unused sections as `[]` for just-in-time capture later.
 

@@ -269,6 +269,270 @@ def load_ts_aliases(root: Path, files: list[Path]) -> list[tuple[str, str, str]]
     return aliases
 
 
+def load_workspace_packages(root: Path, files: list[Path], exact: dict[str, str]) -> dict[str, tuple[str | None, str]]:
+    """Map JS/TS workspace package names (e.g. @org/pkg) to (entry_rel, base_dir_prefix)."""
+    pkgs: dict[str, tuple[str | None, str]] = {}
+    for path in files:
+        if path.name != "package.json":
+            continue
+        text = safe_read_text(path)
+        if not text:
+            continue
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(data, dict):
+            continue
+        name = data.get("name")
+        if not isinstance(name, str) or not name.strip():
+            continue
+        pkg_dir = PurePosixPath(posix_rel(path, root)).parent
+        dir_prefix = "" if pkg_dir.as_posix() == "." else pkg_dir.as_posix()
+        candidates: list[str] = []
+        for field in ("source", "main", "module", "types"):
+            val = data.get(field)
+            if isinstance(val, str) and val.strip():
+                cleaned = val.lstrip("./")
+                candidates.append(f"{dir_prefix}/{cleaned}" if dir_prefix else cleaned)
+                candidates.append(re.sub(r"\.(?:js|mjs|cjs|d\.ts)$", "", candidates[-1]))
+        exports = data.get("exports")
+        if isinstance(exports, str):
+            cleaned = exports.lstrip("./")
+            candidates.append(f"{dir_prefix}/{cleaned}" if dir_prefix else cleaned)
+        elif isinstance(exports, dict):
+            dot = exports.get(".")
+            if isinstance(dot, str):
+                cleaned = dot.lstrip("./")
+                candidates.append(f"{dir_prefix}/{cleaned}" if dir_prefix else cleaned)
+            elif isinstance(dot, dict):
+                for subk in ("import", "default", "types", "require"):
+                    sv = dot.get(subk)
+                    if isinstance(sv, str):
+                        cleaned = sv.lstrip("./")
+                        candidates.append(f"{dir_prefix}/{cleaned}" if dir_prefix else cleaned)
+        for fallback in ("src/index", "index", "src"):
+            candidates.append(f"{dir_prefix}/{fallback}" if dir_prefix else fallback)
+        entry_rel = next((exact[c] for c in candidates if c in exact), None)
+        sub_prefix = f"{dir_prefix}/src" if dir_prefix and any(k.startswith(f"{dir_prefix}/src/") for k in exact) else dir_prefix
+        if entry_rel or dir_prefix:
+            pkgs[name.strip()] = (entry_rel, sub_prefix)
+    return pkgs
+
+
+def sanitize_url_no_creds(raw: str) -> str:
+    """Strip any user:pass@ credentials from a URL before surfacing it."""
+    return re.sub(r"(https?://)[^/\s@]+@", r"\1", raw.strip().strip("'\""))
+
+
+def extract_resource_clues(root: Path, files: list[Path]) -> dict:
+    """Extract strictly non-secret clues to pre-fill context/resources.yaml."""
+    mcp_servers: list[dict] = []
+    compose_services: list[dict] = []
+    api_specs: list[str] = []
+    design_assets: list[str] = []
+    seed_scripts: list[str] = []
+    package_registries: list[dict] = []
+    stack_versions: list[dict] = []
+
+    tracked_frameworks = (
+        "@angular/core", "react", "next", "vue", "nuxt", "svelte",
+        "@nestjs/core", "express", "fastify", "hono", "typescript", "vite",
+    )
+
+    # 1. MCP server names ONLY (never env/headers/args/secrets)
+    mcp_candidates = [root / ".mcp.json", root / "mcp.json", root / ".cursor/mcp.json"]
+    for cand in mcp_candidates:
+        if not cand.is_file() or cand.is_symlink():
+            continue
+        text = safe_read_text(cand)
+        if not text:
+            continue
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(data, dict):
+            continue
+        servers = data.get("mcpServers") or data.get("servers")
+        if isinstance(servers, dict):
+            rel = posix_rel(cand, root)
+            for sname in sorted(servers):
+                if isinstance(sname, str) and sname.strip():
+                    mcp_servers.append({"name": sname.strip(), "source": rel, "confidence": "EXTRACTED"})
+
+    # 1b. Non-secret private registry URLs from dotfiles/configs (strip auth tokens/passwords)
+    for cfg_name, eco in (
+        (".npmrc", "npm"), (".yarnrc.yml", "npm"),
+        ("pip.conf", "pypi"), ("uv.toml", "pypi"),
+    ):
+        cfg = root / cfg_name
+        if not cfg.is_file() or cfg.is_symlink():
+            continue
+        text = safe_read_text(cfg) or ""
+        for line in text.splitlines():
+            s = line.strip()
+            if not s or s.startswith("#") or "_auth" in s.lower() or "token" in s.lower() or "password" in s.lower():
+                continue
+            m_reg = re.match(r"^(?:(@[a-z0-9._-]+):)?(?:registry|npmRegistryServer|index-url|extra-index-url)\s*[:=]\s*(https?://\S+)", s, re.I)
+            if m_reg:
+                url = sanitize_url_no_creds(m_reg.group(2))
+                scope = m_reg.group(1) or "default"
+                package_registries.append({
+                    "ecosystem": eco,
+                    "scope": scope,
+                    "url": url,
+                    "source": cfg_name,
+                    "confidence": "EXTRACTED",
+                })
+
+    # 1c. Runtime pin dotfiles (.nvmrc, .node-version, .python-version, .java-version)
+    for pin_file, comp in (
+        (".nvmrc", "node"), (".node-version", "node"),
+        (".python-version", "python"), (".java-version", "java"),
+    ):
+        pf = root / pin_file
+        if pf.is_file() and not pf.is_symlink():
+            val = (safe_read_text(pf) or "").strip().splitlines()
+            if val and val[0].strip():
+                stack_versions.append({
+                    "component": comp,
+                    "version": val[0].strip()[:40],
+                    "source": pin_file,
+                    "confidence": "EXTRACTED",
+                })
+
+    # 2. Compose service names + images ONLY (never environment values)
+    for path in files:
+        rel = posix_rel(path, root)
+        low = path.name.lower()
+        if low in {"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"}:
+            text = safe_read_text(path) or ""
+            in_services = False
+            cur_svc: str | None = None
+            svc_image: dict[str, str] = {}
+            for line in text.splitlines():
+                if not line.strip() or line.lstrip().startswith("#"):
+                    continue
+                indent = len(line) - len(line.lstrip(" "))
+                if indent == 0:
+                    in_services = line.strip() == "services:"
+                    cur_svc = None
+                    continue
+                if not in_services:
+                    continue
+                if indent == 2 and line.strip().endswith(":"):
+                    cur_svc = line.strip()[:-1].strip()
+                    svc_image.setdefault(cur_svc, "")
+                elif cur_svc and indent >= 4:
+                    m_img = re.match(r"^\s+image:\s*['\"]?([^'\"#\s]+)", line)
+                    if m_img:
+                        svc_image[cur_svc] = m_img.group(1)
+            for sname, img in sorted(svc_image.items()):
+                compose_services.append({
+                    "service": sname,
+                    "image": img or "build",
+                    "source": rel,
+                    "confidence": "EXTRACTED",
+                })
+
+        # 3. API & contract specs (OpenAPI, Swagger, AsyncAPI, Postman, Bruno)
+        if (
+            re.search(r"(?:openapi|swagger|asyncapi|postman_collection)", low)
+            and path.suffix.lower() in {".yml", ".yaml", ".json"}
+        ) or low == "bruno.json":
+            api_specs.append(rel)
+
+        # 4. Design systems / Storybook / tokens
+        if ".storybook" in PurePosixPath(rel).parts or re.search(r"(?:^|[-_.])(?:design-?tokens|tokens)\.(?:json|css|ts)$", low):
+            design_assets.append(rel)
+
+        # 5. Seed scripts & pinned versions from manifests
+        if "seed" in low and path.suffix.lower() in {".py", ".ts", ".js", ".mjs", ".sh", ".sql"}:
+            seed_scripts.append(rel)
+        if low == "package.json":
+            text = safe_read_text(path) or ""
+            try:
+                pdata = json.loads(text)
+            except json.JSONDecodeError:
+                pdata = None
+            if isinstance(pdata, dict):
+                if isinstance(pdata.get("scripts"), dict):
+                    for sk in sorted(pdata["scripts"]):
+                        if "seed" in str(sk).lower():
+                            seed_scripts.append(f"{rel}#scripts.{sk}")
+                if isinstance(pdata.get("engines"), dict):
+                    for eng, ver in sorted(pdata["engines"].items()):
+                        if isinstance(ver, str) and ver.strip():
+                            stack_versions.append({
+                                "component": eng,
+                                "version": ver.strip()[:40],
+                                "source": rel,
+                                "confidence": "EXTRACTED",
+                            })
+                merged_deps = {}
+                for dkey in ("dependencies", "devDependencies"):
+                    if isinstance(pdata.get(dkey), dict):
+                        merged_deps.update(pdata[dkey])
+                for fw in tracked_frameworks:
+                    if fw in merged_deps and isinstance(merged_deps[fw], str):
+                        stack_versions.append({
+                            "component": fw,
+                            "version": merged_deps[fw].strip()[:40],
+                            "source": rel,
+                            "confidence": "EXTRACTED",
+                        })
+        elif low == "pyproject.toml":
+            text = safe_read_text(path) or ""
+            m_py = re.search(r'requires-python\s*=\s*["\']([^"\']+)["\']', text)
+            if m_py:
+                stack_versions.append({
+                    "component": "python",
+                    "version": m_py.group(1).strip()[:40],
+                    "source": rel,
+                    "confidence": "EXTRACTED",
+                })
+        elif low == "go.mod":
+            text = safe_read_text(path) or ""
+            m_go = re.search(r"^go\s+([0-9]+\.[0-9]+(?:\.[0-9]+)?)", text, re.M)
+            if m_go:
+                stack_versions.append({
+                    "component": "go",
+                    "version": m_go.group(1),
+                    "source": rel,
+                    "confidence": "EXTRACTED",
+                })
+        elif low in {"pom.xml", "build.gradle", "build.gradle.kts"}:
+            text = safe_read_text(path) or ""
+            m_java = re.search(r"(?:<java\.version>|sourceCompatibility\s*=\s*['\"]?|jvmToolchain\()\s*([0-9.]+)", text)
+            if m_java:
+                stack_versions.append({
+                    "component": "java",
+                    "version": m_java.group(1),
+                    "source": rel,
+                    "confidence": "EXTRACTED",
+                })
+
+    # Deduplicate stack_versions preserving order
+    seen_sv: set[tuple[str, str, str]] = set()
+    dedup_sv: list[dict] = []
+    for item in stack_versions:
+        key = (item["component"], item["version"], item["source"])
+        if key not in seen_sv:
+            seen_sv.add(key)
+            dedup_sv.append(item)
+
+    return {
+        "mcp_servers": mcp_servers[:20],
+        "package_registries": package_registries[:15],
+        "stack_versions": dedup_sv[:25],
+        "compose_services": compose_services[:20],
+        "api_specs": sorted(set(api_specs))[:20],
+        "design_assets": sorted(set(design_assets))[:20],
+        "seed_scripts": sorted(set(seed_scripts))[:20],
+    }
+
+
 def build_module_lookup(code_rels: list[str]) -> tuple[dict[str, str], dict[str, list[str]]]:
     exact: dict[str, str] = {}
     by_stem: dict[str, list[str]] = defaultdict(list)
@@ -302,19 +566,33 @@ def build_module_lookup(code_rels: list[str]) -> tuple[dict[str, str], dict[str,
 
 def resolve_import(source_rel: str, raw: str, lang: str, exact: dict[str, str],
                    by_stem: dict[str, list[str]],
-                   ts_aliases: list[tuple[str, str, str]] | None = None) -> tuple[str | None, str]:
+                   ts_aliases: list[tuple[str, str, str]] | None = None,
+                   workspace_pkgs: dict[str, tuple[str | None, str]] | None = None) -> tuple[str | None, str]:
     src_parent = PurePosixPath(source_rel).parent
-    if lang in {"javascript", "typescript"} and ts_aliases and not raw.startswith("."):
-        for scope_dir, alias_prefix, target_prefix in ts_aliases:
-            if scope_dir and not source_rel.startswith(scope_dir + "/"):
-                continue
-            if raw.startswith(alias_prefix):
-                mapped = target_prefix + raw[len(alias_prefix):]
-                stripped = re.sub(r"\.(?:js|mjs|cjs|ts|tsx|jsx)$", "", mapped)
-                if mapped in exact:
-                    return exact[mapped], "EXTRACTED"
-                if stripped in exact:
-                    return exact[stripped], "EXTRACTED"
+    if lang in {"javascript", "typescript"} and not raw.startswith("."):
+        if workspace_pkgs:
+            if raw in workspace_pkgs and workspace_pkgs[raw][0]:
+                return workspace_pkgs[raw][0], "EXTRACTED"
+            for pkg_name, (_, sub_prefix) in workspace_pkgs.items():
+                if raw.startswith(pkg_name + "/") and sub_prefix:
+                    sub = raw[len(pkg_name) + 1:]
+                    mapped = f"{sub_prefix}/{sub}"
+                    stripped = re.sub(r"\.(?:js|mjs|cjs|ts|tsx|jsx)$", "", mapped)
+                    if mapped in exact:
+                        return exact[mapped], "EXTRACTED"
+                    if stripped in exact:
+                        return exact[stripped], "EXTRACTED"
+        if ts_aliases:
+            for scope_dir, alias_prefix, target_prefix in ts_aliases:
+                if scope_dir and not source_rel.startswith(scope_dir + "/"):
+                    continue
+                if raw.startswith(alias_prefix):
+                    mapped = target_prefix + raw[len(alias_prefix):]
+                    stripped = re.sub(r"\.(?:js|mjs|cjs|ts|tsx|jsx)$", "", mapped)
+                    if mapped in exact:
+                        return exact[mapped], "EXTRACTED"
+                    if stripped in exact:
+                        return exact[stripped], "EXTRACTED"
     if lang in {"javascript", "typescript"} and raw.startswith("."):
         parts: list[str] = list(src_parent.parts) if src_parent.as_posix() != "." else []
         for seg in raw.split("/"):
@@ -575,6 +853,7 @@ def scan_repository(root: Path, scope: str | None = None, cache_path: Path | Non
     code_rels = [rel for _, rel, _ in code_files]
     exact, by_stem = build_module_lookup(code_rels)
     ts_aliases = load_ts_aliases(root, files)
+    workspace_pkgs = load_workspace_packages(root, files, exact)
 
     edges: list[dict] = []
     external_imports: Counter[str] = Counter()
@@ -596,7 +875,7 @@ def scan_repository(root: Path, scope: str | None = None, cache_path: Path | Non
             )
         file_index[rel] = {"sha256": sha, "lang": lang, "raw_imports": [[r, c] for r, c in raw_imports]}
         for raw, conf in raw_imports:
-            target, resolved_conf = resolve_import(rel, raw, lang, exact, by_stem, ts_aliases)
+            target, resolved_conf = resolve_import(rel, raw, lang, exact, by_stem, ts_aliases, workspace_pkgs)
             if target and target != rel:
                 if (rel, target) not in seen_edges:
                     seen_edges.add((rel, target))
@@ -650,6 +929,7 @@ def scan_repository(root: Path, scope: str | None = None, cache_path: Path | Non
     untested_areas = sorted(a for a, cnt in code_areas.items() if cnt >= 2 and test_areas[a] == 0)
     clusters = detect_clusters(code_rels, edges)
     meta = parse_manifests_and_ci(root, files)
+    resource_clues = extract_resource_clues(root, files)
     hotspots = git_hotspots(root, scope)
 
     # Sort surprising edges: prefer rare cross-area bridges (lowest area_edges count = most surprising)
@@ -677,6 +957,7 @@ def scan_repository(root: Path, scope: str | None = None, cache_path: Path | Non
         "untested_areas": untested_areas,
         "generated_dirs": generated_dirs,
         "hotspots": hotspots,
+        "resource_clues": resource_clues,
         **meta,
         "nodes": code_rels,
         "edges": edges,
@@ -854,6 +1135,24 @@ def render_markdown_report(graph: dict) -> str:
             lines.append(f"- **Config key names in `{e['source']}` (EXTRACTED, values never read):** {', '.join(e['keys'][:15])}")
     if graph["existing_graphify_reports"]:
         lines.append(f"- **Existing Graphify report detected (optional accelerator):** {', '.join(graph['existing_graphify_reports'])}")
+
+    clues = graph.get("resource_clues") or {}
+    if any(clues.values()):
+        lines.extend(["", "## Detected resource clues (for `context/resources.yaml`, non-secret)", ""])
+        if clues.get("mcp_servers"):
+            lines.append("- **MCP server names (EXTRACTED):** " + ", ".join(f"`{m['name']}` ({m['source']})" for m in clues["mcp_servers"]))
+        if clues.get("package_registries"):
+            lines.append("- **Package registries (EXTRACTED, credentials stripped):** " + ", ".join(f"`{r['ecosystem']}` → `{r['url']}` ({r['source']})" for r in clues["package_registries"]))
+        if clues.get("stack_versions"):
+            lines.append("- **Detected runtime/framework versions (EXTRACTED):** " + ", ".join(f"`{v['component']} {v['version']}` ({v['source']})" for v in clues["stack_versions"][:12]))
+        if clues.get("compose_services"):
+            lines.append("- **Compose services (EXTRACTED):** " + ", ".join(f"`{c['service']}` (`{c['image']}`)" for c in clues["compose_services"]))
+        if clues.get("api_specs"):
+            lines.append("- **API / contract specs (EXTRACTED):** " + ", ".join(f"`{a}`" for a in clues["api_specs"]))
+        if clues.get("design_assets"):
+            lines.append("- **Design system / tokens (EXTRACTED):** " + ", ".join(f"`{d}`" for d in clues["design_assets"]))
+        if clues.get("seed_scripts"):
+            lines.append("- **Seed scripts (EXTRACTED):** " + ", ".join(f"`{s}`" for s in clues["seed_scripts"]))
 
     lines.extend(["", "## Area dependency diagram", "", "```mermaid", render_mermaid(graph), "```"])
     return "\n".join(lines) + "\n"

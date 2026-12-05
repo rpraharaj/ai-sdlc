@@ -312,5 +312,66 @@
       "Strip any accidentally pasted credentials",
       "doctor.py check --compact"
     ]
+  },
+  {
+    "id": "write-design-system-enforces-tokens-wireframes-and-human-direction",
+    "skill": "write-design-system",
+    "assert": "skill_contains",
+    "needles": [
+      "DESIGN.md",
+      "context/resources.yaml",
+      "design-system-template.md",
+      "WCAG",
+      "stop"
+    ]
+  },
+  {
+    "id": "write-data-model-enforces-glossary-tenancy-and-erd",
+    "skill": "write-data-model",
+    "assert": "skill_contains",
+    "needles": [
+      "docs/data/logical-model.md",
+      "context/glossary.md",
+      "erDiagram",
+      "Multi-tenancy",
+      "stop"
+    ]
+  },
+  {
+    "id": "implement-change-enforces-dev-guidelines-reuse-and-shortcuts",
+    "skill": "implement-change",
+    "assert": "skill_contains",
+    "needles": [
+      "docs/engineering/dev-guidelines.md",
+      "Reusable Primitives Registry",
+      "house component beats a native widget",
+      "shortcut:",
+      "Not checked / risks:"
+    ]
+  },
+  {
+    "id": "review-change-enforces-concrete-cases-assumed-load-and-shortcuts",
+    "skill": "review-change",
+    "assert": "skill_contains",
+    "needles": [
+      "docs/engineering/dev-guidelines.md",
+      "assumed load",
+      "No concrete case, no finding",
+      "shortcut:",
+      "Not checked:"
+    ]
+  },
+  {
+    "id": "start-project-enforces-top3-open-source-low-cve-and-stack-boundaries",
+    "skill": "start-project",
+    "assert": "skill_contains",
+    "needles": [
+      "Top 3 candidates",
+      "open-source",
+      "Pros / Cons",
+      "package_registries",
+      "stack_boundaries",
+      "low-CVE"
+    ]
   }
 ]
