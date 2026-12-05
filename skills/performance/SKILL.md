@@ -37,9 +37,9 @@ Do not rewrite on a hunch. Guess-caching is a fail.
 
 ## Procedure
 
-**Guard:** fail if the diff adds N+1, unbounded lists, full-collection scan, heavy import on a hot route, sync work this repo usually defers, or UI layout jump without reserved size — unless a matching bound already exists. If none apply, pass. No micro-optimizations.
+**Guard:** fail if the diff adds N+1, unbounded lists, full-collection scan, heavy import on a hot route, cache stampede exposure on hot keys (missing jitter/single-flight), sync work this repo usually defers, or UI layout jump without reserved size — unless a matching bound already exists. If none apply, pass. No micro-optimizations.
 
-**Investigate:** name the surface; measure first with what this repo already has; classify one bottleneck; change one thing; measure again. If you cannot measure, **unverified**. See [references/performance-template.md](references/performance-template.md).
+**Investigate:** name the surface; measure tail latency (p95/p99, not only median/average) first with what this repo already has; classify one bottleneck; change one thing; measure again. If you cannot measure, **unverified**. See [references/performance-template.md](references/performance-template.md).
 
 ## Output
 

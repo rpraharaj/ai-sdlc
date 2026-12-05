@@ -46,7 +46,7 @@ Use [project memory](../project-memory/SKILL.md) to retrieve the work ID and acc
 1. Read `AGENTS.md` Test command. Open 2–3 existing tests nearest the change. Copy naming, location, fixtures.
 2. Name the **seam** (public boundary a caller already uses) in one line. Prefer an existing seam.
 3. Smallest set that would have failed before the change: happy, edge, error if the change handles failure.
-4. Do not add tautologies, private-method tests, or “does not throw” only. Expected values are independent literals or spec examples.
+4. Do not add tautologies, private-method tests, or “does not throw” only. Expected values are independent literals or spec examples. Reject **vacuously true** runs: confirm the runner actually executed >0 real test cases/assertions (not an empty filter or zero-match glob).
 5. Put tests next to existing ones of the same kind. Run the focused file, then repo **Test** if known. Keep output.
 6. Record each behavior/test's source as artifact path + requirement/defect id and revision, or the named shaped-work acceptance check. List uncovered applicable Must items as gaps; do not invent ids. Test authorship needs `implementer`; a `verifier` runs existing tests and writes reports only.
 

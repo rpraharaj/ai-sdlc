@@ -46,7 +46,7 @@ Use [project memory](../project-memory/SKILL.md) to recall the work ID and upstr
 1. Read `AGENTS.md` if present. Read the PRD/requirements journeys (happy, empty, error).
 2. Find the home: first existing `docs/ui/`, or offer to create it. Name: `docs/ui/<slug>.md`.
 3. Open [references/ui-spec-template.md](references/ui-spec-template.md). Copy every heading. Write `n/a` when unused.
-4. Each view: purpose, entry, happy / empty / error / loading, keyboard, accessible name notes.
+4. Each view: purpose, entry, happy / empty / error / loading / pending (double-submit & optimistic rollback if applicable), input forgiveness (validation timing, preserved input on failure, undo vs. irreversible confirmation), layout stability (reserved space), verb-first action labels, keyboard, and accessible name notes.
 5. Trace controls to requirement ids.
 6. Do not specify CSS framework or folder layout.
 

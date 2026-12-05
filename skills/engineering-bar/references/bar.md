@@ -28,6 +28,7 @@ Fail commit and ready-to-merge if the change adds:
 
 - Acceptance checks from `shape-work` / task spec (if any) are met, or the task is not done.
 - Happy path, edge cases (empty, zero, boundaries, time zones), and error paths this change can hit are handled.
+- No **vacuously true** claims: every test or check run must prove >0 real cases/assertions executed (never treat *"0 tests ran"* or empty globs as passing).
 - No empty `catch` / swallowed rejection / ignored error return.
 - Code moved or merged keeps its original error handling and validation.
 - All affected callers, tests, fixtures, config, and exports are updated (lazy about the solution, never about the change itself).
@@ -37,7 +38,7 @@ Fail commit and ready-to-merge if the change adds:
 Stop at the first rung that holds: Need? Already here (check `docs/engineering/dev-guidelines.md` Reusable Primitives Registry)? House component or stdlib/native platform (**a house component beats a native widget**)? Already installed? Clear one-liner (not cryptic)? Only then write the minimum code that works.
 
 - **Eliminate boilerplate, avoid premature abstraction:** centralize cross-cutting concerns (auth, validation, error mapping, logging, fetch/API clients, tenant query scopes) in shared middleware/primitives rather than copy-pasting across handlers or components; never build speculative factories/wrappers for a single caller.
-- **Agent-readable reusable code:** explicit typed inputs/outputs at module boundaries, flat guard-clause control flow, zero magic constants, and a 1-line intent/invariant docstring on new exported reusable helpers (registered in `docs/engineering/dev-guidelines.md` when present).
+- **Pit of success & agent-readable reusable code:** design primitives so the safest path is the default/easiest path; use explicit typed inputs/outputs at module boundaries, flat guard-clause control flow, zero magic constants, and a 1-line intent/invariant docstring on new exported reusable helpers (registered in `docs/engineering/dev-guidelines.md` when present).
 - **Never cut** to win a smaller diff: validation at trust boundaries, error handling that prevents data loss, authorization, secret handling, or accessibility of new interactive UI.
 - **Explicit debt markers:** if you accept a known ceiling, mark it in code as `shortcut: <the limit>, <when to upgrade>` (and summarize it in the report).
 
@@ -91,9 +92,10 @@ Judge scale against the repo's expected load (do not optimize without a measurem
 When the diff adds or changes interactive UI:
 
 - Follows `DESIGN.md` / house primitives first; otherwise native web platform (`<dialog>`, `<details>`, `Intl.*`, native forms) before new JS deps.
-- Calls backend through the shared typed API layer; cancels stale async requests (`AbortController` / query keys); locks double-submits.
-- New controls have an accessible name, are keyboard-reachable, have visible focus, and meet contrast targets.
-- No layout jump from images/embeds/fonts/skeletons with no reserved size.
+- Calls backend through the shared typed API layer; cancels stale async requests (`AbortController` / query keys); locks double-submits; pairs any optimistic UI with truthful rollback and server-truth reconciliation.
+- New controls have an accessible name (verb-first action labels where appropriate), are keyboard-reachable, have visible focus, and meet contrast targets.
+- No layout jump from images/embeds/fonts/skeletons with no reserved size, hydration shifts, or unanchored list prepends.
+- Input forgiveness: validate on blur/submit (clear errors as fixed), preserve user input on error, and prefer undo over modal nags for reversible deletes.
 - Empty, loading, error, and partial-failure states the change can hit are handled; filters/tabs/pagination live in URL state where appropriate.
 
 Walk-through is `verify-ui`.

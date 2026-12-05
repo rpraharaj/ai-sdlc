@@ -36,7 +36,7 @@ Operability of **this delta**. Do not redesign the platform.
 ## Procedure
 
 1. Note new/changed outbound I/O, inbound async, public contracts, half-applied state.
-2. Check: timeouts; retries/idempotency; backpressure/bounds; visibility; one rollback sentence; compatibility (additive pass; rename/remove in the same step fail — name `data-change`, do not start it from here).
+2. Check: timeouts; retries/idempotency; safety vs. liveness (no state corruption under contention and no unbounded waits); backpressure/load shedding & queue bounds; cache stampede protection (if caching is touched); visibility; one rollback sentence; compatibility & Hyrum's law (additive pass; rename/remove or silent observable-behavior break in the same step fail — name `data-change`, do not start it from here).
 3. Write [references/production-template.md](references/production-template.md). Fails need `file:line`.
 
 ## Output

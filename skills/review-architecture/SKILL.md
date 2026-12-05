@@ -47,7 +47,7 @@ If the file is missing, **stop**.
 4. Find the home: sibling of the architecture file, `docs/architecture/<area>-review.md`.
 5. Open [references/architecture-review-template.md](references/architecture-review-template.md). Copy every heading. Write `n/a` when unused.
 6. Findings: severity, section, evidence path, suggestion. Empty list is valid only after you checked claims.
-7. Look for: invented SLOs, missing trust boundaries, expand+contract ignored, alternatives missing.
+7. Look for: invented SLOs, missing trust boundaries, safety vs. liveness gaps (contention/deadlocks/unbounded waits), missing backpressure/load-shedding bounds, Hyrum's law / implicit contract breakage, expand+contract ignored, and alternatives missing.
 
 ## Output
 

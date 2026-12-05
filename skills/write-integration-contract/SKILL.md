@@ -49,7 +49,7 @@ If there is no design or architecture and the shape is not already in the repo, 
 3. Find the home: first existing `docs/contracts/`, or offer to create it. Name: `docs/contracts/<slug>.md`.
 4. Open [references/contract-template.md](references/contract-template.md). Copy every heading. Write `n/a` when unused.
 5. State producer, consumer, transport, and identity as this program already uses them.
-6. Fields: name, type, required, meaning. Mark new vs existing. **Add** is allowed. **Remove/rename** requires a human breaking-change yes and a compatibility section.
+6. Fields: name, type, required, meaning. Mark new vs existing. Apply **Hyrum's law**: keep observable fields, ordering, and error codes narrow and explicitly allowlisted because consumers will depend on any exposed behavior. **Add** is allowed. **Remove/rename** requires a human breaking-change yes and a compatibility section.
 7. Errors, idempotency, and versioning: copy the repo’s existing pattern or write `unknown — need human`.
 8. No secrets. No production URLs with credentials.
 

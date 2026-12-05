@@ -398,5 +398,14 @@
       "stale_sources",
       "Emergency P0"
     ]
+  },
+  {
+    "id": "engineering-bar-links-craft-lenses-and-enforces-vacuously-true-guard",
+    "skill": "engineering-bar",
+    "assert": "skill_contains",
+    "needles": [
+      "references/craft-lenses.md",
+      "1–3 lenses"
+    ]
   }
 ]

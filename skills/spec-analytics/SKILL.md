@@ -42,7 +42,7 @@ Do not invent baselines, funnels, or event names that contradict the repo.
 2. Read the PRD / UI spec. Only journeys that exist there.
 3. Find the home: first existing `docs/analytics/`, or offer to create it. Name: `docs/analytics/<slug>.md`.
 4. Open [references/analytics-template.md](references/analytics-template.md). Copy every heading. Write `n/a` when unused.
-5. Each event: name, when it fires, properties, PII (yes/no/unknown). No baseline column unless a number is already in the PRD.
+5. Each event: name, when it fires, properties, PII (yes/no/unknown). Instrument entry and failure/drop-off boundaries — not only completion events — to prevent **denominator blindness** and **survivorship bias**. No baseline column unless a number is already in the PRD.
 6. **Will not track** is required (or `none` with reason).
 7. Do not put examples that look like real emails, phones, or tokens.
 

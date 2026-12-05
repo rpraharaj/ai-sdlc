@@ -36,7 +36,7 @@ Apply this to the **current diff**, not the whole product. Other skills load thi
 
 ## Procedure
 
-1. Read [references/bar.md](references/bar.md).
+1. Read [references/bar.md](references/bar.md). When a subtle UX, resilience, metric, or contract tradeoff arises, consult only the matching section of [references/craft-lenses.md](references/craft-lenses.md) (apply at most 1–3 lenses in plain language).
 2. Walk each section on this diff. Mark pass, fail, or n/a.
 3. Fix fails or get an explicit user waiver. Do not invent extra standards this repo does not use.
 

@@ -46,7 +46,7 @@ If no existing metric exists, **stop**. Name `spec-analytics` only for adding ev
 3. Find the home: `docs/discover/experiment-YYYY-MM-DD-<slug>.md`.
 4. Open [references/experiment-template.md](references/experiment-template.md). Copy every heading. Write `n/a` when unused.
 5. Hypothesis: if we X, then metric Y (already exists) moves in direction Z, because …
-6. Guardrails: what must not get worse (existing metrics only, or `unknown`).
+6. Guardrails: what must not get worse (existing metrics only, or `unknown`). Check for **denominator blindness** (define the exact eligible cohort), **survivorship bias** (include failures/drop-offs), and **Goodhart's law** (pair the primary metric with counter-metrics so gaming cannot look green).
 7. No secrets. No live personal data in the doc.
 
 ## Output
