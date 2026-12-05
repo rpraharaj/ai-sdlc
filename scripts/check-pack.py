@@ -14,8 +14,8 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from pack_files import (
-    NAVIGATION, OPTIONAL_PAYLOAD, PRESET_NAMES, is_secret_filename, payload_paths, program_owned,
-    skill_names, tracked_paths, workflow_names,
+    NAVIGATION, PRESET_NAMES, SKILLS_DIR, is_secret_filename, optional_payload, payload_paths, program_owned,
+    skill_names, tracked_paths, without_skills, workflow_names,
 )
 
 if sys.version_info < (3, 9):
@@ -306,7 +306,7 @@ def sections(text: str) -> dict[str, str]:
     return {parts[i].strip(): parts[i + 1] for i in range(1, len(parts), 2)}
 
 
-def check_skill(dirpath: Path, errors: list[str], root: Path) -> None:
+def check_skill(dirpath: Path, errors: list[str], root: Path, team_owned: Collection[Path] = ()) -> None:
     skill_md = dirpath / "SKILL.md"
     rel = skill_md.relative_to(root).as_posix()
     if not skill_md.is_file():
@@ -357,6 +357,8 @@ def check_skill(dirpath: Path, errors: list[str], root: Path) -> None:
         errors.append(f"{rel}: missing reference to an output template")
     for target in sorted(references):
         path = (dirpath / target).resolve()
+        if any(path.is_relative_to(folder) for folder in team_owned):
+            continue  # The product kept its own version of that skill; its files are the team's to shape.
         if not path.is_relative_to(root.resolve()) or not path.is_file():
             errors.append(f"{rel}: missing reference {target}")
 
@@ -408,7 +410,7 @@ def check_workflows(root: Path, errors: list[str], skills: Collection[str], path
                     errors.append(f"{path.relative_to(root).as_posix()}: {skill} requires {' or '.join(sorted(permitted))}, not {profile}")
 
 
-def check_links(root: Path, paths: list[Path], errors: list[str]) -> None:
+def check_links(root: Path, paths: list[Path], errors: list[str], team_owned: Collection[Path] = ()) -> None:
     for path in paths:
         text = prose(path.read_text(encoding="utf-8"))
         for match in re.finditer(r"\[[^\]\n]*\]\(([^\s)]+)(?:\s+[^)]*)?\)", text):
@@ -421,6 +423,8 @@ def check_links(root: Path, paths: list[Path], errors: list[str]) -> None:
             if parsed.scheme or target.startswith(("#", "//")):
                 continue
             resolved = (path.parent / unquote(parsed.path)).resolve()
+            if any(resolved.is_relative_to(folder) for folder in team_owned):
+                continue
             if not resolved.is_relative_to(root.resolve()) or not resolved.exists():
                 errors.append(f"{path.relative_to(root).as_posix()}: missing link {target}")
 
@@ -456,7 +460,7 @@ def check_adapters(root: Path, errors: list[str]) -> None:
             errors.append(f"{path.relative_to(root).as_posix()}: adapters must be pointers to AGENTS.md, without procedures")
 
 
-def run_check(script: Path, args: list[str], errors: list[str], timeout: int = 60) -> None:
+def run_check(script: Path, args: list[str], errors: list[str], timeout: int = 300) -> None:
     if not script.is_file():
         errors.append(f"missing check: {script.name}")
         return
@@ -494,7 +498,8 @@ def validate_pack(root: Path) -> list[str]:
     return errors
 
 
-def check_installed(target: Path, errors: list[str], expect_navigation: bool = False) -> None:
+def check_installed(target: Path, errors: list[str], expect_navigation: bool = False) -> str:
+    """Validate an installed product repo; return a one-line description of what is installed."""
     manifest = target / ".agents/ai-sdlc-install.json"
     try:
         data = json.loads(manifest.read_text(encoding="utf-8"))
@@ -533,12 +538,17 @@ def check_installed(target: Path, errors: list[str], expect_navigation: bool = F
         if expect_navigation and not navigation and data["format"] == 2:
             errors.append("installed pack: navigation was expected but the inventory records navigation=false")
         navigation = navigation or expect_navigation
+        # Skills the product kept as its own (--skip-existing-skills): not pack payload, not checked as pack skills.
+        skipped = data.get("skipped_skills", [])
+        if not isinstance(skipped, list) or not all(isinstance(name, str) and NAME_RE.fullmatch(name) for name in skipped):
+            raise ValueError("expected a skipped_skills list of skill names")
         try:
             tracked = tracked_paths(ROOT, revision + "^{commit}")
         except (OSError, subprocess.SubprocessError) as exc:
             raise ValueError(f"source commit {revision} is unavailable in the pack checkout") from exc
-        expected = payload_paths(tracked, navigation, preset)
-        pinned_skills = sorted(skill_names(tracked, preset))
+        expected = without_skills(payload_paths(tracked, navigation, preset), skipped)
+        pinned_skills = sorted(skill_names(tracked, preset) - set(skipped))
+        team_owned = [(target / SKILLS_DIR / name).resolve() for name in skipped]
         pinned_workflows = sorted(workflow_names(tracked, preset))
         # Workflow steps may name catalog skills a smaller preset leaves out; the consuming AGENTS.md has agents
         # offer a preset upgrade for those, so only names missing from the whole pinned catalog are errors.
@@ -548,7 +558,7 @@ def check_installed(target: Path, errors: list[str], expect_navigation: bool = F
             errors.append(f"installed pack: unexpected inventory path {rel}")
         for rel, source in expected.items():
             entry = entries.get(rel)
-            if rel in OPTIONAL_PAYLOAD and rel not in covered:
+            if optional_payload(rel) and rel not in covered:
                 continue
             if rel not in covered:
                 errors.append(f"installed pack: missing inventory entry for {rel}")
@@ -560,16 +570,17 @@ def check_installed(target: Path, errors: list[str], expect_navigation: bool = F
             if not path.is_relative_to(target) or not path.is_file():
                 errors.append(f"installed pack: missing or unsafe inventory path {rel}")
             elif entry and not program_owned(rel) and hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]:
-                errors.append(f"installed pack: local drift needs review and inventory update: {rel}")
+                errors.append(f"installed pack: local drift needs review and inventory update: {rel} (after review, "
+                              f"record it with `install-pack.py <product-repo> --plan-update --accept-local {rel} --apply`)")
         for name in pinned_skills:
             folder = target / ".agents/skills" / name
             if not (folder / "SKILL.md").is_file():
                 errors.append(f"installed pack: missing skill {name}")
             else:
-                check_skill(folder, errors, target)
+                check_skill(folder, errors, target, team_owned)
     except (OSError, ValueError) as exc:
         errors.append(f"installed pack: cannot validate inventory: {exc}")
-        return
+        return ""
     skill_folders = [target / ".agents/skills" / name for name in pinned_skills]
     documents = [path for folder in skill_folders for path in folder.rglob("*.md")]
     policy_folders = list(skill_folders)
@@ -589,7 +600,10 @@ def check_installed(target: Path, errors: list[str], expect_navigation: bool = F
         if name == "workflows":
             check_workflows(target, errors, catalog_skills, [folder / f"{item}.md" for item in names])
     check_denylist(target, errors, policy_folders)
-    check_links(target, documents, errors)
+    check_links(target, documents, errors, team_owned)
+    kept = f" + {len(skipped)} kept as the product's own" if skipped else ""
+    return (f"preset {preset}, {len(pinned_skills)} pack skills{kept}, "
+            f"{f'{len(pinned_workflows)} workflows' if navigation else 'no navigation'}, source {revision[:12]}")
 
 
 def configure_stdio() -> None:
@@ -611,9 +625,10 @@ def main() -> int:
     if args.expect_navigation and not args.installed:
         parser.error("--expect-navigation requires --installed")
     errors = validate_pack(ROOT)
+    installed = ""
     if args.installed:
         target = args.installed.resolve()
-        check_installed(target, errors, args.expect_navigation)
+        installed = check_installed(target, errors, args.expect_navigation)
     if not args.structure_only and not args.installed:
         run_check(ROOT / "scripts/check-evals.py", [], errors)
         run_check(ROOT / "scripts/test-project-memory.py", [], errors)
@@ -622,13 +637,16 @@ def main() -> int:
         run_check(ROOT / "scripts/test-acceptance-guard.py", [], errors)
         run_check(ROOT / "scripts/test-doctor.py", [], errors)
         run_check(ROOT / "scripts/test-command-center.py", [], errors)
-        run_check(ROOT / "scripts/test-check-pack.py", [], errors, timeout=120)
+        # Each case copies the pack and drives Git; slow file systems (Windows runners) need the headroom.
+        run_check(ROOT / "scripts/test-check-pack.py", [], errors, timeout=900)
     if errors:
         print(f"check-pack: {len(errors)} failure(s)")
         for error in errors:
             print(f"  - {error}")
         return 1
-    print(f"check-pack: ok ({len(EXPECTED_SKILLS)} skills, {len(EXPECTED_AGENTS)} agents, "
+    if installed:
+        print(f"check-pack: installed pack ok ({installed})")
+    print(f"check-pack: ok (source pack: {len(EXPECTED_SKILLS)} skills, {len(EXPECTED_AGENTS)} agents, "
           f"{len(EXPECTED_PLAYBOOKS)} playbooks, {len(EXPECTED_WORKFLOWS)} workflows, {len(EXPECTED_ADAPTERS)} adapters)")
     return 0
 

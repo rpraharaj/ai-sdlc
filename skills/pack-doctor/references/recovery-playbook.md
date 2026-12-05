@@ -25,7 +25,7 @@ Open this file only when `doctor.py check --compact` returns a non-`ok` status o
 | `ADAPTER_BROKEN_SYMLINK` | Tier 1 | Confirm updating the tracked symlink or removing a symlink whose skill is not installed. |
 | `ADAPTER_LINK_CHECKED_OUT_AS_FILE` | Tier 1 | A skill symlink was checked out as a plain text file (Git without symlink support, common on Windows). Offer to replace it with a generated stub skill via `install-pack.py <repo> --plan-update --adapter claude --apply`. |
 | `ADAPTER_STUB_ORPHANED` / `ADAPTER_STUB_STALE` | Tier 1 | A generated stub skill (marked `ai-sdlc-stub`) points to a skill that is missing or whose name/description changed. Offer to remove the stub or refresh stubs with `install-pack.py <repo> --plan-update --adapter claude --apply`. |
-| `CLIENT_POINTER_MISSING` | Tier 1 | `CLAUDE.md` or `GEMINI.md` exists but never mentions `AGENTS.md`. Offer to add the single line `@AGENTS.md` without changing existing instructions. |
+| `CLIENT_POINTER_MISSING` | Tier 1 | `CLAUDE.md`, `GEMINI.md`, or `.github/copilot-instructions.md` exists but never mentions `AGENTS.md`. Offer to add the single line `@AGENTS.md` (or, in the Copilot file, one sentence pointing to `./AGENTS.md`) without changing existing instructions. |
 | `AGENTS_UNKNOWN_CMD` / `TOOLCHAIN_MISSING_BIN` | Tier 1 | Check actual repo manifests/CI (`scan_repo.py`) and ask to update `AGENTS.md` commands or install/activate the missing runtime binary. |
 | `CONTEXT_FILES_MISSING` / `CONTEXT_TEMPLATE_PLACEHOLDERS` | Tier 1 | Offer to run `setup-context` to certify the missing facts in a short Q&A. |
 | `WORK_GRAPH_INVALID` | Tier 1 | Show the exact file and rule failed in `work_graph.py validate`, propose the minimal frontmatter/evidence fix, and apply on confirmation. |

@@ -18,7 +18,7 @@ This walkthrough builds the first feature of a small local CLI that counts non-e
    python3 scripts/install-pack.py "$product_dir" --preset starter --navigation
    # After inspecting the preview:
    python3 scripts/install-pack.py "$product_dir" --preset starter --navigation --apply
-   python3 scripts/check-pack.py --installed "$product_dir" --preset starter --expect-navigation
+   python3 scripts/check-pack.py --installed "$product_dir" --expect-navigation
    ```
 
 2. **Set up your client and certify context.** Open the product repo in your client and confirm it loads `AGENTS.md` and discovers the installed skills. Follow [adapters/README.md](../adapters/README.md) if your client uses an adapter pointer. Run `setup-context` (or simply tell your agent *"Set up project context"*) to fill `context/` and `docs/index.md` through a short Q&A: choose `solo-small-team` or `enterprise-multi-role` in `context/decision-rights.md`, name real owners and approval locations, and record which environments exist (a local-only CLI can mark deployment environments `n/a` with a reason).

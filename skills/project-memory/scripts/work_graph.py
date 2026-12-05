@@ -52,6 +52,7 @@ PLACEHOLDER_RE = re.compile(
 REQ_ID_RE = re.compile(r"^ {0,3}\|\s*(R-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)\s*\|", re.M)
 SC_ID_RE = re.compile(r"@(SC-\d+)\b")
 ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
+LEGACY_DOC_WARNING_LIMIT = 5
 GIT_SHA_RE = re.compile(r"^[0-9a-f]{7,40}$", re.I)
 
 
@@ -252,6 +253,7 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
     docs: dict[str, dict] = {}
     tasks: dict[str, dict] = {}
     by_sdlc_id: dict[str, str] = {}
+    legacy_docs: list[str] = []
 
     scan_roots = [root / "docs", root / "context"]
     md_files: list[Path] = []
@@ -279,8 +281,7 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
             errors.append(f"{rel}: {exc}")
             continue
         if meta is None:
-            msg = f"{rel}: missing OKF YAML frontmatter (expected at least 'type:')"
-            (errors if strict_okf else warnings).append(msg)
+            legacy_docs.append(rel)
             docs[rel] = {"path": rel, "meta": {}, "body": body}
             continue
 
@@ -430,6 +431,17 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
         cycle_nodes = sorted(tid for tid, deg in indeg.items() if deg > 0)
         errors.append(f"task dependency cycle detected involving: {', '.join(cycle_nodes)}")
 
+    # An existing repo can hold hundreds of documents that predate the pack; one line per file would bury real warnings.
+    if strict_okf or len(legacy_docs) <= LEGACY_DOC_WARNING_LIMIT:
+        (errors if strict_okf else warnings).extend(
+            f"{rel}: missing OKF YAML frontmatter (expected at least 'type:')" for rel in legacy_docs)
+    else:
+        warnings.append(
+            f"{len(legacy_docs)} docs have no OKF YAML frontmatter (normal for documents that predate the pack; add it "
+            f"when you next edit one): {', '.join(legacy_docs[:LEGACY_DOC_WARNING_LIMIT])}, and "
+            f"{len(legacy_docs) - LEGACY_DOC_WARNING_LIMIT} more (`validate --strict-okf` lists every one)"
+        )
+
     return {
         "docs": docs,
         "tasks": tasks,
@@ -438,6 +450,7 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
         "severe_bugs": dict(severe_bugs),
         "stale_docs": stale_docs,
         "stale_sources": stale_sources,
+        "docs_without_frontmatter": len(legacy_docs),
         "errors": sorted(errors),
         "warnings": sorted(warnings),
     }
@@ -667,6 +680,7 @@ def main() -> int:
             "tasks_checked": len(bundle["tasks"]),
             "stale_docs": bundle["stale_docs"],
             "stale_sources": bundle["stale_sources"],
+            "docs_without_frontmatter": bundle["docs_without_frontmatter"],
             "warnings": bundle["warnings"],
             "errors": bundle["errors"],
         }

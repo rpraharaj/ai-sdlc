@@ -440,6 +440,21 @@ class DoctorTests(unittest.TestCase):
         code, report = self.run_doctor("check")
         self.assertEqual(code, 0, report)
 
+    def test_copilot_instructions_must_point_to_agents_md(self) -> None:
+        self.install_skill("pack-doctor")
+        copilot = self.repo / ".github/copilot-instructions.md"
+        copilot.parent.mkdir(parents=True, exist_ok=True)
+        copilot.write_text("Be nice.\n", encoding="utf-8")
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 1)
+        missing = [f for f in report["findings"] if f["id"] == "CLIENT_POINTER_MISSING"]
+        self.assertEqual([f["evidence"] for f in missing], [".github/copilot-instructions.md"])
+        self.assertIn("Read `./AGENTS.md`.", missing[0]["action"])
+        self.assertNotIn("@AGENTS.md", missing[0]["action"])
+        copilot.write_text("Be nice.\nRead `./AGENTS.md`. Project skills live in `.agents/skills/`.\n", encoding="utf-8")
+        code, report = self.run_doctor("check")
+        self.assertEqual(code, 0, report)
+
     def test_generated_stub_skills_are_checked_for_staleness(self) -> None:
         self.install_skill("debug", "Diagnose failures.")
         stubs = self.repo / ".claude/skills"

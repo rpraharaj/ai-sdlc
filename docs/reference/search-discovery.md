@@ -21,7 +21,7 @@ These are qualitative candidates, not validated high-volume keywords:
 | AI-assisted requirements, testing, and code review | How do roles hand work to each other? | Skill examples and artifact chain |
 | Human approval gates for coding agents | What still needs a person, and what is enforced? | Oversight section and pilot checklist |
 
-Keep the README focused on orientation and adoption. Keep detailed procedures in their existing skill and reference homes; link to them instead of duplicating all 66 skills or creating thin pages for wording variants.
+Keep the README focused on orientation and adoption. Keep detailed procedures in their existing skill and reference homes; link to them instead of duplicating every skill or creating thin pages for wording variants.
 
 ## Applied repository metadata
 

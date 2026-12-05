@@ -77,7 +77,7 @@ Once installed, you never need to invoke internal skill names or scripts. Just t
 | *"Where did we leave off?" / "Show build, bug, or decision logs"* | Fuses live Git commits (including non-AI teammates), dirty WIP, upstream sync warnings, checkpoints, open bugs/issues/questions, and active decisions with zero merge conflicts (`project-memory`: `memory.py resume` / `log`) |
 | *"Document how this product works / update the wiki"* | Builds and automatically keeps up to date a living, visual Project Wiki (`docs/wiki/`) with Mermaid flows, per-capability guides, durable `BR-*` business rules, and persona entry guides — mechanically drift-checked by `work_graph.py` (`project-wiki`) |
 | *"Open my Command Center / visualize repo progress"* | Builds a single-file, offline-ready HTML dashboard at `.agents/cache/command-center.html` (gitignored) showing the 7-stage SDLC pipeline, Project Wiki & `BR-*` Business Rules Explorer (with inline Mermaid flow diagrams), Kanban + task DAG, traceability matrix, build logs, bugs, decisions, quality gates, `shortcut:` debt, codebase map, and built-in Markdown docs reader (`command-center`) |
-| *"Help me deploy this to production"* | Wires minimal CI/CD if missing, writes release notes and a spoken rollback sentence, verifies a clean release candidate, and pauses for your go/no-go (`setup-ci-cd` → `release-train`) |
+| *"Help me deploy this to production"* | Wires minimal CI/CD if missing, writes release notes and a spoken rollback sentence, verifies a clean release candidate, and pauses for your go/no-go (`setup-ci-cd` → `plan-rollback` → `cut-release`; the full `release-train` workflow ships with the `engineering` and `full` presets) |
 
 ---
 
@@ -111,7 +111,8 @@ When you're ready to turn your decisions into a repository, [`shape-idea`](skill
 4. **Preview first (dry run), confirm, install, and handle pre-existing `AGENTS.md`:**
    - Run: `python3 scripts/install-pack.py "<product_repo>" --preset starter --navigation --adapter <client>`
    - Tell the user in 2–3 plain-English sentences what will be added (`.agents/skills/`, `context/` including `resources.yaml`, `AGENTS.md`, and navigation) and confirm no existing files will be overwritten. Once confirmed, run the same command with `--apply`, then verify with `python3 scripts/check-pack.py --installed "<product_repo>" --expect-navigation`.
-   - **Never copy `ai-sdlc/AGENTS.md` into `<product_repo>`.** The installer places `templates/consuming-AGENTS.md` when absent and always keeps a reference copy at `<product_repo>/.agents/ai-sdlc/consuming-AGENTS.md`; if `<product_repo>/AGENTS.md` **already existed**, `install-pack.py` preserves it untouched — immediately offer to safely append/merge the AI SDLC routing, context, `resources.yaml`, and `pack-doctor` sections from that copy into `<product_repo>/AGENTS.md` without deleting or rewriting any existing team rules.
+   - **If the dry run reports a collision**, it lists every clashing path and nothing is written. For skill folders the team already has under `.agents/skills/`, ask the user whether to keep theirs (repeat with `--skip-existing-skills`) or rename them first; never delete or overwrite a team's skill. For a clashing file in `agents/`, `playbooks/`, or `workflows/`, rename it with the user's agreement or install without `--navigation`.
+   - **Never copy `ai-sdlc/AGENTS.md` into `<product_repo>`.** The installer places `templates/consuming-AGENTS.md` when absent and always keeps a reference copy at `<product_repo>/.agents/ai-sdlc/consuming-AGENTS.md`; if `<product_repo>/AGENTS.md` **already existed**, `install-pack.py` preserves it untouched — immediately offer to safely append/merge the AI SDLC routing, context, `resources.yaml`, and `pack-doctor` sections from that copy into `<product_repo>/AGENTS.md` without deleting or rewriting any existing team rules. Do the same for every client file the installer reports as preserved (`CLAUDE.md`, `.github/copilot-instructions.md`, `.gemini/settings.json`): offer to add the one-line pointer to `AGENTS.md` it names, because without it that client never loads the AI SDLC rules. Preserved `context/*.md` files can be compared with the template copies in `<product_repo>/.agents/ai-sdlc/context/`.
    - The installer adds `.agents/cache/` to `<product_repo>/.gitignore` automatically. Suggest committing the install on its own before starting work.
    - **Switch focus to `<product_repo>`:** if the session started inside `ai-sdlc`, clearly tell the user that setup is complete in `<product_repo>` and to open `<product_repo>` in their coding tool for all ongoing work (leaving `ai-sdlc` untouched).
 5. **Auto-detect the user's starting point inside `<product_repo>` and switch to natural conversation:**
@@ -186,8 +187,8 @@ python3 scripts/check-pack.py --installed "$product_repo" --expect-navigation
 
 | Preset | Skills | Per-turn catalog | Included workflows (`--navigation`) | Best for |
 | --- | --- | --- | --- | --- |
-| `--preset minimal` | 21 | ~1,380 tokens | `idea-to-production`, `onboard-repo` | Solo builders wanting minimum prompt overhead with all safety gates, living wiki, visual dashboard & helpers |
-| `--preset starter` *(recommended)* | 32 | ~2,200 tokens | `idea-to-production`, `onboard-repo` | New projects (Idea → Production, including `DESIGN.md`, data model, living wiki & Command Center) and small teams adopting on an existing repo |
+| `--preset minimal` | 21 | ~1,380 tokens | `idea-to-production`, `onboard-repo`, `deliver-slice` | Solo builders wanting minimum prompt overhead with all safety gates, living wiki, visual dashboard & helpers |
+| `--preset starter` *(recommended)* | 32 | ~2,200 tokens | `idea-to-production`, `onboard-repo`, `deliver-slice` | New projects (Idea → Production, including `DESIGN.md`, data model, living wiki & Command Center) and small teams adopting on an existing repo |
 | `--preset engineering` | 49 | ~3,255 tokens | `idea-to-production`, `onboard-repo`, `deliver-slice`, `release-train`, `incident` | Full engineering, QA, security, performance, and release teams |
 | `--preset full` *(default)* | 76 | ~4,805 tokens | All 8 workflows (adds `shape-initiative`, `design-initiative`, `weekly-program`) | Multi-role enterprise programs (PM, BA, Architect, QA, DevOps, PMO) |
 
@@ -215,7 +216,7 @@ python3 scripts/install-pack.py "$product_repo" --plan-update            # previ
 python3 scripts/install-pack.py "$product_repo" --plan-update --apply    # copy new + unchanged files
 ```
 
-This compares SHA-256 digests against `.agents/ai-sdlc-install.json` and classifies every file as safe to update, already current, program-owned (preserved), or locally modified (needs a 3-way merge). `--apply` copies only new files and files you never edited, then rewrites the inventory; local edits are never overwritten. Add `--preset engineering` (or `full`) to grow into a larger preset. See [INSTALL.md](INSTALL.md) for update and removal steps.
+This compares SHA-256 digests against `.agents/ai-sdlc-install.json` and classifies every file as safe to update, already current, program-owned (preserved), or locally modified (needs a 3-way merge). `--apply` copies only new files and files you never edited, then rewrites the inventory; local edits are never overwritten. After you merge a locally modified file by hand, add `--accept-local <path>` so the inventory records your reviewed version and later checks pass. `AGENTS.md` and `context/` are yours and are never updated; the reference copies under `.agents/ai-sdlc/` show what changed in the upstream templates. Add `--preset engineering` (or `full`) to grow into a larger preset. See [INSTALL.md](INSTALL.md) for update and removal steps.
 
 ---
 
@@ -286,7 +287,7 @@ All 64 durable artifact, wiki, and context templates (`docs/**`, `DESIGN.md`, an
 | [`workflows/`](workflows/README.md) | 8 Markdown workflows with human gates & loop limits | Optional (`--navigation`, filtered by preset) |
 | [`adapters/`](adapters/README.md) | 8 thin client pointer adapters | Optional (`--adapter <client>`) |
 | [`docs/`](docs/README.md) | Architecture, OKF document standard, skill/agent/workflow standards, pilot guide | Reference in source pack |
-| [`scripts/`](scripts/) & [`evals/`](evals/README.md) | Installer, pack validator, 47 static evals, and 121 automated tests | Run from source checkout |
+| [`scripts/`](scripts/) & [`evals/`](evals/README.md) | Installer, pack validator, 47 static evals, and 130 automated tests | Run from source checkout |
 
 ---
 
@@ -295,7 +296,10 @@ All 64 durable artifact, wiki, and context templates (`docs/**`, `DESIGN.md`, an
 | Symptom | Cause & fix |
 | --- | --- |
 | Installer says source is dirty or unversioned | Commit or stash changes in your `ai-sdlc` checkout (`git status --short`). Initial installs read from a clean, pinned Git commit. |
-| A skill or navigation file already exists | Initial installs add pack files beside existing `agents/`, `playbooks/`, and `workflows/` files, but refuse a same-path file or an existing skill folder. Use `--plan-update` and the [update procedure](INSTALL.md#5-update-an-existing-install). |
+| Installer reports a collision | Nothing was written, and every clashing path is listed. To keep skill folders you already have under `.agents/skills/`, repeat with `--skip-existing-skills`; the pack installs the rest. For a same-path file in `agents/`, `playbooks/`, or `workflows/`, rename yours or install without `--navigation`. |
+| Installer says AI SDLC is already installed | Initial installs run once. Use `--plan-update` and the [update procedure](INSTALL.md#5-update-an-existing-install). |
+| `check-pack.py --installed` reports local drift | A pack file was edited in the product repo. Review it, then record it with `install-pack.py "$product_repo" --plan-update --accept-local <path> --apply`. |
+| `work_graph.py validate` warns that docs have no OKF frontmatter | Normal for documents that predate the pack; they are summarized in one warning. Add frontmatter when you next edit one. `--strict-okf` lists and fails on every one. |
 | The agent says a skill is not installed | Smaller presets ship fewer skills. Run `install-pack.py "$product_repo" --plan-update --preset engineering --apply` (or `full`) from a clean `ai-sdlc` checkout. |
 | `python3` is not found on Windows, or output shows garbled characters | Use `py -3` (or `python`) with Python 3.9+. Helpers force UTF-8 output, so update to the latest pack if an older copy shows encoding errors. |
 | AI tool does not discover skills | Confirm `.agents/skills/<name>/SKILL.md` exists, check the matching [adapter guide](adapters/README.md), and check `~/.agents/skills/` for user-level name collisions. |
@@ -313,7 +317,7 @@ All 64 durable artifact, wiki, and context templates (`docs/**`, `DESIGN.md`, an
 python3 scripts/check-pack.py
 ```
 
-CI ([`.github/workflows/check-pack.yml`](.github/workflows/check-pack.yml)) runs the same command — checking structure, frontmatter, denylist, links, 47 static evals, and 121 tests covering the installer, validator, `memory.py`, `scan_repo.py`, `work_graph.py`, `acceptance_guard.py`, `doctor.py`, and `dashboard.py`.
+CI ([`.github/workflows/check-pack.yml`](.github/workflows/check-pack.yml)) runs the same command on Linux, macOS, and Windows with Python 3.9 and 3.13 — checking structure, frontmatter, denylist, links, 47 static evals, and 130 tests covering the installer, validator, `memory.py`, `scan_repo.py`, `work_graph.py`, `acceptance_guard.py`, `doctor.py`, and `dashboard.py`.
 
 - [docs/README.md](docs/README.md) — full documentation index and [docs/how-to-use.md](docs/how-to-use.md) walkthrough.
 - [docs/reference/pilot.md](docs/reference/pilot.md) — supervised two-client pilot checklist.

@@ -367,6 +367,7 @@ class PackChecks(unittest.TestCase):
         result = self.command(str(self.root / "scripts/install-pack.py"), str(product), "--apply")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Git source checkout", result.stderr)
+        self.assertIn("clone the pack with Git", result.stderr)
         self.assertEqual(list(product.iterdir()), [])
 
     def test_tracked_regular_assets_and_executable_modes_survive(self) -> None:
@@ -502,9 +503,12 @@ class PackChecks(unittest.TestCase):
         product.mkdir()
         first = self.install(product, "--apply")
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        before = {path: path.read_bytes() for path in product.rglob("*") if path.is_file()}
         second = self.install(product, "--apply")
         self.assertNotEqual(second.returncode, 0)
-        self.assertIn("collision", second.stdout + second.stderr)
+        self.assertIn("already installed", second.stderr)
+        self.assertIn("--plan-update", second.stderr)
+        self.assertEqual({path: path.read_bytes() for path in product.rglob("*") if path.is_file()}, before)
 
     def test_missing_installed_skill_detected(self) -> None:
         product = Path(self.temp.name) / "product"
@@ -578,9 +582,12 @@ class PackChecks(unittest.TestCase):
         self.assertFalse((product / ".agents/skills/draft-steerco/SKILL.md").exists())
         self.assertTrue((product / "workflows/idea-to-production.md").is_file())
         self.assertTrue((product / "workflows/onboard-repo.md").is_file())
+        self.assertTrue((product / "workflows/deliver-slice.md").is_file())
         self.assertFalse((product / "workflows/weekly-program.md").exists())
         check = self.check_product(product, "--expect-navigation")
         self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+        skills = len(list((product / ".agents/skills").iterdir()))
+        self.assertIn(f"installed pack ok (preset starter, {skills} pack skills, 3 workflows", check.stdout)
 
     def test_plan_update_reports_current_and_locally_modified(self) -> None:
         product = Path(self.temp.name) / "product"
@@ -823,6 +830,208 @@ class PackChecks(unittest.TestCase):
         workspace = json.loads(resume.stdout)["workspace"]
         self.assertGreater(workspace["pack_install_dirty_count"], 100)
         self.assertFalse([p for p in workspace["dirty_files"] if p.startswith((".agents/skills/", ".claude/", "workflows/"))])
+
+    def write_team_skill(self, product: Path, name: str) -> Path:
+        skill = product / ".agents/skills" / name / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text(f"---\nname: {name}\ndescription: Team version.\n---\n\nTeam procedure.\n", encoding="utf-8")
+        return skill
+
+    def test_all_skill_collisions_are_listed_and_can_be_kept(self) -> None:
+        product = Path(self.temp.name) / "product"
+        team = {name: self.write_team_skill(product, name) for name in ("commit", "debug")}
+        refused = self.install(product, "--preset", "starter", "--apply")
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("commit, debug", refused.stderr)
+        self.assertIn("--skip-existing-skills", refused.stderr)
+        self.assertFalse((product / "context").exists())
+
+        res = self.install(product, "--preset", "starter", "--navigation", "--adapter", "claude",
+                           "--skip-existing-skills", "--apply")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("skip: .agents/skills/commit/", res.stdout)
+        for skill in team.values():
+            self.assertIn("Team procedure.", skill.read_text(encoding="utf-8"))
+            self.assertEqual([path.name for path in skill.parent.iterdir()], ["SKILL.md"])
+        self.assertTrue((product / ".agents/skills/write-prd/SKILL.md").is_file())
+        inventory = json.loads((product / ".agents/ai-sdlc-install.json").read_text(encoding="utf-8"))
+        self.assertEqual(inventory["skipped_skills"], ["commit", "debug"])
+        self.assertFalse([entry["installed"] for entry in inventory["files"]
+                          if entry["installed"].startswith((".agents/skills/commit/", ".agents/skills/debug/"))])
+        check = self.check_product(product, "--expect-navigation")
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+        self.assertIn("2 kept as the product's own", check.stdout)
+
+        plan = json.loads(self.install(product, "--plan-update", "--json").stdout)
+        self.assertEqual(plan["skipped_team_skills"], ["commit", "debug"])
+        self.assertEqual(plan["new_files"] + plan["locally_modified_needs_merge"], [])
+        update = self.install(product, "--plan-update", "--apply")
+        self.assertEqual(update.returncode, 0, update.stdout + update.stderr)
+        self.assertEqual([path.name for path in team["commit"].parent.iterdir()], ["SKILL.md"])
+        check = self.check_product(product, "--expect-navigation")
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+
+    def test_all_navigation_collisions_are_listed_with_a_way_forward(self) -> None:
+        product = Path(self.temp.name) / "product"
+        (product / "agents").mkdir(parents=True)
+        (product / "playbooks").mkdir()
+        (product / "agents/README.md").write_text("Team agents\n", encoding="utf-8")
+        (product / "playbooks/qa.md").write_text("Team QA\n", encoding="utf-8")
+        refused = self.install(product, "--preset", "starter", "--navigation", "--apply")
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("agents/README.md, playbooks/qa.md", refused.stderr)
+        self.assertIn("without --navigation", refused.stderr)
+        self.assertFalse((product / ".agents").exists())
+        res = self.install(product, "--preset", "starter", "--apply")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual((product / "agents/README.md").read_text(encoding="utf-8"), "Team agents\n")
+
+    def test_growing_a_preset_never_mixes_pack_files_into_a_team_skill(self) -> None:
+        product = Path(self.temp.name) / "product"
+        product.mkdir()
+        first = self.install(product, "--preset", "minimal", "--apply")
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        own = self.write_team_skill(product, "write-design")
+        res = self.install(product, "--plan-update", "--preset", "starter", "--apply")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("kept your own skill (pack version not installed): .agents/skills/write-design/", res.stdout)
+        self.assertEqual([path.name for path in own.parent.iterdir()], ["SKILL.md"])
+        self.assertTrue((product / ".agents/skills/write-dev-tasks/SKILL.md").is_file())
+        inventory = json.loads((product / ".agents/ai-sdlc-install.json").read_text(encoding="utf-8"))
+        self.assertEqual(inventory["skipped_skills"], ["write-design"])
+        check = self.check_product(product)
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+
+    def test_accepted_local_edit_passes_checks_until_the_pack_changes_that_file(self) -> None:
+        product = Path(self.temp.name) / "product"
+        product.mkdir()
+        first = self.install(product, "--preset", "starter", "--apply")
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        rel = ".agents/skills/write-prd/SKILL.md"
+        local = product / rel
+        with local.open("a", encoding="utf-8") as stream:
+            stream.write("\nTeam rule.\n")
+        check = self.check_product(product)
+        self.assertNotEqual(check.returncode, 0)
+        self.assertIn(f"--accept-local {rel}", check.stdout)
+
+        wrong = self.install(product, "--plan-update", "--accept-local", ".agents/skills/debug/SKILL.md", "--apply")
+        self.assertNotEqual(wrong.returncode, 0)
+        self.assertIn("not a locally modified pack file", wrong.stderr)
+        dry = self.install(product, "--plan-update", "--accept-local", f"./{rel}")
+        self.assertEqual(dry.returncode, 0, dry.stdout + dry.stderr)
+        self.assertNotEqual(self.check_product(product).returncode, 0)
+
+        res = self.install(product, "--plan-update", "--accept-local", rel, "--apply")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn(f"accepted local edit as reviewed: {rel}", res.stdout)
+        check = self.check_product(product)
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+
+        # An unrelated pack change updates its own file and leaves the accepted edit accepted.
+        with (self.root / "skills/debug/SKILL.md").open("a", encoding="utf-8") as stream:
+            stream.write("\nUpstream change elsewhere.\n")
+        self.git("commit", "-qam", "Fixture change to another skill")
+        res = self.install(product, "--plan-update", "--apply")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        plan = json.loads(self.install(product, "--plan-update", "--json").stdout)
+        self.assertEqual(plan["accepted_local_edits"], [rel])
+        self.assertEqual(plan["locally_modified_needs_merge"] + plan["unchanged_safe_to_update"], [])
+        self.assertTrue(local.read_text(encoding="utf-8").endswith("Team rule.\n"))
+        self.assertEqual(self.check_product(product).returncode, 0)
+
+        # A pack change to the accepted file is never copied over it; the file is listed for review again.
+        with (self.root / "skills/write-prd/SKILL.md").open("a", encoding="utf-8") as stream:
+            stream.write("\nUpstream change to the same file.\n")
+        self.git("commit", "-qam", "Fixture change to the accepted file")
+        res = self.install(product, "--plan-update", "--apply")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn(f"kept local edit (3-way merge needed): {rel}", res.stdout)
+        self.assertTrue(local.read_text(encoding="utf-8").endswith("Team rule.\n"))
+        plan = json.loads(self.install(product, "--plan-update", "--json").stdout)
+        self.assertEqual(plan["locally_modified_needs_merge"], [rel])
+
+    def test_context_template_copies_show_upstream_changes_without_touching_program_context(self) -> None:
+        product = Path(self.temp.name) / "product"
+        (product / "context").mkdir(parents=True)
+        (product / "context/glossary.md").write_text("Real program glossary\n", encoding="utf-8")
+        res = self.install(product, "--preset", "starter", "--apply")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("merge source: .agents/ai-sdlc/context/", res.stdout)
+        copies = product / ".agents/ai-sdlc/context"
+        self.assertEqual((copies / "glossary.md").read_bytes(), (self.root / "context/glossary.md").read_bytes())
+        self.assertTrue((copies / "resources.yaml").is_file())
+        self.assertFalse((copies / "README.md").exists())
+
+        with (self.root / "context/glossary.md").open("a", encoding="utf-8") as stream:
+            stream.write("\n## New upstream heading\n")
+        self.git("commit", "-qam", "Fixture context template change")
+        res = self.install(product, "--plan-update", "--apply")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("template changed upstream: after --apply, review the diff of .agents/ai-sdlc/context/glossary.md "
+                      "and merge what applies into context/glossary.md", res.stdout)
+        self.assertEqual((product / "context/glossary.md").read_text(encoding="utf-8"), "Real program glossary\n")
+        self.assertTrue((copies / "glossary.md").read_text(encoding="utf-8").endswith("## New upstream heading\n"))
+        check = self.check_product(product)
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+
+        # Installs made before the copies existed stay valid, and the next update adds them.
+        path = product / ".agents/ai-sdlc-install.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["files"] = [entry for entry in data["files"] if not entry["installed"].startswith(".agents/ai-sdlc/context/")]
+        path.write_text(json.dumps(data), encoding="utf-8")
+        shutil.rmtree(copies)
+        check = self.check_product(product)
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+        plan = json.loads(self.install(product, "--plan-update", "--json").stdout)
+        self.assertIn(".agents/ai-sdlc/context/glossary.md", plan["new_files"])
+
+    def test_install_notes_a_target_inside_a_larger_git_repository(self) -> None:
+        repo = Path(self.temp.name) / "mono"
+        package = repo / "packages/api"
+        package.mkdir(parents=True)
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True, timeout=30, env=FIXTURE_ENV)
+        res = self.install(package, "--preset", "minimal")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("sub-folder of the Git repository", res.stdout)
+        res = self.install(repo, "--preset", "minimal")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertNotIn("sub-folder of the Git repository", res.stdout)
+
+    def test_preset_workflows_only_leave_out_conditional_step_skills(self) -> None:
+        sys.path.insert(0, str(self.root / "scripts"))
+        self.addCleanup(sys.path.remove, str(self.root / "scripts"))
+        import pack_files
+        tracked = {path.relative_to(self.root).as_posix() for path in self.root.rglob("*") if path.is_file()}
+        # Every name below is an optional or conditional step; an unconditional step must ship with its preset.
+        expected = {
+            "minimal": {
+                "idea-to-production": {"write-requirements", "write-design-system", "write-data-model", "write-design",
+                                       "write-dev-tasks"},
+                "deliver-slice": {"verify-ui", "a11y-pass"},
+            },
+            "starter": {"deliver-slice": {"a11y-pass"}},
+            "engineering": {},
+            "full": {},
+        }
+        for preset in pack_files.PRESET_NAMES:
+            with self.subTest(preset):
+                skills = pack_files.skill_names(tracked, preset)
+                left_out = {}
+                for workflow in pack_files.workflow_names(tracked, preset):
+                    text = (self.root / f"workflows/{workflow}.md").read_text(encoding="utf-8")
+                    missing = set(re.findall(r"Skill: `([^`]+)`", text)) - skills
+                    if missing:
+                        left_out[workflow] = missing
+                self.assertEqual(left_out, expected[preset])
+        # The consuming router may only send agents to workflows that every preset ships, or say "when installed".
+        template = (self.root / "templates/consuming-AGENTS.md").read_text(encoding="utf-8")
+        smallest = pack_files.workflow_names(tracked, "minimal")
+        routed = set(re.findall(r"`workflows/([a-z-]+)\.md`", template))
+        self.assertIn("deliver-slice", routed)
+        for workflow in routed - smallest:
+            self.assertIn(f"`workflows/{workflow}.md` when it is installed", template)
+
     def test_helpers_print_utf8_through_legacy_code_page_pipes(self) -> None:
         repo = Path(self.temp.name) / "unicode-repo"
         repo.mkdir()

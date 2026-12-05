@@ -44,6 +44,7 @@ No orchestration language in this file.
 - Adversarial checks fail closed: missing evidence means unverified, not passed.
 - Human gate evidence and waivers follow `context/decision-rights.md` for the exact artifact revision. Resolve blocking findings before final approval; changed inputs return to affected review/checks.
 - Use only profiles that can perform the step. Test authorship is implementer; verifier executes existing tests. Standalone skills retain all applicable safety gates.
+- A smaller install preset may ship a workflow whose optional or conditional steps name skills outside that preset. The consuming `AGENTS.md` tells the agent to say so and offer a preset upgrade; the unconditional steps of a shipped workflow must be in the preset.
 
 ## Workflows (in `workflows/`)
 

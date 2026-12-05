@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Collection
 from pathlib import Path, PurePosixPath
 
 
@@ -13,8 +14,11 @@ NAVIGATION = ("agents", "playbooks", "workflows")
 AGENTS_TEMPLATE = "templates/consuming-AGENTS.md"
 AGENTS_TEMPLATE_COPY = ".agents/ai-sdlc/consuming-AGENTS.md"
 
-# Paths older inventories may lack; verification accepts their absence until the next update adds them.
-OPTIONAL_PAYLOAD = frozenset({AGENTS_TEMPLATE_COPY})
+# Reference copies of the context templates. The program owns context/ and its files are never updated, so these
+# pack-owned copies are where an update shows what changed upstream.
+CONTEXT_TEMPLATE_COPIES = ".agents/ai-sdlc/context/"
+
+SKILLS_DIR = ".agents/skills/"
 
 PRESET_NAMES = ("full", "starter", "engineering", "minimal")
 
@@ -78,8 +82,8 @@ ENGINEERING_SKILLS = STARTER_SKILLS | frozenset({
 
 PRESET_WORKFLOWS: dict[str, frozenset[str] | None] = {
     "full": None,
-    "minimal": frozenset({"idea-to-production", "onboard-repo"}),
-    "starter": frozenset({"idea-to-production", "onboard-repo"}),
+    "minimal": frozenset({"idea-to-production", "onboard-repo", "deliver-slice"}),
+    "starter": frozenset({"idea-to-production", "onboard-repo", "deliver-slice"}),
     "engineering": frozenset({
         "idea-to-production",
         "onboard-repo",
@@ -149,13 +153,34 @@ def payload_paths(tracked: set[str], navigation: bool, preset: str = "full") -> 
             payload[source] = source
         elif path.parent == PurePosixPath("context") and path.suffix in {".md", ".yaml"}:
             payload[source] = source
+            if path.name != "README.md":
+                payload[CONTEXT_TEMPLATE_COPIES + path.name] = source
     payload["AGENTS.md"] = starter
     payload[AGENTS_TEMPLATE_COPY] = starter
     return payload
 
 
+def without_skills(payload: dict[str, str], names: Collection[str]) -> dict[str, str]:
+    """Drop every payload path of the named skills, which the product keeps as its own."""
+    prefixes = tuple(f"{SKILLS_DIR}{name}/" for name in names)
+    return {rel: source for rel, source in payload.items() if not rel.startswith(prefixes)} if prefixes else payload
+
+
 def program_owned(path: str) -> bool:
     return path == "AGENTS.md" or path.startswith("context/")
+
+
+def optional_payload(path: str) -> bool:
+    """Paths older inventories may lack; verification accepts their absence until the next update adds them."""
+    return path == AGENTS_TEMPLATE_COPY or path.startswith(CONTEXT_TEMPLATE_COPIES)
+
+
+def template_copy_for(path: str) -> str | None:
+    """Return the pack-owned reference copy to compare a program-owned file against."""
+    if path == "AGENTS.md":
+        return AGENTS_TEMPLATE_COPY
+    name = path[len("context/"):]
+    return CONTEXT_TEMPLATE_COPIES + name if path.startswith("context/") and name != "README.md" else None
 
 
 def is_secret_filename(path: Path) -> bool:

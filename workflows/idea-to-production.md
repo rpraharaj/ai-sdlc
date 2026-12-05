@@ -27,11 +27,13 @@ Adopting this pack in an existing complex codebase — use `onboard-repo` first.
 
 Infer the right depth from the user's scope and confirm in one plain-English line during Step 1–2:
 
-| Tier | Best for | Recommended artifact chain |
-| --- | --- | --- |
-| **Tier S — Solo / Quick MVP** | Single-purpose CLI, script, or tiny MVP | `shape-idea` → `setup-context` → `write-prd` → `write-design-system` *(if UI)* → `start-project` → `shape-work` → `deliver-slice` → `setup-ci-cd` → `plan-rollback` |
-| **Tier M — Full-Stack App** | Frontend + backend + API + database | Adds `write-requirements`, `write-design-system` (`DESIGN.md`), `write-data-model` (`docs/data/logical-model.md`), `write-design`, `docs/engineering/dev-guidelines.md`, and `write-dev-tasks` |
-| **Tier L — Complex / Regulated Enterprise** | Multi-service, multi-PRD, external integrations, compliance | Full OKF bundle: adds `docs/discover/vision.md`, `write-architecture`, living `docs/security/threat-model.md`, `write-nfr` (Web/API perf budgets), integration contracts, `classify-data`, ADRs, `write-test-plan`, observability, and runbooks |
+| Tier | Best for | Recommended artifact chain | Smallest preset with every skill |
+| --- | --- | --- | --- |
+| **Tier S — Solo / Quick MVP** | Single-purpose CLI, script, or tiny MVP | `shape-idea` → `setup-context` → `write-prd` → `write-design-system` *(if UI)* → `start-project` → `shape-work` → `deliver-slice` → `setup-ci-cd` → `plan-rollback` | `minimal` (`starter` when the product has a UI) |
+| **Tier M — Full-Stack App** | Frontend + backend + API + database | Adds `write-requirements`, `write-design-system` (`DESIGN.md`), `write-data-model` (`docs/data/logical-model.md`), `write-design`, `docs/engineering/dev-guidelines.md`, and `write-dev-tasks` | `starter` |
+| **Tier L — Complex / Regulated Enterprise** | Multi-service, multi-PRD, external integrations, compliance | Full OKF bundle: adds `docs/discover/vision.md`, `write-architecture`, living `docs/security/threat-model.md`, `write-nfr` (Web/API perf budgets), integration contracts, `classify-data`, ADRs, `write-test-plan`, observability, and runbooks | `full` |
+
+If the chosen tier needs a skill that the installed preset leaves out, say so before starting and offer the preset upgrade described in `AGENTS.md`; never improvise the missing skill.
 
 ## Steps
 

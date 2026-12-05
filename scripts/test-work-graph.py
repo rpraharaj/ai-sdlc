@@ -382,6 +382,30 @@ sources:
             synced = json.loads(run_wg(repo, "validate", "--json").stdout)
             self.assertEqual(synced["stale_sources"], [])
 
+    def test_many_docs_without_frontmatter_collapse_into_one_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            for index in range(3):
+                write(repo / f"docs/legacy/doc-{index:02}.md", "# Legacy document\n")
+            few = json.loads(run_wg(repo, "validate", "--json").stdout)
+            self.assertEqual(len(few["warnings"]), 3)
+            self.assertIn("docs/legacy/doc-00.md: missing OKF YAML frontmatter", few["warnings"][0])
+
+            for index in range(3, 40):
+                write(repo / f"docs/legacy/doc-{index:02}.md", "# Legacy document\n")
+            res = run_wg(repo, "validate", "--compact")
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            many = json.loads(res.stdout)
+            self.assertEqual(many["docs_without_frontmatter"], 40)
+            self.assertEqual(len(many["warnings"]), 1)
+            self.assertIn("40 docs have no OKF YAML frontmatter", many["warnings"][0])
+            self.assertIn("docs/legacy/doc-04.md, and 35 more", many["warnings"][0])
+            self.assertNotIn("doc-05.md", many["warnings"][0])
+
+            strict = run_wg(repo, "validate", "--strict-okf", "--json")
+            self.assertEqual(strict.returncode, 1)
+            self.assertEqual(len(json.loads(strict.stdout)["errors"]), 40)
+
 
 if __name__ == "__main__":
     unittest.main()

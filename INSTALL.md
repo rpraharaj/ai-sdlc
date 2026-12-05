@@ -24,7 +24,9 @@ python3 scripts/install-pack.py <product-repo> --preset starter --navigation --a
 
 Choose a `--preset`: `minimal` (21 essential skills + living wiki, visual command center, safety gates, and all 6 helpers; smallest per-turn prompt footprint), `starter` (32 idea-to-production, design-system, data-model, wiki, dashboard, and brownfield onboarding skills), `engineering` (49 core engineering + onboarding + release skills), or `full` (all 76 skills; default when `--preset` is omitted). Add optional `--adapter <client>` (`antigravity`, `claude`, `codex`, `copilot`, `cursor`, `gemini`, `kiro`; repeatable) to wire non-overwriting client pointers. The installer adds `.agents/cache/` to the product repo's `.gitignore` so local repo-graph caches and generated `.agents/cache/command-center.html` dashboards are never committed.
 
-The default is a dry run. It checks collisions before copying anything. Inspect any existing skill with the same name, including user-level skills in each chosen client. Do not silently replace a team's procedures.
+The default is a dry run. It checks collisions before copying anything and lists every clashing path. Inspect any existing skill with the same name, including user-level skills in each chosen client. Do not silently replace a team's procedures. To keep skill folders the product repo already has under `.agents/skills/`, add `--skip-existing-skills`: those skills stay the team's, the pack installs the rest, and the inventory records them in `skipped_skills`.
+
+Install at the root of the product's Git repository. Project memory and the Git-based checks work from that root, so the installer prints a note when the target is a sub-folder of a larger repository. A monorepo keeps one install at the root and package-level `AGENTS.md` files.
 
 ## 3. Apply the inspected plan
 
@@ -37,9 +39,9 @@ python3 scripts/install-pack.py <product-repo> --preset starter --navigation --a
 The helper:
 
 - Copies only committed payload files into `.agents/skills/`; it excludes the source catalog README. Ignored local files are never selected, even when Git reports a clean checkout. Tracked secret filenames (such as `.env` and private-key files) and source symlinks are refused before any write. Tracked `.env.example` is allowed; executable asset modes are preserved.
-- Copies missing `context/*.md` files and creates `AGENTS.md` only when absent. It always places a reference copy of the full consuming template at `.agents/ai-sdlc/consuming-AGENTS.md`, so a later merge never depends on this source checkout.
+- Copies missing `context/*.md` files and creates `AGENTS.md` only when absent. It always places a reference copy of the full consuming template at `.agents/ai-sdlc/consuming-AGENTS.md` and of each context template under `.agents/ai-sdlc/context/`, so a later merge never depends on this source checkout.
 - Preserves existing `AGENTS.md` and context files. It reports a manual merge: add the program-context, skills, and gate rules from `.agents/ai-sdlc/consuming-AGENTS.md` without replacing existing commands or policies. Update preserved context with new headings such as approval evidence; keep the program's real facts.
-- With `--navigation`, copies `agents/`, `playbooks/`, and `workflows/`. If one of these folders already exists, pack files are added beside the team's files; only a file with the same path aborts the install. A collision in a skill directory also aborts. Symlinked destination parents are refused.
+- With `--navigation`, copies `agents/`, `playbooks/`, and `workflows/`. If one of these folders already exists, pack files are added beside the team's files; only a file with the same path aborts the install (rename it, or install without `--navigation`). An existing skill folder with a pack skill's name also aborts unless you pass `--skip-existing-skills`. Symlinked destination parents are refused.
 - With `--adapter claude`, writes `CLAUDE.md` (`@AGENTS.md`) when absent and a small generated stub `SKILL.md` under `.claude/skills/<name>/` for each installed skill. Stubs are plain text, so they work on macOS, Linux, and Windows without symlinks; each one points to `.agents/skills/<name>/SKILL.md`. Existing Claude skills are left untouched for review.
 - Adds `.agents/cache/` to `.gitignore` (creating the file if needed) so local caches and the generated dashboard are never committed.
 - Records source commit, clean state, preset, the `navigation` selection, installed file paths, SHA-256 digests, preserved paths, and generated adapter files in the format 2 inventory at `.agents/ai-sdlc-install.json`.
@@ -64,12 +66,12 @@ Follow [pilot.md](docs/reference/pilot.md) to verify actual client behavior, app
 
 ## 5. Update an existing install
 
-The initial installer deliberately refuses repeat installs. Update through a reviewed product-repo diff:
+The initial installer deliberately refuses repeat installs and points to `--plan-update`. Update through a reviewed product-repo diff:
 
 1. Keep the old source revision and `.agents/ai-sdlc-install.json`. Obtain the new reviewed source commit and run its checks.
 2. Run `python3 scripts/install-pack.py <product-repo> --plan-update` (add `--json` for machine output) to compare each previously installed file against its recorded digest and classify files as already current, safe to update verbatim, new, removed, or locally modified needing a three-way merge (old source, local copy, new source). Add `--preset <name>` to move to a larger preset, `--navigation` to add navigation, and `--adapter claude` to create or refresh Claude stub skills.
-3. Repeat the same command with `--apply`. It copies new files and files still identical to their recorded digest, refreshes generated adapter stubs, and rewrites the inventory with the new source revision. It never overwrites locally modified files, filled context, or an existing `AGENTS.md`; those keep their old digest so later checks still list them for review. Removed pack files are reported and left in place.
-4. Finish the listed three-way merges by hand and merge template additions from `.agents/ai-sdlc/consuming-AGENTS.md`. Retain old fields during expand-then-contract migration. Remove a retired skill only after checking references and local modifications.
+3. Repeat the same command with `--apply`. It copies new files and files still identical to their recorded digest, refreshes generated adapter stubs, and rewrites the inventory with the new source revision. It never overwrites locally modified files, filled context, or an existing `AGENTS.md`; those keep their old digest so later checks still list them for review. Removed pack files are reported and left in place. A skill folder the pack never installed stays the team's: the update lists it and adds no pack files to it.
+4. Finish the listed three-way merges by hand, then record each reviewed file with `python3 scripts/install-pack.py <product-repo> --plan-update --accept-local <path> --apply` (repeat `--accept-local` per file). The inventory stores your version's digest, so verification passes, and the file is listed for review again only when the pack changes it later. Merge template additions from `.agents/ai-sdlc/consuming-AGENTS.md` and `.agents/ai-sdlc/context/`; the update names each reference copy that changed upstream. Retain old fields during expand-then-contract migration. Remove a retired skill only after checking references and local modifications.
 5. Run `python3 scripts/check-pack.py --installed <product-repo>`, consuming-repo checks, and affected two-client smoke cases. Resolve any failures before committing.
 6. Commit the product update and provenance together. A failed update rolls back with that product commit; do not reset unrelated work.
 ## 6. Remove or roll back

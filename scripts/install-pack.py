@@ -11,11 +11,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from pack_files import (
-    AGENTS_TEMPLATE_COPY, ENGINEERING_SKILLS, MINIMAL_SKILLS, NAVIGATION, PRESET_NAMES, STARTER_SKILLS,
-    is_secret_filename, payload_paths, program_owned, tracked_paths,
+    AGENTS_TEMPLATE_COPY, CONTEXT_TEMPLATE_COPIES, ENGINEERING_SKILLS, MINIMAL_SKILLS, NAVIGATION, PRESET_NAMES,
+    SKILLS_DIR, STARTER_SKILLS, is_secret_filename, payload_paths, program_owned, skill_names, template_copy_for,
+    tracked_paths, without_skills,
 )
 
 if sys.version_info < (3, 9):
@@ -194,7 +195,8 @@ def setup_adapter(target: Path, client: str, apply: bool, created: list[Path],
         if mentions:
             notes.append(f"adapter ({client}): existing {dst_rel} already points to AGENTS.md")
         else:
-            notes.append(f"adapter ({client}): preserve existing {dst_rel}; add the line `@AGENTS.md` (or a pointer to AGENTS.md) manually")
+            pointer = "the line `@AGENTS.md`" if client == "claude" else "one line that points to `./AGENTS.md`"
+            notes.append(f"adapter ({client}): preserve existing {dst_rel}; add {pointer} to it so this client loads the AI SDLC rules")
     elif apply:
         write_new_file(dest, (ROOT / src_rel).read_bytes())
         created.append(dest)
@@ -224,26 +226,43 @@ def reviewed_source() -> tuple[dict, set[str]]:
             raise ValueError("source must be clean and pinned; review and commit source changes before installation")
         tracked = tracked_paths(ROOT, revision)
     except (OSError, subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
-        raise ValueError("installation requires a clean, pinned Git source checkout") from exc
+        hint = "" if (ROOT / ".git").exists() else (
+            "; this copy has no Git history (for example a ZIP download), so clone the pack with Git and run the "
+            "installer from that clone")
+        raise ValueError("installation requires a clean, pinned Git source checkout" + hint) from exc
     return {"commit": revision, "dirty": False}, tracked
 
 
-def target_git_note(target: Path) -> str | None:
+def target_git_notes(target: Path) -> list[str]:
+    def git(*args: str) -> subprocess.CompletedProcess[str] | None:
+        try:
+            return subprocess.run(
+                ["git", *args], cwd=target, capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=10,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+
+    status = git("status", "--porcelain")
+    if status is None or status.returncode != 0:
+        return ["note: the product folder is not a Git repository yet; run `git init` there first so you can "
+                "review and undo the install (project memory also needs Git)"]
+    notes: list[str] = []
+    top = git("rev-parse", "--show-toplevel")
+    top_path = top.stdout.strip() if top is not None and top.returncode == 0 else ""
     try:
-        proc = subprocess.run(
-            ["git", "status", "--porcelain"], cwd=target, capture_output=True, text=True,
-            encoding="utf-8", errors="replace", timeout=10,
-        )
-    except (OSError, subprocess.SubprocessError):
-        proc = None
-    if proc is None or proc.returncode != 0:
-        return ("note: the product folder is not a Git repository yet; run `git init` there first so you can "
-                "review and undo the install (project memory also needs Git)")
-    changes = [line for line in proc.stdout.splitlines() if line.strip()]
+        nested = bool(top_path) and not os.path.samefile(top_path, target)
+    except OSError:
+        nested = False
+    if nested:
+        notes.append(f"note: the product folder is a sub-folder of the Git repository at {top_path}; project memory "
+                     "and the Git-based checks work from that repository root, so install there instead (a monorepo "
+                     "keeps one install at the root and package-level AGENTS.md files)")
+    changes = [line for line in status.stdout.splitlines() if line.strip()]
     if changes:
-        return (f"note: the product repo has {len(changes)} uncommitted change(s); commit or stash them first so "
-                "the pack lands in its own reviewable commit")
-    return None
+        notes.append(f"note: the product repo has {len(changes)} uncommitted change(s); commit or stash them first "
+                     "so the pack lands in its own reviewable commit")
+    return notes
 
 
 def ensure_cache_ignored(target: Path, apply: bool) -> str | None:
@@ -265,6 +284,17 @@ def ensure_cache_ignored(target: Path, apply: bool) -> str | None:
 
 def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def product_rel(target: Path, value: str) -> str:
+    """Normalize a user-supplied path to the forward-slash, product-relative form the inventory uses."""
+    path = Path(value)
+    if path.is_absolute():
+        try:
+            path = path.resolve().relative_to(target)
+        except ValueError as exc:
+            raise ValueError(f"--accept-local {value}: not inside the product folder") from exc
+    return PurePosixPath(path.as_posix()).as_posix()
 
 
 def check_source(source: Path, tracked: set[str]) -> None:
@@ -291,18 +321,27 @@ def check_destination_parents(target: Path, dest: Path) -> None:
             raise ValueError(f"destination parent is not a directory: {parent.relative_to(target).as_posix()}")
 
 
-def plan(target: Path, navigation: bool, tracked: set[str],
-         preset: str = "full") -> tuple[list[tuple[Path, Path]], list[str], list[str]]:
+def present(path: Path) -> bool:
+    return path.exists() or path.is_symlink()
+
+
+def plan(target: Path, navigation: bool, tracked: set[str], preset: str = "full",
+         skip_existing_skills: bool = False) -> tuple[list[tuple[Path, Path]], list[str], list[str], list[str]]:
     copies: list[tuple[Path, Path]] = []
     preserved: list[str] = []
     manifest = target / MANIFEST
+    if present(manifest):
+        raise ValueError(f"AI SDLC is already installed here ({MANIFEST} exists); nothing was changed. Use "
+                         "--plan-update to update it, move to a larger --preset, or add --navigation")
     payload = payload_paths(tracked, navigation, preset)
     # A skill is one unit: never mix pack files into a team's same-named skill folder.
-    candidates = {Path(*Path(rel).parts[:3]) for rel in payload if rel.startswith(".agents/skills/")}
-    for rel in sorted(candidates):
-        dest = target / rel
-        if dest.exists() or dest.is_symlink():
-            raise ValueError(f"collision: {dest.relative_to(target).as_posix()}; inspect and merge separately, do not overwrite")
+    skipped = sorted(name for name in skill_names(tracked, preset) if present(target / SKILLS_DIR / name))
+    if skipped and not skip_existing_skills:
+        raise ValueError(
+            f"collision: {len(skipped)} skill folder(s) already exist under {SKILLS_DIR}: {', '.join(skipped)}; "
+            "nothing was overwritten. Rename or move them, or repeat with --skip-existing-skills to keep yours "
+            "and install the rest")
+    payload = without_skills(payload, skipped)
     merged_dirs = [folder for folder in NAVIGATION if navigation and (target / folder).is_dir()]
     for rel, source in payload.items():
         dest = target / rel
@@ -314,11 +353,16 @@ def plan(target: Path, navigation: bool, tracked: set[str],
             copies.append((ROOT / source, dest))
     for source, _ in copies:
         check_source(source, tracked)
+    collisions = sorted(dest.relative_to(target).as_posix() for _, dest in copies if present(dest))
+    if collisions:
+        hint = ("These files come from --navigation: rename or move yours, or repeat without --navigation to install "
+                "skills and context only" if all(rel.partition("/")[0] in NAVIGATION for rel in collisions)
+                else "Inspect and merge separately, do not overwrite")
+        raise ValueError(f"collision: {len(collisions)} file(s) already exist: {', '.join(collisions)}; nothing was "
+                         f"overwritten. {hint}")
     for dest in [dest for _, dest in copies] + [manifest]:
-        if dest.exists() or dest.is_symlink():
-            raise ValueError(f"collision: {dest.relative_to(target).as_posix()}; inspect and merge separately, do not overwrite")
         check_destination_parents(target, dest)
-    return copies, preserved, merged_dirs
+    return copies, preserved, merged_dirs, skipped
 
 
 def read_inventory(target: Path) -> dict:
@@ -331,8 +375,8 @@ def read_inventory(target: Path) -> dict:
     return data
 
 
-def plan_update(target: Path, tracked: set[str], provenance: dict,
-                navigation_override: bool | None = None, preset_override: str | None = None) -> dict:
+def plan_update(target: Path, tracked: set[str], provenance: dict, navigation_override: bool | None = None,
+                preset_override: str | None = None, accept_local: list[str] | None = None) -> dict:
     """Compare an installed product repo against a clean new source revision without writing files."""
     data = read_inventory(target)
     installed_entries = {entry["installed"]: entry for entry in data["files"]}
@@ -342,12 +386,17 @@ def plan_update(target: Path, tracked: set[str], provenance: dict,
     )
     navigation = old_nav if navigation_override is None else navigation_override
     preset = preset_override or data.get("preset") or "full"
-    new_payload = payload_paths(tracked, bool(navigation), preset)
+    # A skill folder the pack never installed belongs to the team: keep it whole and never add pack files to it.
+    installed_skills = {rel.split("/")[2] for rel in installed_entries if rel.startswith(SKILLS_DIR)}
+    team_skills = sorted(name for name in skill_names(tracked, preset)
+                         if name not in installed_skills and present(target / SKILLS_DIR / name))
+    new_payload = without_skills(payload_paths(tracked, bool(navigation), preset), team_skills)
 
     report: dict[str, list[str]] = {
         "unchanged_safe_to_update": [],
         "already_current": [],
         "locally_modified_needs_merge": [],
+        "accepted_local_edits": [],
         "preserved_program_owned": [],
         "new_files": [],
         "removed_safe": [],
@@ -374,11 +423,17 @@ def plan_update(target: Path, tracked: set[str], provenance: dict,
             report["locally_modified_needs_merge"].append(rel)
             continue
         disk_sha = sha256_file(dest)
+        accepted_upstream = entry.get("upstream_sha256")
         if disk_sha == new_sha:
             report["already_current"].append(rel)
-        elif disk_sha == entry["sha256"]:
+        elif disk_sha != entry["sha256"]:
+            report["locally_modified_needs_merge"].append(rel)
+        elif accepted_upstream is None:
             report["unchanged_safe_to_update"].append(rel)
+        elif accepted_upstream == new_sha:
+            report["accepted_local_edits"].append(rel)
         else:
+            # The pack changed this file after the team's edit was accepted, so it needs a fresh look.
             report["locally_modified_needs_merge"].append(rel)
 
     for rel, entry in sorted(installed_entries.items()):
@@ -390,12 +445,23 @@ def plan_update(target: Path, tracked: set[str], provenance: dict,
         else:
             report["removed_safe"].append(rel)
 
+    newly_accepted = sorted(set(accept_local or []))
+    for rel in newly_accepted:
+        if rel not in report["locally_modified_needs_merge"]:
+            raise ValueError(f"--accept-local {rel}: not a locally modified pack file; run --plan-update to list them")
+        if (target / rel).is_symlink() or not (target / rel).is_file():
+            raise ValueError(f"--accept-local {rel}: must be an existing regular file")
+        report["locally_modified_needs_merge"].remove(rel)
+    report["accepted_local_edits"] = sorted(report["accepted_local_edits"] + newly_accepted)
+
     return {
         "from_commit": data.get("source", {}).get("commit", "unknown"),
         "to_commit": provenance["commit"],
         "preset": preset,
         "navigation": bool(navigation),
         **report,
+        "newly_accepted_local_edits": newly_accepted,
+        "skipped_team_skills": team_skills,
     }
 
 
@@ -403,7 +469,9 @@ def apply_update(target: Path, summary: dict, tracked: set[str], provenance: dic
     """Copy only new files and files still identical to their recorded digest; keep every local edit."""
     data = read_inventory(target)
     old_entries = {entry["installed"]: entry for entry in data["files"]}
-    payload = payload_paths(tracked, summary["navigation"], summary["preset"])
+    payload = without_skills(payload_paths(tracked, summary["navigation"], summary["preset"]),
+                             summary["skipped_team_skills"])
+    newly_accepted = set(summary["newly_accepted_local_edits"])
     writes = summary["unchanged_safe_to_update"] + summary["new_files"]
     for rel in writes:
         check_source(ROOT / payload[rel], tracked)
@@ -427,9 +495,13 @@ def apply_update(target: Path, summary: dict, tracked: set[str], provenance: dic
                 continue
         if rel in copied or rel in summary["already_current"]:
             entries.append({"source": source, "installed": rel, "sha256": sha256_file(target / rel)})
+        elif rel in newly_accepted:
+            # The reviewed local digest becomes the baseline; the upstream digest shows when the pack moves on.
+            entries.append({"source": source, "installed": rel, "sha256": sha256_file(target / rel),
+                            "upstream_sha256": sha256_file(ROOT / source)})
         elif rel in old_entries:
             # A locally modified file keeps its old digest, so every later check still reports it for review.
-            entries.append({"source": source, "installed": rel, "sha256": old_entries[rel]["sha256"]})
+            entries.append({**old_entries[rel], "source": source})
     inventory = {
         "format": 2,
         "source": provenance,
@@ -437,9 +509,14 @@ def apply_update(target: Path, summary: dict, tracked: set[str], provenance: dic
         "navigation": summary["navigation"],
         "files": entries,
         "preserved": preserved,
+        "skipped_skills": summary["skipped_team_skills"],
         "adapter_files": list(data.get("adapter_files", [])),
     }
     notes = [f"copied {len(summary['new_files'])} new and updated {len(summary['unchanged_safe_to_update'])} unchanged file(s)"]
+    for rel in summary["newly_accepted_local_edits"]:
+        notes.append(f"accepted local edit as reviewed: {rel}")
+    for name in summary["skipped_team_skills"]:
+        notes.append(f"kept your own skill (pack version not installed): {SKILLS_DIR}{name}/")
     for rel in summary["locally_modified_needs_merge"]:
         notes.append(f"kept local edit (3-way merge needed): {rel}")
     for rel in summary["removed_safe"] + summary["removed_locally_modified"]:
@@ -463,7 +540,7 @@ def configure_stdio() -> None:
             reconfigure(encoding="utf-8", errors="replace")
 
 
-def print_update_summary(summary: dict) -> None:
+def print_update_summary(summary: dict, target: Path) -> None:
     print(
         f"install-pack: update plan {summary['from_commit'][:12]} -> {summary['to_commit'][:12]} "
         f"(preset={summary['preset']}, navigation={summary['navigation']})"
@@ -473,15 +550,25 @@ def print_update_summary(summary: dict) -> None:
         ("safe to update", "unchanged_safe_to_update"),
         ("new files", "new_files"),
         ("preserved program-owned", "preserved_program_owned"),
+        ("accepted local edits (kept)", "accepted_local_edits"),
+        ("your own skills (pack version skipped)", "skipped_team_skills"),
         ("locally modified (needs 3-way merge)", "locally_modified_needs_merge"),
         ("removed (safe)", "removed_safe"),
         ("removed (locally modified - review first)", "removed_locally_modified"),
     ):
         items = summary[key]
         print(f"  {label}: {len(items)}")
-        if key in {"locally_modified_needs_merge", "removed_locally_modified"}:
+        if key in {"locally_modified_needs_merge", "removed_locally_modified", "skipped_team_skills"}:
             for item in items:
                 print(f"    - {item}")
+    if summary["locally_modified_needs_merge"]:
+        print("  After merging a file by hand, record it with --accept-local <path> so later checks pass.")
+    # Program-owned files are never updated; their pack-owned reference copies show what changed upstream.
+    for rel in summary["unchanged_safe_to_update"]:
+        owner = "AGENTS.md" if rel == AGENTS_TEMPLATE_COPY else (
+            "context/" + rel[len(CONTEXT_TEMPLATE_COPIES):] if rel.startswith(CONTEXT_TEMPLATE_COPIES) else None)
+        if owner and (target / owner).is_file():
+            print(f"  template changed upstream: after --apply, review the diff of {rel} and merge what applies into {owner}")
 
 
 def main() -> int:
@@ -505,7 +592,17 @@ def main() -> int:
         help="compare an existing install with this clean source revision; add --apply to copy only safe updates and new files",
     )
     parser.add_argument("--json", action="store_true", help="print --plan-update output as JSON")
+    parser.add_argument(
+        "--skip-existing-skills", action="store_true",
+        help="on an initial install, keep skill folders that already exist under .agents/skills/ and install the rest",
+    )
+    parser.add_argument(
+        "--accept-local", action="append", default=[], metavar="PATH",
+        help="with --plan-update: record a reviewed local edit of an installed pack file as accepted (repeatable)",
+    )
     args = parser.parse_args()
+    if args.accept_local and not args.plan_update:
+        parser.error("--accept-local requires --plan-update")
     target = args.product.resolve()
     if not target.is_dir() or target == ROOT or ROOT.is_relative_to(target) or target.is_relative_to(ROOT):
         print("install-pack: choose an existing product directory outside the pack source", file=sys.stderr)
@@ -518,11 +615,12 @@ def main() -> int:
                 target, tracked, provenance,
                 navigation_override=True if args.navigation else None,
                 preset_override=args.preset,
+                accept_local=[product_rel(target, value) for value in args.accept_local],
             )
             if args.json and not args.apply:
                 print(json.dumps(summary, indent=2))
                 return 0
-            print_update_summary(summary)
+            print_update_summary(summary, target)
             for client in args.adapter:
                 for note in setup_adapter(target, client, apply=False, created=[], refresh=True)[0]:
                     print(f"  {note}")
@@ -546,20 +644,23 @@ def main() -> int:
             return 0
 
         preset = args.preset or "full"
-        copies, preserved, merged_dirs = plan(target, args.navigation, tracked, preset)
+        copies, preserved, merged_dirs, skipped = plan(target, args.navigation, tracked, preset, args.skip_existing_skills)
         print(
             f"install-pack: {'apply' if args.apply else 'dry run'} (preset={preset}); "
             f"{len(copies)} files; preserve {len(preserved)} existing files"
         )
         if args.preset is None:
             print("  note: no --preset given, so the full catalog is selected; pass --preset starter for the recommended set")
-        git_note = target_git_note(target)
-        if git_note:
+        for git_note in target_git_notes(target):
             print(f"  {git_note}")
+        for name in skipped:
+            print(f"  skip: {SKILLS_DIR}{name}/ already exists; keeping yours, the pack's `{name}` skill is not installed")
         for item in preserved:
             print(f"  preserve: {item}; merge missing program-context and gate rules manually before the pilot")
         if "AGENTS.md" in preserved:
             print(f"  merge source: {AGENTS_TEMPLATE_COPY} (installed copy of the full AI SDLC AGENTS.md template)")
+        if any(template_copy_for(item) for item in preserved if item != "AGENTS.md"):
+            print(f"  merge source: {CONTEXT_TEMPLATE_COPIES} (installed copies of the context templates)")
         for folder in merged_dirs:
             print(f"  merge: {folder}/ already exists; pack files are added beside your files and none are overwritten")
         if not args.apply:
@@ -595,6 +696,7 @@ def main() -> int:
             "navigation": args.navigation,
             "files": entries,
             "preserved": preserved,
+            "skipped_skills": skipped,
             "adapter_files": sorted(set(owned)),
         }, exclusive=True)
         created.append(target / MANIFEST)

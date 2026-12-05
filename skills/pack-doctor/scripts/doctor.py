@@ -95,7 +95,8 @@ SECRET_KEY_NAMES = {"password", "passwd", "secret", "api_key", "apikey", "token"
 PROD_NAME_RE = re.compile(r"(?:^|[^a-z0-9])prod(?:uction)?(?:[^a-z0-9]|$)", re.I)
 STUB_MARKER = "<!-- ai-sdlc-stub:"
 TEMPLATE_COPY = ".agents/ai-sdlc/consuming-AGENTS.md"
-CLIENT_INSTRUCTION_FILES = ("CLAUDE.md", "GEMINI.md")
+CLIENT_INSTRUCTION_FILES = ("CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md")
+POINTER_SENTENCE = "Read `./AGENTS.md`. Project skills live in `.agents/skills/`."
 
 
 def is_secret_filename(path: Path) -> bool:
@@ -387,7 +388,7 @@ def check_pack_and_adapters(root: Path, findings: list[dict[str, str]]) -> list[
                         "pack",
                         f"{len(drifted_skills)} installed skill file(s) differ from `.agents/ai-sdlc-install.json`.",
                         ", ".join(drifted_skills[:5]),
-                        "Confirm whether local edits were intentional or re-sync via `install-pack.py --plan-update`.",
+                        "Confirm whether local edits were intentional. From the pinned ai-sdlc source, `install-pack.py --plan-update --accept-local <path> --apply` records a reviewed edit and plain `--plan-update` re-syncs.",
                     ))
 
     # Check for nested ai-sdlc source pack clones inside a consuming product repo
@@ -537,13 +538,15 @@ def check_agents_and_toolchain(
             if not pack_installed or not client_file.is_file():
                 continue
             if "AGENTS.md" not in client_file.read_text(encoding="utf-8", errors="ignore"):
+                # Only the files with an import syntax take `@AGENTS.md`; the others need a plain sentence.
+                pointer = f"the sentence \"{POINTER_SENTENCE}\"" if "/" in name else "the single line `@AGENTS.md`"
                 findings.append(finding(
                     "CLIENT_POINTER_MISSING",
                     "tier1",
                     "agents",
                     f"`{name}` exists but never points to `AGENTS.md`, so that client may not load the AI SDLC rules.",
                     name,
-                    f"Offer to add the single line `@AGENTS.md` to `{name}` without changing its existing instructions.",
+                    f"Offer to add {pointer} to `{name}` without changing its existing instructions.",
                 ))
     code_present = has_product_code(root)
 
