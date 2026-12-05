@@ -40,7 +40,7 @@ A clear small change (one behavior, likely files obvious) does not need a shape 
 
 ## Procedure
 
-Use [project memory](../project-memory/SKILL.md) to retrieve the task, accepted decisions, and current unlinked changes before editing. Record actual changed paths and the requirements or issues they address at a meaningful checkpoint and before handoff.
+Use [project memory](../project-memory/SKILL.md) to retrieve the task, accepted decisions, and current unlinked changes before editing (`memory.py resume --compact` when returning to an active repo, and `memory.py context WORK_ID --active-only --compact` for the task). Silently record actual changed paths (`implementation`), any failed approaches (`lesson`), or a `checkpoint` (`status` + `next_step`) at meaningful milestones and before handoff so the next session can pick up immediately.
 
 1. Read `AGENTS.md`, `docs/engineering/dev-guidelines.md` (when present, plus `DESIGN.md` if UI and `docs/data/logical-model.md` if DB), and **only the task's subgraph** before editing: the task spec, linked requirements/contracts/ADRs (`work_graph.py impact` when present), `scan_repo.py impact` on target files, and active decisions/open issues (`memory.py context --active-only`). Use recorded commands from `AGENTS.md`.
 2. If the target has no runnable product yet, run `start-project` and verify the scaffold before implementing the shaped feature. Installed pack files and planning artifacts are bootstrap inputs. Hand off to the user if the scaffold needs a stack decision.

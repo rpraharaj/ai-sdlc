@@ -37,7 +37,7 @@ Create one honest commit from what is actually in the tree. Do not push unless a
 
 ## Procedure
 
-Use [project memory](../project-memory/SKILL.md) to check for unlinked changes or pending memory records that belong in this commit.
+Use [project memory](../project-memory/SKILL.md) (`memory.py check --compact`) to check for unlinked changes or `uncommitted_records` under `.agents/knowledge/records/` that belong in this commit so team memory travels with the code instead of staying stranded locally.
 
 1. Inspect: `git status`, `git diff`, `git diff --cached`, `git log -8 --oneline`.
 2. Load `engineering-bar` Secret files. Any match → **stop**.

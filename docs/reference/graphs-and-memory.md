@@ -94,18 +94,38 @@ Each event is saved under `.agents/knowledge/records/<sha256>.json` with `schema
 
 Supported `kind` values: `answer`, `decision`, `question`, `document`, `task`, `implementation`, `issue`, `fix`, `review`, `release`, `checkpoint`, `lesson`, plus internal `test-run` (created by `memory.py test`).
 
+### Shared team logs & session resume (zero merge conflicts)
+Instead of committing hand-edited append-only `BUILD_LOG.md`, `DECISIONS_LOG.md`, or `BUGS_LOG.md` files (which cause constant PR merge conflicts, ID collisions, and token bloat), `memory.py` treats `.agents/knowledge/records/*.json` as the single conflict-free event store and generates live views fused with Git:
+
+```sh
+# Morning catch-up / returning session brief (Git status + upstream sync warning + uncaptured commits + checkpoints + open bugs/issues/questions + active decisions)
+python3 .agents/skills/project-memory/scripts/memory.py resume --since 7d --format markdown
+python3 .agents/skills/project-memory/scripts/memory.py resume --since 7d --compact
+
+# On-demand Build, Decisions, Issues, Bugs, Questions, or Lessons logs
+python3 .agents/skills/project-memory/scripts/memory.py log --kind build --since 14d --format markdown
+python3 .agents/skills/project-memory/scripts/memory.py log --kind bugs --open-only --format markdown
+python3 .agents/skills/project-memory/scripts/memory.py log --kind decisions --open-only --format markdown
+```
+
+- **Non-AI teammates are never invisible:** `resume` and `log --kind build` fuse recent `git log` commits alongside memory records and explicitly flag plain Git-only commits (`captured: false` / `uncaptured_commits`).
+- **Multi-person branch sync:** `resume` checks `HEAD...@{upstream}` and emits `sync_warning` whenever a branch is behind upstream so teammates' merged logs and decisions are pulled first.
+- **Uncommitted memory guard:** `check` and `resume` report `uncommitted_records` so newly captured `.agents/knowledge/records/*.json` files are staged with the normal commit instead of left behind on one machine.
+- **External trackers (enterprise teams):** when Jira, Linear, or GitHub Issues is listed in `context/resources.yaml`, keep it as the System of Record for ticket status/assignment and anchor repo-local engineering truth (root cause, failed approaches, decisions, verified fix commits) to that tracker ID (`work: "issue:PROJ-123"`). For solo/small teams without an external tracker, `.agents/knowledge/records/` serves as the lightweight bug/issue log directly.
+
 ### Trust, freshness & mechanical invariants
 1. **Tamper detection:** `read_records` recomputes every record's SHA-256 content ID on load; any hand-edited or tampered record fails `check` immediately.
 2. **Workspace fingerprinting (`stale_evidence`):** Local `test-run` records bind to a digest of `HEAD` + every tracked/non-ignored working-tree file. The instant a file changes (or a branch is squash-merged), earlier test runs automatically transition from `pass` to `stale` and appear in `stale_evidence`.
 3. **Point-in-time retrieval (`--hops`, `--active-only`):** `context` and `graph` traverse `--hops N` around the query seed and support `--active-only` to prune `superseded` decisions from the active view while retaining full history in records.
-4. **PII guard:** `capture` rejects summaries containing email addresses or phone numbers.
-5. **Shared `S1`/`S2` bug & blocker contract (aligned with `work_graph.py`):**
-   - `issue` records may declare `severity` (`S1`–`S4`) and `blocks: [<ref>]`.
-   - Open `S1`/`S2` issues and blockers appear in `open_severe_bugs` and `open_blockers` and block `ready-to-merge`, `cut-release`, and `work_graph.py validate` (`done` tasks).
+4. **PII guard:** `capture` rejects summaries and `next_step` values containing email addresses or phone numbers.
+5. **Shared bug, issue, question & blocker contract (aligned with `work_graph.py`):**
+   - `issue` records may declare `severity` (`S1`–`S4`), `category` (`bug | issue | blocker | tech_debt`), and `blocks: [<ref>]`.
+   - All open issues appear in `open_issues` (and bugs in `open_bugs`); open `S1`/`S2` issues and blockers appear in `open_severe_bugs` and `open_blockers` and block `ready-to-merge`, `cut-release`, and `work_graph.py validate` (`done` tasks).
    - A `fix` with `status: "verified"` **requires** `fix_commit` (7–64 hex SHA) plus `regression_test` (or a `verifies` link).
    - Only a `verified` `fix` or a `review` record listing the issue ID in `resolves` clears an open blocker or `S1`/`S2` bug — enforced identically in both `memory.py` and `work_graph.py`.
+   - `answer` (or `review`) records close open `question` records via `resolves: ["event:..."]`; `checkpoint` records carry optional `status` (`in_progress | blocked | ready_for_review | handoff`) and `next_step` cues.
 6. **Confirmed micro-skills (`lesson`):**
-   - Agents capture concise 1-line repo gotchas (`kind: "lesson"`, `topic`, `summary`).
+   - Agents capture concise 1-line repo gotchas or failed approaches (`kind: "lesson"`, `topic`, `summary`).
    - `memory.py lessons --promotable` surfaces lessons confirmed across **3 or more distinct work IDs** for human review into `AGENTS.md`.
    - Any later `lesson` listing `contradicts: ["event:..."]` automatically retires the outdated lesson.
 
@@ -134,6 +154,9 @@ Document schema & rules: [document-standard.md](document-standard.md).
 Before implementing or reviewing a task, an agent runs at most three `--compact` commands instead of scanning the repo:
 
 ```sh
+# 0. Returning session / catch-up across recent commits, checkpoints, open bugs, and decisions
+python3 .agents/skills/project-memory/scripts/memory.py resume --since 7d --compact
+
 # 1. Active decisions, open blockers, and stale evidence for this work item
 python3 .agents/skills/project-memory/scripts/memory.py context WORK_ID --active-only --compact
 

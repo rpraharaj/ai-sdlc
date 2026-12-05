@@ -54,9 +54,9 @@ For each affected path, read the root and any nested `AGENTS.md` files that appl
 
 Project skills live in `.agents/skills/`. Follow the matching skill when the task matches its `description`. Do not invent users, SLOs, vendors, or RAG status. If the previous artifact in the chain is missing, stop and name the skill that produces it. Approval evidence and waivers follow `context/decision-rights.md`.
 
-## Project memory & work graph
+## Project memory, logs & work graph
 
-Use `.agents/skills/project-memory/SKILL.md` before substantive work and at meaningful checkpoints (`--active-only --compact`). Reuse the task or issue ID across decisions, docs, code, tests, and reviews. Validate OKF frontmatter and task DAGs with `.agents/skills/project-memory/scripts/work_graph.py validate`, and surface recurring repo lessons via `memory.py lessons --promotable`.
+Use `.agents/skills/project-memory/SKILL.md` as the repo's shared, merge-conflict-free Build, Decisions, Issues, Bugs, and Lessons log (never keep hand-edited append-only `BUILD_LOG.md` or `BUGS_LOG.md` files). At the start of a returning session (or when asked to catch up or show logs), run `memory.py resume --compact` (or `memory.py log --kind build|decisions|issues|bugs --open-only --format markdown`), warn if `sync_warning` shows the branch is behind upstream, and capture lightweight checkpoints (`status` + `next_step`), decisions, issues/bugs, verified fixes, and failed-approach lessons as you work — staging `.agents/knowledge/records/*.json` with the normal commit. Reuse the task or external tracker ID across decisions, docs, code, tests, and reviews. Validate OKF frontmatter and task DAGs with `.agents/skills/project-memory/scripts/work_graph.py validate`, and surface recurring repo lessons via `memory.py lessons --promotable`.
 
 ## Token & loop hygiene
 

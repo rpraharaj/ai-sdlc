@@ -39,7 +39,7 @@ If there is no observed behavior, **stop** and ask for actual vs expected.
 
 ## Procedure
 
-Use [project memory](../project-memory/SKILL.md) to look for an existing defect ID and prior fixes. Capture the defect with the observed reproduction and source, preserving unknowns and linking the triage artifact when saved.
+Use [project memory](../project-memory/SKILL.md) to check open bugs (`memory.py log --kind bugs --open-only --compact`), an existing defect ID, and prior fixes. Capture the defect (`kind: "issue"`, `category: "bug"`, optional `severity`/`blocks`) with the observed reproduction and source, preserving unknowns and linking the triage artifact when saved. If the repo uses an external tracker in `context/resources.yaml`, reuse its tracker ID (`issue:PROJ-123`) as `work`.
 
 1. Read `AGENTS.md` if present. Read `context/environments.md` if present (where it was seen).
 2. Restate: actual, expected, environment, first-seen (or `unknown`).

@@ -37,7 +37,7 @@ If you have neither a repro nor that evidence, **stop**.
 
 ## Procedure
 
-Look up prior fixes and the issue ID with [project memory](../project-memory/SKILL.md). Capture the observed root cause and changed paths. Use separate test attempts for the failing reproduction and the verified fix when the repo can record them.
+Look up prior fixes, open bugs (`memory.py log --kind bugs --open-only --compact`), and the issue ID with [project memory](../project-memory/SKILL.md). Capture newly discovered bugs (`kind: "issue"`, `category: "bug"`, `severity`), failed approaches (`lesson`), the observed root cause and changed paths, and a `verified` `fix` (`fix_commit`, `regression_test`, `resolves`) once proven. Use separate test attempts for the failing reproduction and the verified fix when the repo can record them.
 
 1. Read `AGENTS.md`. Redact secrets (`<REDACTED>`).
 2. Pin expected / actual / repro. Write them down.

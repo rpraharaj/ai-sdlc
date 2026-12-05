@@ -1,9 +1,10 @@
 ---
 name: project-memory
 description: >
-  Capture and recall project answers, decisions, artifacts, changes, and
-  revision-bound test evidence. Use before and after substantive project work,
-  on handoff or review, or when asked what changed, why, or what was verified.
+  Capture and recall project answers, decisions, build checkpoints, bugs,
+  issues, artifacts, changes, and revision-bound test evidence. Use at session
+  start to resume or catch up, when asked for build/decision/bug/issue logs,
+  before and after substantive project work, and on handoff or review.
 license: MIT
 metadata:
   pack: ai-sdlc
@@ -37,8 +38,8 @@ Keep the project's decision and delivery history available to the next session. 
 ## Procedure
 
 1. From the product root, use the shipped helper `python3 .agents/skills/project-memory/scripts/memory.py`. Read [references/record-template.md](references/record-template.md) for the exact commands and record fields.
-2. Before work, retrieve `context` using the work ID or relevant file. Pass the known base revision if reviewing a branch. Inspect changed files with no matching capture, unresolved links, and conflicts. Follow up on unverified requirements in the program's named source. Reuse the existing tracker or task ID. Allocate a local `work:` ID only when the change has no existing work identity. A read-only session can retrieve through the helper if its profile allows it, or inspect the recorded docs and handoff directly.
-3. At a meaningful checkpoint, capture the accepted answer, decision, document, task, fix, or handoff. Supply existing artifact IDs and explicit semantic links. Allocate missing document or requirement IDs only when they will be referenced, and preserve them when the document moves. Use Git for changed paths. Record the paths whose current contents the event describes. Save the record with the work in the normal product diff and review flow.
+2. **Session resume & catch-up (solo multi-day or multi-person team):** run `memory.py resume --compact` (or `--format markdown` for a human-readable brief) to fuse live Git branch/upstream sync status, dirty WIP, recent commits (including teammates' non-AI commits), latest checkpoints (`status` + `next_step`), open bugs/issues/questions, active decisions, and stale evidence. Warn immediately if `sync_warning` shows the branch is behind upstream so teammates' merged logs are pulled first. To inspect a specific log, run `memory.py log --kind build|decisions|issues|bugs|questions|lessons [--open-only] [--since 7d] --format markdown`. Before editing a specific task, retrieve `context` using the work ID or relevant file (`--active-only --compact`). Pass `--base` if reviewing a branch. Reuse the existing external tracker or task ID (`issue:PROJ-123` when a tracker is configured in `context/resources.yaml`); allocate a local `work:` ID only when the change has no existing identity.
+3. **Silent milestone capture:** at meaningful checkpoints — completed slice, decision made, bug or blocker found (`category: "bug"|"issue"|"blocker"|"tech_debt"`), verified fix, answered question (`resolves: ["event:..."]`), failed approach/gotcha (`lesson`), or pausing work (`checkpoint` with `status` and `next_step`) — capture a concise record without asking the user to write manual logs. Supply existing artifact IDs and explicit semantic links. Use Git for changed paths and record the paths whose current contents the event describes. Stage and save `.agents/knowledge/records/*.json` with the work in the normal product diff and review flow (never maintain hand-edited append-only `BUILD_LOG.md` or `BUGS_LOG.md` files that cause merge conflicts).
 4. For an authorized existing test command, use `test` with its work ID, case ID, environment, and applicable requirement or defect IDs. Each attempt records its checkout, exit code, and status. For GitHub PR review, read existing check runs with `context --base BASE --github OWNER/REPO WORK_ID` when the authenticated read connection is available. This attaches observed checks to their commit. Trace specific acceptance checks separately in the existing Ready report.
 5. At handoff and review, repeat `context` or `check` for the current revision. If code changed after verification, record the earlier run as historical and run the required checks again under the work's normal test and approval policy. If interrupted, use the observed unlinked paths and existing checkpoints to resume. If writing is unavailable, hand off a proposed record and state where persistence is pending.
 

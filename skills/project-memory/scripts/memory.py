@@ -14,7 +14,7 @@ import tempfile
 import uuid
 from collections import defaultdict
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
@@ -22,11 +22,16 @@ from urllib.parse import urlsplit
 STORE = ".agents/knowledge/records"
 KINDS = {"answer", "decision", "question", "document", "task", "implementation", "issue", "fix",
          "review", "release", "checkpoint", "lesson"}
+BUILD_KINDS = {"implementation", "checkpoint", "task", "test-run", "review", "release", "fix", "document"}
+LOG_KINDS = ("all", "build", "decisions", "issues", "bugs", "questions", "lessons")
+ISSUE_CATEGORIES = {"bug", "issue", "blocker", "tech_debt"}
+CHECKPOINT_STATUSES = {"in_progress", "blocked", "ready_for_review", "handoff"}
 RELATIONS = {"informs", "constrains", "implements", "verifies", "fixes", "depends_on",
              "relates_to", "supersedes", "contains", "produced", "affects", "runs", "checks", "based_on"}
 EVENT_ID = re.compile(r"event:[0-9a-f]{64}")
 COMMIT_SHA = re.compile(r"[0-9a-f]{7,64}")
 SEVERITIES = {"S1", "S2", "S3", "S4"}
+SINCE_REL = re.compile(r"^(\d+)([hdw])$")
 PII_RE = re.compile(r"[\w.+-]+@[\w-]+\.[a-z]{2,}|\+\d[\d ()-]{8,}\d|\b\d{3}[ -]\d{3}[ -]\d{4}\b")
 REF = re.compile(r"[a-z][a-z0-9-]*:[^\s\x00-\x1f]+")
 REQUIREMENT_ID = re.compile(r"R-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*")
@@ -140,6 +145,10 @@ def snapshot(root: Path, base: str | None = None) -> dict:
     status = names(git(root, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames",
                        "--ignore-submodules=none"))
     dirty_paths = sorted({item[3:] for item in status if not memory_path(item[3:])})
+    uncommitted_records = sorted({
+        item[3:] for item in status
+        if item[3:].startswith(f"{STORE}/") and item[3:].endswith(".json")
+    })
     changes = {}
     omitted = 0
     for path in dirty_paths:
@@ -158,7 +167,8 @@ def snapshot(root: Path, base: str | None = None) -> dict:
                                                                 base, head, "--"))
                                      if not memory_path(path) and not secret_path(path)})
     return {"head": head, "branch": branch, "base": base, "fingerprint": fingerprint, "dirty": bool(dirty_paths),
-            "omitted_paths": omitted, "working_changes": changes, "baseline_changes": baseline_paths}
+            "omitted_paths": omitted, "working_changes": changes, "baseline_changes": baseline_paths,
+            "uncommitted_records": uncommitted_records}
 
 
 def list_field(value: dict, name: str) -> list:
@@ -171,8 +181,12 @@ def list_field(value: dict, name: str) -> list:
 def capture_payload(raw: object) -> dict:
     fields = {
         "work", "kind", "summary", "source", "paths", "artifacts", "links",
-        "topic", "status", "supersedes", "severity", "blocks", "resolves",
-        "fix_commit", "regression_test", "contradicts",
+        "topic", "status", "supersedes", "severity", "category", "blocks", "resolves",
+        "fix_commit", "regression_test", "contradicts", "next_step",
+    }
+    restricted = {
+        "topic", "status", "supersedes", "severity", "category", "blocks",
+        "resolves", "fix_commit", "regression_test", "contradicts", "next_step",
     }
     if not isinstance(raw, dict) or set(raw) - fields:
         raise ValueError("expected an object with documented capture fields")
@@ -197,20 +211,25 @@ def capture_payload(raw: object) -> dict:
             if status != "accepted" or not isinstance(item, str) or not EVENT_ID.fullmatch(item):
                 raise ValueError("only accepted decisions may supersede decision event IDs")
         data["supersedes"] = sorted(set(raw.get("supersedes", [])))
-        if set(raw) & {"severity", "blocks", "resolves", "fix_commit", "regression_test"}:
-            raise ValueError("issue/fix fields are not valid on decision records")
+        if set(raw) & (restricted - {"topic", "status", "supersedes"}):
+            raise ValueError("unsupported fields for decision record")
     elif kind == "issue":
-        if set(raw) & {"topic", "status", "supersedes", "fix_commit", "regression_test", "resolves"}:
+        if set(raw) & (restricted - {"severity", "category", "blocks"}):
             raise ValueError("unsupported fields for issue record")
         if "severity" in raw:
             sev = raw["severity"]
             if sev not in SEVERITIES:
                 raise ValueError("severity must be S1, S2, S3, or S4")
             data["severity"] = sev
+        if "category" in raw:
+            cat = raw["category"]
+            if cat not in ISSUE_CATEGORIES:
+                raise ValueError("category must be bug, issue, blocker, or tech_debt")
+            data["category"] = cat
         if "blocks" in raw:
             data["blocks"] = sorted({reference(item) for item in list_field(raw, "blocks")})
     elif kind == "fix":
-        if set(raw) & {"topic", "supersedes", "severity", "blocks"}:
+        if set(raw) & (restricted - {"status", "fix_commit", "regression_test", "resolves"}):
             raise ValueError("unsupported fields for fix record")
         if "status" in raw:
             if raw["status"] not in ("fixed", "verified"):
@@ -228,16 +247,28 @@ def capture_payload(raw: object) -> dict:
                 if not isinstance(item, str) or not EVENT_ID.fullmatch(item):
                     raise ValueError("resolves must contain event:<sha256> IDs")
             data["resolves"] = sorted(set(raw["resolves"]))
-    elif kind == "review":
-        if set(raw) & {"topic", "status", "supersedes", "severity", "blocks", "fix_commit", "regression_test", "contradicts"}:
-            raise ValueError("unsupported fields for review record")
+    elif kind in {"review", "answer"}:
+        if set(raw) & (restricted - {"resolves"}):
+            raise ValueError(f"unsupported fields for {kind} record")
         if "resolves" in raw:
             for item in list_field(raw, "resolves"):
                 if not isinstance(item, str) or not EVENT_ID.fullmatch(item):
                     raise ValueError("resolves must contain event:<sha256> IDs")
             data["resolves"] = sorted(set(raw["resolves"]))
+    elif kind == "checkpoint":
+        if set(raw) & (restricted - {"status", "next_step"}):
+            raise ValueError("unsupported fields for checkpoint record")
+        if "status" in raw:
+            if raw["status"] not in CHECKPOINT_STATUSES:
+                raise ValueError("checkpoint status must be in_progress, blocked, ready_for_review, or handoff")
+            data["status"] = raw["status"]
+        if "next_step" in raw:
+            nxt = text(raw["next_step"], "next_step")
+            if PII_RE.search(nxt):
+                raise ValueError("next_step looks like personal data (email or phone); omit PII from project memory")
+            data["next_step"] = nxt
     elif kind == "lesson":
-        if set(raw) & {"status", "supersedes", "severity", "blocks", "resolves", "fix_commit", "regression_test"}:
+        if set(raw) & (restricted - {"topic", "contradicts"}):
             raise ValueError("unsupported fields for lesson record")
         data["topic"] = text(raw.get("topic"), "lesson topic")
         if "contradicts" in raw:
@@ -245,8 +276,8 @@ def capture_payload(raw: object) -> dict:
                 if not isinstance(item, str) or not EVENT_ID.fullmatch(item):
                     raise ValueError("contradicts must contain lesson event:<sha256> IDs")
             data["contradicts"] = sorted(set(raw["contradicts"]))
-    elif set(raw) & {"topic", "status", "supersedes", "severity", "blocks", "resolves", "fix_commit", "regression_test", "contradicts"}:
-        raise ValueError("topic, status, supersedes, severity, blocks, resolves, fix_commit, regression_test, and contradicts are restricted fields")
+    elif set(raw) & restricted:
+        raise ValueError("topic, status, supersedes, severity, category, blocks, resolves, fix_commit, regression_test, contradicts, and next_step are restricted fields")
     data["paths"] = sorted({relpath(value) for value in list_field(raw, "paths")})
     artifacts = {}
     for item in list_field(raw, "artifacts"):
@@ -456,8 +487,13 @@ def project_view(root: Path, state: dict, records: list[dict], checks: list[dict
     for record in sorted(records, key=lambda entry: (entry["at"], entry["id"])):
         item = record["data"]
         ref = record["id"]
-        details = {key: item[key] for key in ("source", "topic", "status", "exit_code", "environment", "result") if key in item}
+        details = {
+            key: item[key]
+            for key in ("source", "topic", "status", "severity", "category", "next_step", "exit_code", "environment", "result")
+            if key in item
+        }
         node(ref, kind=item["kind"], label=item["summary"], state=evidence(record, state),
+             at=record["at"], branch=record["snapshot"].get("branch"),
              snapshot=record["snapshot"], **details)
         edge(item["work"], "contains", ref, ref)
         source = item.get("source")
@@ -549,18 +585,31 @@ def project_view(root: Path, state: dict, records: list[dict], checks: list[dict
     changed = set(state["working_changes"]) | set(state["baseline_changes"])
     unlinked = [path for path in sorted(changed) if not covered[path] or file_state(root, path) not in covered[path]]
     resolved_issues: set[str] = set()
+    resolved_questions: set[str] = set()
     for record in records:
         rdata = record["data"]
         if rdata.get("kind") == "review" or (rdata.get("kind") == "fix" and rdata.get("status") == "verified"):
             for target in rdata.get("resolves", []):
                 resolved_issues.add(target)
+        if rdata.get("kind") in {"answer", "review"}:
+            for target in rdata.get("resolves", []):
+                resolved_questions.add(target)
     open_blockers: dict[str, list[str]] = defaultdict(list)
     open_severe_bugs: list[str] = []
+    open_issues: list[str] = []
+    open_bugs: list[str] = []
+    open_questions: list[str] = []
     for record in records:
         ref = record["id"]
         item = record["data"]
+        if item.get("kind") == "question" and ref not in resolved_questions:
+            open_questions.append(ref)
+            continue
         if item.get("kind") != "issue" or ref in resolved_issues:
             continue
+        open_issues.append(ref)
+        if item.get("category") == "bug" or item.get("severity") in SEVERITIES:
+            open_bugs.append(ref)
         for blocked in item.get("blocks", []):
             open_blockers[blocked].append(ref)
         if item.get("severity") in {"S1", "S2"}:
@@ -570,9 +619,13 @@ def project_view(root: Path, state: dict, records: list[dict], checks: list[dict
         if item.get("state") == "stale" or item.get("source_status") in {"changed", "missing"}
     )
     return {"nodes": list(nodes.values()), "edges": edges, "unlinked_changes": unlinked,
+            "uncommitted_records": state.get("uncommitted_records", []),
             "decision_conflicts": conflicts, "artifact_conflicts": artifact_conflicts,
             "open_blockers": {k: sorted(v) for k, v in sorted(open_blockers.items())},
             "open_severe_bugs": sorted(open_severe_bugs),
+            "open_bugs": sorted(open_bugs),
+            "open_issues": sorted(open_issues),
+            "open_questions": sorted(open_questions),
             "stale_evidence": stale_evidence,
             "missing_references": sorted(ref for ref, item in nodes.items() if item.get("state") == "missing"),
             "unverified_requirements": sorted(ref for ref, item in nodes.items()
@@ -682,6 +735,444 @@ def dump_json(value: object, compact: bool = False) -> str:
     return json.dumps(value, separators=(",", ":")) if compact else json.dumps(value, indent=2)
 
 
+def parse_timestamp(value: str) -> datetime:
+    iso = value[:-1] + "+00:00" if value.endswith("Z") else value
+    parsed = datetime.fromisoformat(iso)
+    return parsed.astimezone(timezone.utc) if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def parse_since(spec: str | None) -> datetime | None:
+    if not spec:
+        return None
+    raw = spec.strip()
+    match = SINCE_REL.fullmatch(raw)
+    if match:
+        amount, unit = int(match.group(1)), match.group(2)
+        if amount < 1:
+            raise ValueError("--since duration must be positive")
+        delta = {"h": timedelta(hours=amount), "d": timedelta(days=amount), "w": timedelta(weeks=amount)}[unit]
+        return datetime.now(timezone.utc) - delta
+    try:
+        return parse_timestamp(raw)
+    except ValueError as exc:
+        raise ValueError(f"invalid --since value {spec!r}; use e.g. 24h, 7d, 2w, or YYYY-MM-DD") from exc
+
+
+def git_sync_status(root: Path) -> dict:
+    proc = subprocess.run(
+        ["git", "--no-optional-locks", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"],
+        cwd=root, capture_output=True, text=True, timeout=10,
+    )
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return {"upstream": None, "ahead": 0, "behind": 0, "sync_warning": None}
+    upstream = proc.stdout.strip()
+    counts = subprocess.run(
+        ["git", "--no-optional-locks", "rev-list", "--left-right", "--count", "HEAD...@{upstream}"],
+        cwd=root, capture_output=True, text=True, timeout=10,
+    )
+    ahead = behind = 0
+    if counts.returncode == 0:
+        parts = counts.stdout.strip().split()
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+            ahead, behind = int(parts[0]), int(parts[1])
+    warning = (
+        f"Branch is {behind} commit(s) behind {upstream} — pull or rebase before editing or deciding "
+        f"so teammates' latest logs and decisions are visible."
+        if behind > 0 else None
+    )
+    return {"upstream": upstream, "ahead": ahead, "behind": behind, "sync_warning": warning}
+
+
+def recent_git_commits(
+    root: Path,
+    records: list[dict],
+    limit: int = 15,
+    since: datetime | None = None,
+) -> list[dict]:
+    head = git(root, "rev-parse", "--verify", "--quiet", "HEAD", allow_missing=True).decode().strip()
+    if not head:
+        return []
+    cmd = ["log", f"-n{limit}", "--format=%H%x1f%cI%x1f%s"]
+    if since is not None:
+        cmd.append(f"--since={since.isoformat()}")
+    raw = git(root, *cmd, allow_missing=True).decode(errors="replace")
+    captured_heads: set[str] = set()
+    fix_commits: list[str] = []
+    for rec in records:
+        item = rec["data"]
+        snap_head = rec["snapshot"].get("head")
+        if snap_head and (rec["paths"] or item.get("kind") in BUILD_KINDS):
+            captured_heads.add(snap_head)
+        fc = item.get("fix_commit")
+        if isinstance(fc, str):
+            fix_commits.append(fc)
+    commits = []
+    for line in raw.splitlines():
+        parts = line.split("\x1f", 2)
+        if len(parts) != 3:
+            continue
+        sha, committed_at, subject = parts
+        captured = sha in captured_heads or any(sha.startswith(fc) or fc.startswith(sha) for fc in fix_commits)
+        commits.append({
+            "sha": sha[:12],
+            "full_sha": sha,
+            "at": committed_at,
+            "subject": subject.strip(),
+            "captured": captured,
+        })
+    return commits
+
+
+def resolution_sets(records: list[dict]) -> tuple[set[str], set[str], set[str], set[str]]:
+    superseded: set[str] = set()
+    resolved_issues: set[str] = set()
+    resolved_questions: set[str] = set()
+    retired_lessons: set[str] = set()
+    by_id = {rec["id"]: rec for rec in records}
+    for rec in records:
+        item = rec["data"]
+        kind = item.get("kind")
+        if kind == "decision" and item.get("status") == "accepted":
+            for old in item.get("supersedes", []):
+                prior = by_id.get(old, {}).get("data", {})
+                if (prior.get("kind"), prior.get("status"), prior.get("topic")) == ("decision", "accepted", item.get("topic")):
+                    superseded.add(old)
+        if kind == "review" or (kind == "fix" and item.get("status") == "verified"):
+            resolved_issues.update(item.get("resolves", []))
+        if kind in {"answer", "review"}:
+            resolved_questions.update(item.get("resolves", []))
+        if kind == "lesson":
+            retired_lessons.update(item.get("contradicts", []))
+    return superseded, resolved_issues, resolved_questions, retired_lessons
+
+
+def record_entry(
+    record: dict,
+    state: dict,
+    superseded: set[str],
+    resolved_issues: set[str],
+    resolved_questions: set[str],
+    retired_lessons: set[str],
+) -> dict:
+    item = record["data"]
+    ref = record["id"]
+    kind = item["kind"]
+    entry_state = evidence(record, state)
+    if kind == "decision" and ref in superseded:
+        entry_state = "superseded"
+    elif kind == "issue":
+        entry_state = "resolved" if ref in resolved_issues else "open"
+    elif kind == "question":
+        entry_state = "resolved" if ref in resolved_questions else "open"
+    elif kind == "lesson" and ref in retired_lessons:
+        entry_state = "retired"
+    entry: dict = {
+        "id": ref,
+        "at": record["at"],
+        "kind": kind,
+        "work": item["work"],
+        "branch": record["snapshot"].get("branch"),
+        "state": entry_state,
+        "summary": item["summary"],
+    }
+    for field in ("topic", "status", "severity", "category", "next_step", "blocks", "resolves", "fix_commit", "regression_test", "source"):
+        if field in item and item[field] not in (None, [], ""):
+            entry[field] = item[field]
+    if record.get("paths"):
+        entry["paths"] = sorted(record["paths"].keys())
+    return entry
+
+
+def matches_log_kind(item: dict, log_kind: str, open_only: bool) -> bool:
+    kind = item.get("kind")
+    if log_kind == "all":
+        return True
+    if log_kind == "build":
+        return kind in BUILD_KINDS
+    if log_kind == "decisions":
+        return kind == "decision"
+    if log_kind == "issues":
+        return kind == "issue"
+    if log_kind == "bugs":
+        if kind == "issue":
+            return item.get("category") == "bug" or item.get("severity") in SEVERITIES
+        return (not open_only) and kind == "fix"
+    if log_kind == "questions":
+        return kind == "question" or ((not open_only) and kind == "answer")
+    if log_kind == "lessons":
+        return kind == "lesson"
+    return False
+
+
+def build_log(
+    root: Path,
+    state: dict,
+    records: list[dict],
+    log_kind: str = "all",
+    open_only: bool = False,
+    since: datetime | None = None,
+    work_filter: str | None = None,
+    branch_filter: str | None = None,
+    limit: int = 30,
+    include_commits: bool = False,
+) -> dict:
+    superseded, resolved_issues, resolved_questions, retired_lessons = resolution_sets(records)
+    entries = []
+    for rec in sorted(records, key=lambda r: (r["at"], r["id"]), reverse=True):
+        item = rec["data"]
+        if not matches_log_kind(item, log_kind, open_only):
+            continue
+        if work_filter and item.get("work") != work_filter:
+            continue
+        if branch_filter and rec["snapshot"].get("branch") != branch_filter:
+            continue
+        if since is not None and parse_timestamp(rec["at"]) < since:
+            continue
+        entry = record_entry(rec, state, superseded, resolved_issues, resolved_questions, retired_lessons)
+        if open_only and entry["state"] in {"resolved", "superseded", "retired"}:
+            continue
+        entries.append(entry)
+        if len(entries) >= limit:
+            break
+    result: dict = {
+        "kind": log_kind,
+        "open_only": open_only,
+        "since": since.isoformat() if since else None,
+        "work": work_filter,
+        "branch": branch_filter,
+        "count": len(entries),
+        "entries": entries,
+    }
+    if include_commits or log_kind in {"build", "all"}:
+        commits = recent_git_commits(root, records, limit=limit, since=since)
+        result["recent_commits"] = commits
+        result["uncaptured_commits"] = [c for c in commits if not c["captured"]]
+    return result
+
+
+def md_cell(value: object) -> str:
+    return str(value or "").replace("|", "\\|").replace("\n", " ").strip()
+
+
+def render_log_markdown(log_data: dict) -> str:
+    title_map = {
+        "all": "Project Log",
+        "build": "Build Log",
+        "decisions": "Decisions Log",
+        "issues": "Issues Log",
+        "bugs": "Bugs Log",
+        "questions": "Questions Log",
+        "lessons": "Lessons Log",
+    }
+    lines = [f"# {title_map.get(log_data['kind'], 'Project Log')}"]
+    meta = []
+    if log_data.get("open_only"):
+        meta.append("open/active only")
+    if log_data.get("since"):
+        meta.append(f"since {log_data['since'][:10]}")
+    if log_data.get("work"):
+        meta.append(f"work `{log_data['work']}`")
+    if log_data.get("branch"):
+        meta.append(f"branch `{log_data['branch']}`")
+    if meta:
+        lines.append(f"_{', '.join(meta)}_")
+    lines.append("")
+    entries = log_data.get("entries", [])
+    if not entries:
+        lines.append("_(No matching project-memory records.)_")
+    else:
+        lines.append("| Date (UTC) | Kind | State | Work | Details | Summary |")
+        lines.append("| --- | --- | --- | --- | --- | --- |")
+        for e in entries:
+            details_parts = []
+            for key in ("severity", "category", "status", "topic"):
+                if e.get(key):
+                    details_parts.append(f"{key}={e[key]}")
+            if e.get("next_step"):
+                details_parts.append(f"next: {e['next_step']}")
+            lines.append(
+                f"| {md_cell(e['at'][:16])} | {md_cell(e['kind'])} | {md_cell(e['state'])} "
+                f"| `{md_cell(e['work'])}` | {md_cell('; '.join(details_parts) or '-')} | {md_cell(e['summary'])} |"
+            )
+    commits = log_data.get("recent_commits")
+    if commits is not None:
+        lines.extend(["", "## Recent Git commits"])
+        if not commits:
+            lines.append("_(No commits in window.)_")
+        else:
+            lines.append("| Commit | Date | Memory captured? | Subject |")
+            lines.append("| --- | --- | --- | --- |")
+            for c in commits:
+                cap = "yes" if c["captured"] else "no (git-only)"
+                lines.append(
+                    f"| `{md_cell(c['sha'])}` | {md_cell(c['at'][:16])} | {cap} | {md_cell(c['subject'])} |"
+                )
+    return "\n".join(lines)
+
+
+def severity_rank(entry: dict) -> int:
+    return {"S1": 0, "S2": 1, "S3": 2, "S4": 3}.get(entry.get("severity", ""), 4)
+
+
+def build_resume(
+    root: Path,
+    state: dict,
+    records: list[dict],
+    view: dict,
+    since: datetime | None = None,
+    work_filter: str | None = None,
+    branch_filter: str | None = None,
+    limit: int = 15,
+) -> dict:
+    superseded, resolved_issues, resolved_questions, retired_lessons = resolution_sets(records)
+    sync = git_sync_status(root)
+    ordered = sorted(records, key=lambda r: (r["at"], r["id"]), reverse=True)
+
+    latest_checkpoints: list[dict] = []
+    seen_checkpoint_work: set[str] = set()
+    recent_build: list[dict] = []
+    open_issues: list[dict] = []
+    open_bugs: list[dict] = []
+    open_questions: list[dict] = []
+    active_decisions: list[dict] = []
+    recent_lessons: list[dict] = []
+
+    for rec in ordered:
+        item = rec["data"]
+        if work_filter and item.get("work") != work_filter:
+            continue
+        if branch_filter and rec["snapshot"].get("branch") != branch_filter:
+            continue
+        entry = record_entry(rec, state, superseded, resolved_issues, resolved_questions, retired_lessons)
+        kind = item["kind"]
+        in_window = since is None or parse_timestamp(rec["at"]) >= since
+
+        if kind == "checkpoint" and item["work"] not in seen_checkpoint_work and len(latest_checkpoints) < limit:
+            seen_checkpoint_work.add(item["work"])
+            latest_checkpoints.append(entry)
+        if kind in BUILD_KINDS and in_window and len(recent_build) < limit:
+            recent_build.append(entry)
+        if kind == "issue" and entry["state"] == "open":
+            open_issues.append(entry)
+            if item.get("category") == "bug" or item.get("severity") in SEVERITIES:
+                open_bugs.append(entry)
+        if kind == "question" and entry["state"] == "open":
+            open_questions.append(entry)
+        if kind == "decision" and entry["state"] != "superseded" and len(active_decisions) < limit:
+            active_decisions.append(entry)
+        if kind == "lesson" and entry["state"] != "retired" and len(recent_lessons) < limit:
+            recent_lessons.append(entry)
+
+    # Sort open bugs/issues by severity (S1..S4, then unassigned), preserving newest-first within each tier
+    open_bugs.sort(key=severity_rank)
+    open_issues.sort(key=severity_rank)
+
+    commits = recent_git_commits(root, records, limit=limit, since=since)
+    promotable_count = len(summarize_lessons(records, promotable_only=True)["lessons"])
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "since": since.isoformat() if since else None,
+        "workspace": {
+            "branch": state["branch"],
+            "head": state["head"],
+            "dirty": state["dirty"],
+            "upstream": sync["upstream"],
+            "ahead": sync["ahead"],
+            "behind": sync["behind"],
+            "sync_warning": sync["sync_warning"],
+            "dirty_files": sorted(state["working_changes"].keys()),
+            "unlinked_changes": view["unlinked_changes"],
+            "uncommitted_records": state.get("uncommitted_records", []),
+        },
+        "latest_checkpoints": latest_checkpoints,
+        "recent_build": recent_build,
+        "recent_commits": commits,
+        "uncaptured_commits": [c for c in commits if not c["captured"]],
+        "open_bugs": open_bugs[:limit],
+        "open_issues": open_issues[:limit],
+        "open_blockers": view["open_blockers"],
+        "open_questions": open_questions[:limit],
+        "active_decisions": active_decisions,
+        "decision_conflicts": view["decision_conflicts"],
+        "stale_evidence": view["stale_evidence"],
+        "recent_lessons": recent_lessons,
+        "promotable_lessons_count": promotable_count,
+        "diagnostics": view["diagnostics"],
+    }
+
+
+def render_resume_markdown(brief: dict) -> str:
+    ws = brief["workspace"]
+    lines = ["# Project Resume Brief", ""]
+    lines.append("## Workspace")
+    lines.append(f"- **Branch:** `{ws['branch'] or 'detached'}` (`{(ws['head'] or 'unborn')[:12]}`)")
+    if ws["upstream"]:
+        lines.append(f"- **Upstream (`{ws['upstream']}`):** ahead {ws['ahead']}, behind {ws['behind']}")
+    if ws["sync_warning"]:
+        lines.append(f"- **Sync warning:** {ws['sync_warning']}")
+    lines.append(f"- **Dirty files:** {', '.join(f'`{p}`' for p in ws['dirty_files']) or '(clean)'}")
+    if ws["unlinked_changes"]:
+        lines.append(f"- **Unlinked changes:** {', '.join(f'`{p}`' for p in ws['unlinked_changes'])}")
+    if ws["uncommitted_records"]:
+        lines.append(f"- **Uncommitted memory records:** {len(ws['uncommitted_records'])} file(s) — stage with your next commit")
+
+    lines.extend(["", "## Latest checkpoints"])
+    if not brief["latest_checkpoints"]:
+        lines.append("- _(none)_")
+    else:
+        for cp in brief["latest_checkpoints"]:
+            status = f" [{cp['status']}]" if cp.get("status") else ""
+            nxt = f" — **Next:** {cp['next_step']}" if cp.get("next_step") else ""
+            lines.append(f"- `{cp['work']}` ({cp['at'][:16]}){status}: {cp['summary']}{nxt}")
+
+    lines.extend(["", "## Open bugs & issues"])
+    if not brief["open_issues"]:
+        lines.append("- _(none)_")
+    else:
+        for iss in brief["open_issues"]:
+            tags = [t for t in (iss.get("severity"), iss.get("category")) if t]
+            tag_str = f" [{' / '.join(tags)}]" if tags else ""
+            lines.append(f"- `{iss['work']}`{tag_str}: {iss['summary']} (`{iss['id']}`)")
+
+    if brief["open_questions"]:
+        lines.extend(["", "## Open questions"])
+        for q in brief["open_questions"]:
+            lines.append(f"- `{q['work']}` ({q['at'][:16]}): {q['summary']} (`{q['id']}`)")
+
+    lines.extend(["", "## Active decisions"])
+    if not brief["active_decisions"]:
+        lines.append("- _(none)_")
+    else:
+        for dec in brief["active_decisions"]:
+            lines.append(f"- **{dec.get('topic', '-')}** ({dec.get('status', '-')}): {dec['summary']}")
+    if brief["decision_conflicts"]:
+        lines.append(f"- **Decision conflicts:** {', '.join(brief['decision_conflicts'].keys())}")
+
+    lines.extend(["", "## Recent build activity & Git commits"])
+    if brief["recent_build"]:
+        for ev in brief["recent_build"][:8]:
+            lines.append(f"- [{ev['kind']} / {ev['state']}] `{ev['work']}` ({ev['at'][:16]}): {ev['summary']}")
+    if brief["uncaptured_commits"]:
+        lines.append(f"- **Git-only commits (not captured in memory):** {len(brief['uncaptured_commits'])}")
+        for c in brief["uncaptured_commits"][:5]:
+            lines.append(f"  - `{c['sha']}` ({c['at'][:16]}): {c['subject']}")
+    if not brief["recent_build"] and not brief["uncaptured_commits"]:
+        lines.append("- _(no recent activity in window)_")
+
+    if brief["stale_evidence"] or brief["recent_lessons"] or brief["diagnostics"]:
+        lines.extend(["", "## Alerts & lessons"])
+        if brief["stale_evidence"]:
+            lines.append(f"- **Stale evidence:** {len(brief['stale_evidence'])} item(s) — re-verify before Ready")
+        if brief["diagnostics"]:
+            lines.append(f"- **Diagnostics:** {'; '.join(brief['diagnostics'])}")
+        for les in brief["recent_lessons"][:5]:
+            lines.append(f"- **Lesson (`{les.get('topic', '-')}`):** {les['summary']}")
+        if brief["promotable_lessons_count"]:
+            lines.append(f"- **Promotable lessons:** {brief['promotable_lessons_count']} ready for `AGENTS.md` review (`memory.py lessons --promotable`)")
+
+    return "\n".join(lines)
+
+
 def summarize_lessons(records: list[dict], min_confirmations: int = 3, promotable_only: bool = False) -> dict:
     """Aggregate repo micro-skills (lessons): promote at >= min_confirmations distinct work IDs, retire on contradiction."""
     retired: set[str] = set()
@@ -727,6 +1218,23 @@ def main() -> int:
     ls.add_argument("--promotable", action="store_true", help="only return lessons meeting confirmation threshold")
     ls.add_argument("--min-confirmations", type=int, default=3)
     ls.add_argument("--compact", action="store_true")
+    res = commands.add_parser("resume", help="generate a chronological catch-up brief fusing Git and project memory")
+    res.add_argument("--since", default="7d", help="time window for recent build activity and commits (e.g. 24h, 7d, 2w, YYYY-MM-DD, or 'all')")
+    res.add_argument("--work", help="optional work/issue/task ID filter")
+    res.add_argument("--branch", help="optional branch name filter")
+    res.add_argument("--limit", type=int, default=15, help="maximum entries per section")
+    res.add_argument("--format", choices=("json", "markdown"), default="json")
+    res.add_argument("--compact", action="store_true", help="token-lean minified JSON output")
+    lg = commands.add_parser("log", help="render filterable build, decisions, issues, bugs, questions, or lessons logs")
+    lg.add_argument("--kind", choices=LOG_KINDS, default="all")
+    lg.add_argument("--open-only", action="store_true", help="exclude resolved issues/questions, superseded decisions, and retired lessons")
+    lg.add_argument("--since", help="optional time window (e.g. 24h, 7d, 2w, YYYY-MM-DD)")
+    lg.add_argument("--work", help="optional work/issue/task ID filter")
+    lg.add_argument("--branch", help="optional branch name filter")
+    lg.add_argument("--limit", type=int, default=30)
+    lg.add_argument("--include-commits", action="store_true", help="include recent Git commits alongside memory entries")
+    lg.add_argument("--format", choices=("json", "markdown"), default="json")
+    lg.add_argument("--compact", action="store_true", help="token-lean minified JSON output")
     for name in ("context", "graph", "check"):
         view = commands.add_parser(name)
         view.add_argument("--base", help="optional Git base for changes already committed on this branch")
@@ -765,6 +1273,46 @@ def main() -> int:
                 raise ValueError("--min-confirmations must be positive")
             records = read_records(root)
             print(dump_json(summarize_lessons(records, args.min_confirmations, args.promotable), args.compact))
+            return 0
+        if args.action == "log":
+            if args.limit < 1:
+                raise ValueError("--limit must be positive")
+            since_dt = None if (not args.since or args.since == "all") else parse_since(args.since)
+            state = snapshot(root)
+            records = read_records(root)
+            log_data = build_log(
+                root, state, records,
+                log_kind=args.kind,
+                open_only=args.open_only,
+                since=since_dt,
+                work_filter=args.work,
+                branch_filter=args.branch,
+                limit=args.limit,
+                include_commits=args.include_commits,
+            )
+            if args.format == "markdown":
+                print(render_log_markdown(log_data))
+            else:
+                print(dump_json(log_data, args.compact))
+            return 0
+        if args.action == "resume":
+            if args.limit < 1:
+                raise ValueError("--limit must be positive")
+            since_dt = None if (not args.since or args.since == "all") else parse_since(args.since)
+            state = snapshot(root)
+            records = read_records(root)
+            view = project_view(root, state, records, [])
+            brief = build_resume(
+                root, state, records, view,
+                since=since_dt,
+                work_filter=args.work,
+                branch_filter=args.branch,
+                limit=args.limit,
+            )
+            if args.format == "markdown":
+                print(render_resume_markdown(brief))
+            else:
+                print(dump_json(brief, args.compact))
             return 0
         if args.action == "test":
             return run_test(root, args)

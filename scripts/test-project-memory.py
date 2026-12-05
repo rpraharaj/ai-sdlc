@@ -304,6 +304,98 @@ class ProjectMemoryTests(unittest.TestCase):
         after = json.loads(self.memory("lessons").stdout)
         self.assertEqual(after["retired_count"], 1)
 
+    def test_resume_fuses_checkpoints_open_bugs_questions_decisions_and_git_only_commits(self):
+        # PII in checkpoint next_step is rejected
+        self.memory("capture", "-", status=1, data={
+            "work": WORK, "kind": "checkpoint", "summary": "Paused login work.",
+            "status": "in_progress", "next_step": "Email bob@example.com for key.",
+        })
+        cp = self.capture("checkpoint", "Finished login handler.", status="in_progress",
+                          next_step="Add rate limiting middleware.")
+        s3_bug = self.capture("issue", "Tooltip overlaps mobile footer.", severity="S3", category="bug")
+        gen_issue = self.capture("issue", "Staging seed script lacks multi-tenant fixture.", category="issue")
+        q_open = self.capture("question", "Should retry backoff cap at 30s or 60s?")
+        q_closed = self.capture("question", "Use UTC timestamps in CSV export?")
+        self.capture("answer", "Yes, always export UTC ISO-8601.", resolves=[q_closed["id"]])
+        self.capture("decision", "Use token bucket rate limiting.", topic="rate-limit",
+                     status="accepted", source="answer:arch-review")
+
+        # Uncommitted records should be surfaced before git commit
+        pre = json.loads(self.memory("check").stdout)
+        self.assertTrue(pre["uncommitted_records"])
+        self.assertIn(s3_bug["id"], pre["open_bugs"])
+        self.assertIn(gen_issue["id"], pre["open_issues"])
+        self.assertEqual(pre["open_questions"], [q_open["id"]])
+
+        # Commit memory records, then create a plain Git-only teammate commit without memory capture
+        self.git("add", ".")
+        self.git("commit", "-qm", "Checkpoint and logs")
+        self.write("teammate.py", "ok = True\n")
+        self.git("add", "teammate.py")
+        self.git("commit", "-qm", "Teammate plain git hotfix")
+
+        brief = json.loads(self.memory("resume", "--since", "7d", "--compact").stdout)
+        self.assertEqual(brief["workspace"]["uncommitted_records"], [])
+        self.assertEqual(len(brief["latest_checkpoints"]), 1)
+        self.assertEqual(brief["latest_checkpoints"][0]["id"], cp["id"])
+        self.assertEqual(brief["latest_checkpoints"][0]["next_step"], "Add rate limiting middleware.")
+        self.assertEqual([b["id"] for b in brief["open_bugs"]], [s3_bug["id"]])
+        self.assertCountEqual([i["id"] for i in brief["open_issues"]], [s3_bug["id"], gen_issue["id"]])
+        self.assertEqual([q["id"] for q in brief["open_questions"]], [q_open["id"]])
+        self.assertEqual(len(brief["active_decisions"]), 1)
+        uncaptured_subjects = [c["subject"] for c in brief["uncaptured_commits"]]
+        self.assertIn("Teammate plain git hotfix", uncaptured_subjects)
+
+        md = self.memory("resume", "--format", "markdown").stdout
+        self.assertIn("# Project Resume Brief", md)
+        self.assertIn("Add rate limiting middleware.", md)
+        self.assertIn("Teammate plain git hotfix", md)
+
+    def test_log_filters_by_kind_open_only_work_branch_and_markdown(self):
+        d1 = self.capture("decision", "Use REST.", topic="api", status="accepted", source="answer:a1")
+        d2 = self.capture("decision", "Use GraphQL.", topic="api", status="accepted",
+                          source="answer:a2", supersedes=[d1["id"]])
+        b1 = self.capture("issue", "Fixed bug.", severity="S2", category="bug")
+        self.capture("fix", "Resolved S2 bug.", status="verified",
+                     fix_commit=self.base, regression_test="test:api#1", resolves=[b1["id"]])
+        b2 = self.capture("issue", "Open minor bug.", severity="S4", category="bug")
+
+        active_decs = json.loads(self.memory("log", "--kind", "decisions", "--open-only", "--compact").stdout)
+        self.assertEqual([e["id"] for e in active_decs["entries"]], [d2["id"]])
+
+        open_bugs = json.loads(self.memory("log", "--kind", "bugs", "--open-only").stdout)
+        self.assertEqual([e["id"] for e in open_bugs["entries"]], [b2["id"]])
+
+        build_md = self.memory("log", "--kind", "build", "--since", "7d", "--format", "markdown").stdout
+        self.assertIn("# Build Log", build_md)
+        self.assertIn("## Recent Git commits", build_md)
+
+        # Invalid --since is rejected cleanly
+        self.memory("log", "--since", "not-a-date", status=1)
+
+    def test_resume_warns_when_branch_is_behind_upstream(self):
+        bare_tmp = tempfile.TemporaryDirectory(prefix="ai-sdlc-origin-")
+        self.addCleanup(bare_tmp.cleanup)
+        peer_tmp = tempfile.TemporaryDirectory(prefix="ai-sdlc-peer-")
+        self.addCleanup(peer_tmp.cleanup)
+        subprocess.check_call(["git", "init", "--bare", "-b", "main", "-q", bare_tmp.name], env=ENV)
+        self.git("remote", "add", "origin", bare_tmp.name)
+        self.git("push", "-qu", "origin", "main")
+        subprocess.check_call(["git", "clone", "-q", bare_tmp.name, peer_tmp.name], env=ENV)
+        (Path(peer_tmp.name) / "peer.txt").write_text("from teammate\n", encoding="utf-8")
+        subprocess.check_call(["git", "-C", peer_tmp.name, "add", "peer.txt"], env=ENV)
+        subprocess.check_call(
+            ["git", "-C", peer_tmp.name, "-c", "user.name=Peer", "-c", "user.email=peer@example.invalid",
+             "-c", "commit.gpgsign=false", "commit", "-qm", "Peer merged update"],
+            env=ENV,
+        )
+        subprocess.check_call(["git", "-C", peer_tmp.name, "push", "-q", "origin", "main"], env=ENV)
+        self.git("fetch", "-q", "origin")
+
+        brief = json.loads(self.memory("resume", "--compact").stdout)
+        self.assertEqual(brief["workspace"]["behind"], 1)
+        self.assertIn("behind origin/main", brief["workspace"]["sync_warning"])
+
 
 if __name__ == "__main__":
     unittest.main()
