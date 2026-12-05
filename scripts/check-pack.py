@@ -64,6 +64,7 @@ WAVE2 = [
 CORE = [
     "project-memory",
     "pack-doctor",
+    "command-center",
     "shape-idea",
     "setup-context",
     "onboard-codebase",
@@ -601,6 +602,7 @@ def main() -> int:
         run_check(ROOT / "scripts/test-work-graph.py", [], errors)
         run_check(ROOT / "scripts/test-acceptance-guard.py", [], errors)
         run_check(ROOT / "scripts/test-doctor.py", [], errors)
+        run_check(ROOT / "scripts/test-command-center.py", [], errors)
         run_check(ROOT / "scripts/test-check-pack.py", [], errors, timeout=120)
     if errors:
         print(f"check-pack: {len(errors)} failure(s)")

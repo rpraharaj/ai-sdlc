@@ -44,6 +44,7 @@ flowchart LR
 | --- | --- | --- |
 | `.agents/knowledge/records/<sha256>.json` | **Yes** | Immutable, content-addressed project memory events (decisions, links, test runs, issues, fixes, lessons) |
 | `.agents/cache/repo-graph.json` | **No (`.gitignore`)** | Optional local incremental file-hash cache for fast repeated `scan_repo.py` runs |
+| `.agents/cache/command-center.html` | **No (`.gitignore`)** | Self-contained offline Software Factory Command Center HTML dashboard (`dashboard.py`) |
 | `docs/index.md`, `docs/**`, `context/*.md` | **Yes** | OKF-aligned human- and agent-readable specs, task DAGs, and certified program context |
 | `.agents/ai-sdlc-install.json` | **Yes** | Pack provenance inventory (pinned source commit, preset, navigation selection, SHA-256 digests) |
 
@@ -146,6 +147,24 @@ Parses OKF v0.3 YAML frontmatter across `docs/**` and `context/*.md` (stdlib-onl
 - **`view --format mermaid`:** renders a color-coded Mermaid task DAG on demand.
 
 Document schema & rules: [document-standard.md](document-standard.md).
+
+---
+
+## 5b. Visual Command Center (`dashboard.py`)
+
+Location in an installed product repo: `.agents/skills/command-center/scripts/dashboard.py`
+
+Fuses live output from `memory.py` (`resume`, `log`, `lessons`), `work_graph.py` (`validate`, `next`, `coverage`, `view`), `scan_repo.py`, `doctor.py`, and `context/resources.yaml` into a single, offline-capable, zero-CDN HTML cockpit at `.agents/cache/command-center.html` (gitignored, zero merge conflicts):
+
+```sh
+# Build static single-file HTML snapshot (double-click to view offline)
+python3 .agents/skills/command-center/scripts/dashboard.py build [--open] [--since 14d] [--no-docs]
+
+# Optional loopback-only (127.0.0.1) live-refresh monitor
+python3 .agents/skills/command-center/scripts/dashboard.py serve [--open]
+```
+
+Includes 7 views (Mission Control & 7-stage SDLC pipeline, Delivery Kanban + SVG task DAG + requirement coverage, Build Log fusing memory & Git-only commits, Bugs/Issues/Questions, Decisions/Conflicts/Lessons, Codebase Map/God Nodes/Stack Boundaries, and a built-in Markdown Docs Vault drawer), dark/light theme toggle, `Cmd+K` / `/` search, 1-click "Copy Prompt" actions, strict secret redaction, and safe DOM rendering.
 
 ---
 

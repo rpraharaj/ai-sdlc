@@ -80,4 +80,4 @@ Silent skips are **not ready**.
 
 ## Done
 
-The verdict. For local work, next is `commit` then `open-pr` if they asked. For a release candidate, pass the evidence to `release-train` for regression and human go/no-go.
+The verdict. Refresh `.agents/cache/command-center.html` via `command-center` (`dashboard.py build --compact`) when installed and writable so the Ready check and test evidence are visible in the dashboard. For local work, next is `commit` then `open-pr` if they asked. For a release candidate, pass the evidence to `release-train` for regression and human go/no-go.

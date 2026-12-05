@@ -1,0 +1,2249 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Software Factory Command Center</title>
+<script>
+(function () {
+  var saved = null;
+  try { saved = localStorage.getItem("ai-sdlc-cc-theme"); } catch (e) {}
+  var theme = (saved === "light" || saved === "dark") ? saved : "dark";
+  document.documentElement.dataset.theme = theme;
+  var meta = document.querySelector('meta[name="color-scheme"]');
+  if (meta) meta.content = theme;
+})();
+</script>
+<style>
+:root {
+  color-scheme: light dark;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+  --radius-panel: 10px;
+  --radius-ctrl: 6px;
+  --radius-pill: 999px;
+  --rail-w: 232px;
+  --topbar-h: 56px;
+
+  /* Dark-first cockpit tokens (zinc/slate + locked teal accent) */
+  --bg: #090c10;
+  --surface: #0f141c;
+  --surface-2: #151c27;
+  --surface-hover: #1b2432;
+  --border: #222c3a;
+  --border-strong: #314054;
+  --ink: #e6edf3;
+  --ink-muted: #94a3b8;
+  --ink-dim: #64748b;
+  --accent: #14b8a6;
+  --accent-soft: rgba(20, 184, 166, 0.14);
+  --accent-ink: #042f2e;
+  --ok: #22c55e;
+  --ok-soft: rgba(34, 197, 94, 0.14);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.14);
+  --danger: #f43f5e;
+  --danger-soft: rgba(244, 63, 94, 0.15);
+  --info: #38bdf8;
+  --info-soft: rgba(56, 189, 248, 0.14);
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme="light"],
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-2: #f1f5f9;
+  --surface-hover: #e2e8f0;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --ink: #0f172a;
+  --ink-muted: #475569;
+  --ink-dim: #64748b;
+  --accent: #0d9488;
+  --accent-soft: rgba(13, 148, 136, 0.11);
+  --accent-ink: #ffffff;
+  --ok: #15803d;
+  --ok-soft: rgba(21, 128, 61, 0.11);
+  --warn: #b45309;
+  --warn-soft: rgba(180, 83, 9, 0.11);
+  --danger: #be123c;
+  --danger-soft: rgba(190, 18, 60, 0.11);
+  --info: #0369a1;
+  --info-soft: rgba(3, 105, 161, 0.11);
+  --shadow: 0 12px 28px rgba(15, 23, 42, 0.12);
+}
+
+:root[data-theme="dark"],
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select {
+  font: inherit;
+  color: inherit;
+}
+code, pre, .mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* App shell */
+.shell {
+  display: grid;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  grid-template-rows: var(--topbar-h) minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.topbar {
+  grid-column: 1 / -1;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: var(--topbar-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 18px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.brand-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-ctrl);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.brand-title {
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.brand-sub {
+  color: var(--ink-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.topbar-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.rail {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  padding: 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: sticky;
+  top: var(--topbar-h);
+  height: calc(100dvh - var(--topbar-h));
+  overflow-y: auto;
+}
+
+.nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-ctrl);
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.nav-btn:hover { background: var(--surface-2); color: var(--ink); }
+.nav-btn[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: rgba(20, 184, 166, 0.35);
+}
+.nav-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.nav-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--ink-muted);
+}
+.nav-badge.danger { background: var(--danger-soft); color: var(--danger); }
+.nav-badge.warn { background: var(--warn-soft); color: var(--warn); }
+
+.rail-footer {
+  margin-top: auto;
+  padding: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--ink-dim);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.main {
+  padding: 20px 24px 48px;
+  max-width: 1440px;
+  width: 100%;
+  margin: 0 auto;
+  min-width: 0;
+}
+
+/* Controls & buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: var(--radius-ctrl);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+}
+.btn:hover { background: var(--surface-hover); border-color: var(--accent); }
+.btn:active { transform: scale(0.98); }
+.btn-accent {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.btn-accent:hover { filter: brightness(1.06); background: var(--accent); }
+.btn-xs { padding: 3px 8px; font-size: 11px; }
+.btn-ghost { background: transparent; border-color: var(--border); }
+
+.kbd {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 1px 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: var(--ink-muted);
+}
+
+/* Pills & status badges */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.danger { background: var(--danger-soft); color: var(--danger); }
+.pill.info { background: var(--info-soft); color: var(--info); }
+.pill.accent { background: var(--accent-soft); color: var(--accent); }
+.pill.muted { background: var(--surface-2); color: var(--ink-muted); border-color: var(--border); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; }
+
+/* Panels & grids */
+.view-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.view-header h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.view-header p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.kpi {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.kpi-label { font-size: 12px; color: var(--ink-muted); }
+.kpi-val { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.kpi-sub { font-size: 11px; color: var(--ink-dim); }
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.panel-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.panel-sub { font-size: 12px; color: var(--ink-muted); }
+
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+
+/* Alert banner */
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--border);
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.banner.danger { background: var(--danger-soft); border-color: rgba(244, 63, 94, 0.35); color: var(--ink); }
+.banner.warn { background: var(--warn-soft); border-color: rgba(245, 158, 11, 0.35); color: var(--ink); }
+.banner.info { background: var(--info-soft); border-color: rgba(56, 189, 248, 0.35); color: var(--ink); }
+
+/* 7-stage SDLC pipeline */
+.pipeline {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+.stage-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctrl);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.stage-card.active { border-color: var(--accent); }
+.stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.stage-num { font-family: var(--font-mono); font-size: 10px; color: var(--ink-dim); }
+.stage-name { font-size: 12px; font-weight: 600; }
+.artifact-list { display: flex; flex-direction: column; gap: 4px; }
+.artifact-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.artifact-btn:hover { border-color: var(--accent); }
+.artifact-btn.missing { opacity: 0.62; border-style: dashed; }
+.artifact-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* List items */
+.stack { display: flex; flex-direction: column; gap: 8px; }
+.row-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctrl);
+}
+.row-main { min-width: 0; flex: 1; }
+.row-title { font-weight: 500; font-size: 13px; word-break: break-word; }
+.row-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; font-size: 11px; color: var(--ink-muted); }
+
+/* Filter toolbar */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.input, .select {
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-ctrl);
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.input:focus, .select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.chip-group { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.chip {
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.chip[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+/* Kanban */
+.kanban {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+.kanban-col {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  padding: 10px;
+  min-height: 180px;
+}
+.kanban-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.task-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctrl);
+  padding: 9px 10px;
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.task-card:hover { border-color: var(--accent); }
+.task-id { font-family: var(--font-mono); font-size: 11px; color: var(--accent); font-weight: 600; }
+
+/* Progress bars */
+.bar-track {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  display: flex;
+}
+.bar-seg.ok { background: var(--ok); }
+.bar-seg.accent { background: var(--accent); }
+.bar-seg.warn { background: var(--warn); }
+.bar-seg.info { background: var(--info); }
+
+/* Data tables */
+.table-wrap { overflow-x: auto; }
+table.data {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+table.data th {
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-strong);
+  white-space: nowrap;
+}
+table.data td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+table.data tr:hover td { background: var(--surface-2); }
+
+/* SVG graph box */
+.graph-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctrl);
+  overflow: auto;
+  padding: 12px;
+}
+.graph-box svg { display: block; max-width: 100%; height: auto; }
+
+/* Native <dialog> — Document Drawer & Command Palette */
+dialog {
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop {
+  background: rgba(2, 6, 23, 0.66);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+dialog.drawer {
+  margin: 0 0 0 auto;
+  width: min(760px, 94vw);
+  max-width: none;
+  height: 100svh;
+  max-height: none;
+  border-radius: var(--radius-panel) 0 0 var(--radius-panel);
+  border-right: 0;
+}
+dialog.drawer[open] {
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+.drawer-head {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.drawer-body {
+  padding: 18px 22px 36px;
+  overflow-y: auto;
+  max-width: 100%;
+}
+
+dialog.palette {
+  width: min(600px, 92vw);
+  border-radius: var(--radius-panel);
+  margin-top: 10vh;
+}
+dialog.palette[open] { display: flex; flex-direction: column; }
+.palette-input {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  padding: 14px 16px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.palette-input:focus { outline: none; }
+.palette-results { max-height: 55vh; overflow-y: auto; padding: 6px; }
+.palette-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-ctrl);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.palette-item:hover, .palette-item[aria-selected="true"] { background: var(--surface-2); }
+
+/* Rendered Markdown inside drawer */
+.md-view h1, .md-view h2, .md-view h3, .md-view h4 { margin: 18px 0 8px; line-height: 1.3; letter-spacing: -0.01em; }
+.md-view h1 { font-size: 20px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.md-view h2 { font-size: 16px; }
+.md-view h3 { font-size: 14px; color: var(--accent); }
+.md-view p { margin: 8px 0; color: var(--ink); }
+.md-view ul, .md-view ol { margin: 8px 0; padding-left: 20px; }
+.md-view li { margin: 3px 0; }
+.md-view pre {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctrl);
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-size: 12px;
+}
+.md-view code {
+  background: var(--surface-2);
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.md-view pre code { background: transparent; padding: 0; }
+.md-view blockquote {
+  margin: 10px 0;
+  padding: 6px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--surface-2);
+  color: var(--ink-muted);
+}
+
+/* Empty state & toast */
+.empty {
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--ink-muted);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-ctrl);
+  font-size: 13px;
+}
+.toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 60;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  color: var(--ink);
+  padding: 9px 14px;
+  border-radius: var(--radius-ctrl);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+
+@media (max-width: 1180px) {
+  .pipeline { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .kanban { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .shell { grid-template-columns: 1fr; grid-template-rows: var(--topbar-h) auto 1fr; }
+  .rail {
+    position: static;
+    height: auto;
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 8px 10px;
+  }
+  .rail-footer { display: none; }
+  .nav-btn { width: auto; flex-shrink: 0; }
+  .grid-2, .grid-3, .kanban, .pipeline, .kpi-grid { grid-template-columns: 1fr; }
+  .main { padding: 14px; }
+}
+
+@media print {
+  :root, :root[data-theme="dark"] {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --border: #cbd5e1;
+    --border-strong: #94a3b8;
+    --ink: #0f172a;
+    --ink-muted: #475569;
+    --ink-dim: #64748b;
+  }
+  .rail, .topbar-meta button, .btn, .toast, dialog { display: none !important; }
+  .shell { display: block; }
+  .topbar { position: static; border-bottom: 1px solid #cbd5e1; }
+  .main { max-width: none; padding: 12px 0; }
+  .panel { break-inside: avoid; box-shadow: none; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+      </div>
+      <div style="min-width:0">
+        <div class="brand-title" id="repo-title">Software Factory Command Center</div>
+        <div class="brand-sub mono" id="repo-sub"></div>
+      </div>
+    </div>
+    <div class="topbar-meta">
+      <span id="live-pill" class="pill muted"></span>
+      <span id="branch-pill" class="pill accent mono"></span>
+      <button type="button" class="btn btn-ghost" id="btn-search" title="Search everything (Cmd+K or /)">
+        <span>Search</span><span class="kbd">/</span>
+      </button>
+      <button type="button" class="btn btn-ghost" id="btn-refresh" title="Refresh data">Refresh</button>
+      <button type="button" class="btn btn-ghost" id="btn-theme" title="Toggle dark/light theme">Theme</button>
+    </div>
+  </header>
+
+  <nav class="rail" aria-label="Command Center sections" id="nav-rail"></nav>
+
+  <main class="main" id="main-view"></main>
+</div>
+
+<dialog id="doc-drawer" class="drawer" closedby="any" aria-labelledby="drawer-title">
+  <div class="drawer-head">
+    <div style="min-width:0">
+      <h1 id="drawer-title" style="margin:0;font-size:16px;font-weight:600;word-break:break-word">Document</h1>
+      <div id="drawer-meta" class="row-meta" style="margin-top:6px"></div>
+    </div>
+    <div style="display:flex;gap:6px;flex-shrink:0">
+      <button type="button" class="btn btn-xs" id="drawer-copy-prompt">Copy Prompt</button>
+      <button type="button" class="btn btn-xs" id="drawer-close" autofocus>Close</button>
+    </div>
+  </div>
+  <div id="drawer-body" class="drawer-body md-view"></div>
+</dialog>
+
+<dialog id="cmd-palette" class="palette" closedby="any" aria-label="Quick jump search">
+  <input id="palette-input" class="palette-input" type="search" placeholder="Search tasks, bugs, decisions, commits, docs, or files..." autocomplete="off" autofocus>
+  <div id="palette-results" class="palette-results"></div>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script id="cc-data" type="application/json">__CC_DATA_JSON__</script>
+<script>
+(function () {
+  "use strict";
+
+  let DATA = JSON.parse(document.getElementById("cc-data").textContent || "{}");
+  let activeTab = "overview";
+  const state = {
+    taskMode: "kanban",
+    logKind: "all",
+    logQuery: "",
+    logBranch: "",
+    issuesOpenOnly: true,
+    issuesSeverity: "all",
+    decisionsActiveOnly: true,
+    docsQuery: "",
+    docsType: "all",
+    selectedTaskId: null,
+  };
+
+  /* Safe DOM helper — NEVER uses raw innerHTML with untrusted repo content */
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v === null || v === undefined || v === false) continue;
+        if (k === "class") node.className = v;
+        else if (k === "style" && typeof v === "string") node.setAttribute("style", v);
+        else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
+        else node.setAttribute(k, v === true ? "" : String(v));
+      }
+    }
+    for (const child of children.flat()) {
+      if (child === null || child === undefined || child === false) continue;
+      node.appendChild(typeof child === "string" || typeof child === "number" ? document.createTextNode(String(child)) : child);
+    }
+    return node;
+  }
+
+  function svgEl(tag, attrs, ...children) {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v !== null && v !== undefined) node.setAttribute(k, String(v));
+      }
+    }
+    for (const child of children.flat()) {
+      if (child) node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
+    }
+    return node;
+  }
+
+  function icon(name) {
+    const paths = {
+      overview: [["rect", { x: 3, y: 3, width: 7, height: 7, rx: 1 }], ["rect", { x: 14, y: 3, width: 7, height: 7, rx: 1 }], ["rect", { x: 14, y: 14, width: 7, height: 7, rx: 1 }], ["rect", { x: 3, y: 14, width: 7, height: 7, rx: 1 }]],
+      tasks: [["polyline", { points: "9 11 12 14 22 4" }], ["path", { d: "M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" }]],
+      build: [["polyline", { points: "22 12 18 12 15 21 9 3 6 12 2 12" }]],
+      issues: [["circle", { cx: 12, cy: 12, r: 9 }], ["line", { x1: 12, y1: 8, x2: 12, y2: 12 }], ["line", { x1: 12, y1: 16, x2: 12.01, y2: 16 }]],
+      decisions: [["circle", { cx: 18, cy: 5, r: 3 }], ["circle", { cx: 6, cy: 12, r: 3 }], ["circle", { cx: 18, cy: 19, r: 3 }], ["line", { x1: 8.6, y1: 13.5, x2: 15.4, y2: 17.5 }], ["line", { x1: 15.4, y1: 6.5, x2: 8.6, y2: 10.5 }]],
+      quality: [["path", { d: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" }], ["polyline", { points: "9 12 11 14 15 10" }]],
+      codebase: [["polyline", { points: "16 18 22 12 16 6" }], ["polyline", { points: "8 6 2 12 8 18" }]],
+      docs: [["path", { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" }], ["polyline", { points: "14 2 14 8 20 8" }]],
+    };
+    const svg = svgEl("svg", { width: 15, height: 15, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
+    for (const [t, a] of (paths[name] || [])) svg.appendChild(svgEl(t, a));
+    return svg;
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2400);
+  }
+
+  async function copyText(text, label) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        showToast(label || "Copied agent prompt to clipboard");
+        return;
+      }
+    } catch (e) {}
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); showToast(label || "Copied agent prompt to clipboard"); }
+    catch (e) { showToast("Copy failed — select manually"); }
+    ta.remove();
+  }
+
+  function promptBtn(promptText, label) {
+    return el("button", {
+      type: "button",
+      class: "btn btn-xs",
+      title: promptText,
+      onclick: (ev) => { ev.stopPropagation(); copyText(promptText); },
+    }, label || "Copy Prompt");
+  }
+
+  function shortDate(iso) {
+    if (!iso) return "-";
+    return String(iso).slice(0, 16).replace("T", " ");
+  }
+
+  function statusTone(st) {
+    if (["ok", "done", "stable", "pass", "verified", "accepted", "resolved"].includes(st)) return "ok";
+    if (["blocked", "fail", "S1", "S2", "danger", "changes_requested"].includes(st)) return "danger";
+    if (["in_progress", "in_review", "draft", "review", "stale", "needs_attention", "S3", "proposed", "handoff"].includes(st)) return "warn";
+    if (["ready", "open", "S4", "info"].includes(st)) return "info";
+    return "muted";
+  }
+
+  function pill(text, tone) {
+    return el("span", { class: "pill " + (tone || statusTone(text)) }, el("span", { class: "dot" }), String(text));
+  }
+
+  /* Safe Markdown renderer using pure DOM creation */
+  function renderInline(parent, line) {
+    const tokenRe = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\))/g;
+    let last = 0;
+    let m;
+    while ((m = tokenRe.exec(line)) !== null) {
+      if (m.index > last) parent.appendChild(document.createTextNode(line.slice(last, m.index)));
+      const tok = m[0];
+      if (tok.startsWith("`")) {
+        parent.appendChild(el("code", null, tok.slice(1, -1)));
+      } else if (tok.startsWith("**")) {
+        parent.appendChild(el("strong", null, tok.slice(2, -2)));
+      } else if (tok.startsWith("[")) {
+        const lm = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(tok);
+        if (lm) {
+          const href = lm[2].trim();
+          const safeHref = /^(https?:\/\/|#)/.test(href) ? href : null;
+          if (safeHref) parent.appendChild(el("a", { href: safeHref, target: "_blank", rel: "noopener noreferrer" }, lm[1]));
+          else {
+            const linkedDoc = findDocByPath(href);
+            if (linkedDoc) {
+              parent.appendChild(el("a", {
+                href: "#",
+                onclick: (ev) => { ev.preventDefault(); openDocDrawer(linkedDoc.path); },
+              }, lm[1]));
+            } else {
+              parent.appendChild(el("code", null, lm[1] + " (" + href + ")"));
+            }
+          }
+        }
+      }
+      last = m.index + tok.length;
+    }
+    if (last < line.length) parent.appendChild(document.createTextNode(line.slice(last)));
+  }
+
+  function renderMarkdownDom(text) {
+    const frag = document.createDocumentFragment();
+    const lines = String(text || "").replace(/\r\n/g, "\n").split("\n");
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (!line.trim()) { i++; continue; }
+      if (line.trim().startsWith("```")) {
+        const buf = [];
+        i++;
+        while (i < lines.length && !lines[i].trim().startsWith("```")) { buf.push(lines[i]); i++; }
+        i++;
+        frag.appendChild(el("pre", null, el("code", null, buf.join("\n"))));
+        continue;
+      }
+      const hm = /^(#{1,4})\s+(.+)$/.exec(line);
+      if (hm) {
+        const h = el("h" + hm[1].length);
+        renderInline(h, hm[2]);
+        frag.appendChild(h);
+        i++;
+        continue;
+      }
+      if (line.trim().startsWith(">")) {
+        const bq = el("blockquote");
+        while (i < lines.length && lines[i].trim().startsWith(">")) {
+          const p = el("p");
+          renderInline(p, lines[i].replace(/^\s*>\s?/, ""));
+          bq.appendChild(p);
+          i++;
+        }
+        frag.appendChild(bq);
+        continue;
+      }
+      if (line.includes("|") && i + 1 < lines.length && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1])) {
+        const parseRow = (r) => r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+        const headers = parseRow(line);
+        i += 2;
+        const tbody = el("tbody");
+        while (i < lines.length && lines[i].includes("|") && lines[i].trim()) {
+          const cells = parseRow(lines[i]);
+          const tr = el("tr");
+          headers.forEach((_, idx) => {
+            const td = el("td");
+            renderInline(td, cells[idx] || "");
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+          i++;
+        }
+        const thead = el("thead", null, el("tr", null, headers.map((h) => el("th", null, h))));
+        frag.appendChild(el("div", { class: "table-wrap" }, el("table", { class: "data" }, thead, tbody)));
+        continue;
+      }
+      if (/^\s*[-*]\s+/.test(line)) {
+        const ul = el("ul");
+        while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
+          const li = el("li");
+          renderInline(li, lines[i].replace(/^\s*[-*]\s+/, ""));
+          ul.appendChild(li);
+          i++;
+        }
+        frag.appendChild(ul);
+        continue;
+      }
+      if (/^\s*\d+\.\s+/.test(line)) {
+        const ol = el("ol");
+        while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+          const li = el("li");
+          renderInline(li, lines[i].replace(/^\s*\d+\.\s+/, ""));
+          ol.appendChild(li);
+          i++;
+        }
+        frag.appendChild(ol);
+        continue;
+      }
+      const p = el("p");
+      renderInline(p, line);
+      frag.appendChild(p);
+      i++;
+    }
+    return frag;
+  }
+
+  function findDocByPath(path) {
+    const clean = String(path || "").replace(/^\.\//, "").split("#")[0];
+    return (DATA.documents || []).find((d) => d.path === clean || d.path.endsWith("/" + clean));
+  }
+
+  const docDrawer = document.getElementById("doc-drawer");
+  let drawerCurrentPrompt = "";
+  function openDocDrawer(path) {
+    const doc = findDocByPath(path);
+    if (!doc) {
+      showToast("Document not bundled (run without --no-docs): " + path);
+      return;
+    }
+    document.getElementById("drawer-title").textContent = doc.title || doc.path;
+    const meta = document.getElementById("drawer-meta");
+    meta.replaceChildren(
+      el("span", { class: "mono" }, doc.path),
+      doc.type ? pill(doc.type, "accent") : null,
+      doc.status ? pill(doc.status) : null,
+      doc.stale ? pill("stale", "warn") : null,
+      doc.sdlc_id ? el("span", { class: "pill muted mono" }, doc.sdlc_id) : null
+    );
+    drawerCurrentPrompt = "Review and update `" + doc.path + "` against current project state.";
+    const body = document.getElementById("drawer-body");
+    body.replaceChildren();
+    if (doc.sources && doc.sources.length) {
+      const srcRow = el("div", { class: "panel", style: "padding:10px 12px;margin-bottom:14px" },
+        el("div", { class: "panel-sub", style: "margin-bottom:6px;font-weight:600" }, "Upstream sources"),
+        el("div", { class: "row-meta" }, doc.sources.map((s) => {
+          const p = typeof s === "string" ? s : (s.path || "");
+          return el("button", { type: "button", class: "btn btn-xs mono", onclick: () => openDocDrawer(p) }, p);
+        }))
+      );
+      body.appendChild(srcRow);
+    }
+    body.appendChild(renderMarkdownDom(doc.body || "_(Empty document)_"));
+    if (!docDrawer.open) docDrawer.showModal();
+  }
+
+  /* Light-dismiss fallback for browsers lacking <dialog closedby="any"> */
+  if (!("closedBy" in HTMLDialogElement.prototype)) {
+    const outside = (e, d) => {
+      const r = d.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    for (const d of document.querySelectorAll('dialog[closedby="any"]')) {
+      let pressedOutside = false;
+      d.addEventListener("pointerdown", (e) => { pressedOutside = outside(e, d); });
+      d.addEventListener("pointerup", (e) => { if (pressedOutside && outside(e, d)) d.close(); });
+    }
+  }
+
+  document.getElementById("drawer-close").addEventListener("click", () => docDrawer.close());
+  document.getElementById("drawer-copy-prompt").addEventListener("click", () => copyText(drawerCurrentPrompt));
+
+  /* Theme toggle (Modern Web Guidance meta + data-theme) */
+  function applyTheme(next) {
+    document.documentElement.dataset.theme = next;
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) meta.content = next;
+    try { localStorage.setItem("ai-sdlc-cc-theme", next); } catch (e) {}
+    document.getElementById("btn-theme").textContent = next === "dark" ? "Light mode" : "Dark mode";
+  }
+  applyTheme(document.documentElement.dataset.theme || "dark");
+  document.getElementById("btn-theme").addEventListener("click", () => {
+    applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+  });
+
+  /* Command Palette (Cmd+K / /) */
+  const palette = document.getElementById("cmd-palette");
+  const paletteInput = document.getElementById("palette-input");
+  const paletteResults = document.getElementById("palette-results");
+
+  function collectSearchItems() {
+    const items = [];
+    for (const t of (DATA.work_graph?.tasks || [])) {
+      items.push({ kind: "Task", title: t.id + " — " + t.title, sub: t.status + " · " + t.track, action: () => { activeTab = "tasks"; state.selectedTaskId = t.id; render(); } });
+    }
+    for (const b of (DATA.resume?.open_issues || [])) {
+      items.push({ kind: b.severity || "Issue", title: b.summary, sub: b.work, action: () => { activeTab = "issues"; render(); } });
+    }
+    for (const d of (DATA.resume?.active_decisions || [])) {
+      items.push({ kind: "Decision", title: (d.topic ? "[" + d.topic + "] " : "") + d.summary, sub: d.status || "", action: () => { activeTab = "decisions"; render(); } });
+    }
+    for (const doc of (DATA.documents || [])) {
+      items.push({ kind: "Doc", title: doc.title || doc.path, sub: doc.path, action: () => openDocDrawer(doc.path) });
+    }
+    for (const c of (DATA.resume?.recent_commits || [])) {
+      items.push({ kind: "Commit", title: c.subject, sub: c.sha + " · " + shortDate(c.at), action: () => { activeTab = "build"; render(); } });
+    }
+    for (const g of (DATA.codebase?.god_nodes || [])) {
+      items.push({ kind: "God Node", title: g.node, sub: "in-degree " + g.in_degree + " · " + g.area, action: () => { activeTab = "codebase"; render(); } });
+    }
+    for (const sc of (DATA.quality?.shortcuts || [])) {
+      items.push({ kind: "Shortcut", title: sc.path + ":" + sc.line + " — " + sc.note, sub: sc.has_trigger ? "tracked debt" : "no-trigger", action: () => { activeTab = "quality"; render(); } });
+    }
+    return items;
+  }
+
+  function renderPalette() {
+    const q = paletteInput.value.trim().toLowerCase();
+    const all = collectSearchItems();
+    const hits = q ? all.filter((it) => (it.title + " " + it.sub + " " + it.kind).toLowerCase().includes(q)) : all.slice(0, 12);
+    paletteResults.replaceChildren();
+    if (!hits.length) {
+      paletteResults.appendChild(el("div", { class: "empty", style: "margin:8px" }, "No matching items."));
+      return;
+    }
+    for (const it of hits.slice(0, 20)) {
+      paletteResults.appendChild(el("button", {
+        type: "button",
+        class: "palette-item",
+        onclick: () => { palette.close(); it.action(); },
+      },
+        el("div", { style: "min-width:0" },
+          el("div", { class: "row-title" }, it.title),
+          el("div", { class: "panel-sub mono" }, it.sub)
+        ),
+        pill(it.kind, "muted")
+      ));
+    }
+  }
+
+  function openPalette() {
+    paletteInput.value = "";
+    renderPalette();
+    if (!palette.open) palette.showModal();
+    paletteInput.focus();
+  }
+  paletteInput.addEventListener("input", renderPalette);
+  document.getElementById("btn-search").addEventListener("click", openPalette);
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); }
+    else if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") && !docDrawer.open && !palette.open) {
+      e.preventDefault(); openPalette();
+    }
+  });
+
+  /* Refresh button (live API in --serve mode, copy command in static snapshot mode) */
+  document.getElementById("btn-refresh").addEventListener("click", async () => {
+    if (DATA.meta?.mode === "live") {
+      try {
+        const res = await fetch("/api/data", { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        DATA = await res.json();
+        render();
+        showToast("Dashboard refreshed from live repository");
+      } catch (err) {
+        showToast("Live refresh failed: " + err.message);
+      }
+    } else {
+      copyText("python3 .agents/skills/command-center/scripts/dashboard.py build", "Copied refresh command (run in terminal or ask your agent)");
+    }
+  });
+
+  /* Navigation */
+  function renderNav() {
+    const rail = document.getElementById("nav-rail");
+    const openBugs = (DATA.resume?.open_issues || []).length;
+    const severe = (DATA.resume?.open_bugs || []).filter((b) => b.severity === "S1" || b.severity === "S2").length;
+    const tasks = (DATA.work_graph?.tasks || []).length;
+    const decisions = (DATA.resume?.active_decisions || []).length;
+    const conflicts = Object.keys(DATA.resume?.decision_conflicts || {}).length;
+    const wgAlerts = (DATA.work_graph?.validate?.errors || []).length + (DATA.work_graph?.validate?.stale_sources || []).length;
+    const noTrig = (DATA.quality?.shortcuts || []).filter((s) => !s.has_trigger).length;
+    const docsCount = (DATA.documents || []).length;
+
+    const tabs = [
+      { id: "overview", label: "Mission Control" },
+      { id: "tasks", label: "Delivery & Tasks", badge: tasks || null },
+      { id: "build", label: "Build Log", badge: (DATA.logs?.entries || []).length || null },
+      { id: "issues", label: "Bugs & Issues", badge: openBugs || null, tone: severe ? "danger" : (openBugs ? "warn" : "") },
+      { id: "decisions", label: "Decisions & Lessons", badge: conflicts ? conflicts + "!" : (decisions || null), tone: conflicts ? "danger" : "" },
+      { id: "quality", label: "Quality & Release", badge: (wgAlerts + noTrig) || null, tone: wgAlerts ? "danger" : (noTrig ? "warn" : "") },
+      { id: "codebase", label: "Codebase & Stack" },
+      { id: "docs", label: "Docs Vault", badge: docsCount || null },
+    ];
+
+    rail.replaceChildren();
+    for (const tab of tabs) {
+      rail.appendChild(el("button", {
+        type: "button",
+        class: "nav-btn",
+        "aria-current": activeTab === tab.id ? "page" : null,
+        onclick: () => { activeTab = tab.id; render(); },
+      },
+        el("span", { class: "nav-left" }, icon(tab.id), el("span", null, tab.label)),
+        tab.badge ? el("span", { class: "nav-badge " + (tab.tone || "") }, tab.badge) : null
+      ));
+    }
+
+    const pack = DATA.meta?.pack || {};
+    rail.appendChild(el("div", { class: "rail-footer" },
+      el("div", null, "Preset: ", el("strong", { class: "mono" }, pack.preset || "uninstalled/source")),
+      el("div", null, "Governance: ", el("strong", null, DATA.meta?.governance_mode || "unconfigured")),
+      el("div", { class: "mono" }, "Updated " + shortDate(DATA.meta?.generated_at))
+    ));
+  }
+
+  /* Header metadata */
+  function renderTopbar() {
+    const ws = DATA.resume?.workspace || {};
+    document.title = (DATA.meta?.repo_name || "Repo") + " — Command Center";
+    document.getElementById("repo-title").textContent = (DATA.meta?.repo_name || "Repository") + " Command Center";
+    document.getElementById("repo-sub").textContent = (ws.head ? ws.head.slice(0, 12) : "unborn") + " · " + (DATA.meta?.generated_at ? shortDate(DATA.meta.generated_at) + " UTC" : "");
+
+    const live = document.getElementById("live-pill");
+    if (DATA.meta?.mode === "live") {
+      live.className = "pill ok";
+      live.replaceChildren(el("span", { class: "dot" }), "Live");
+    } else {
+      live.className = "pill muted";
+      live.replaceChildren(el("span", { class: "dot" }), "Snapshot");
+    }
+    const br = document.getElementById("branch-pill");
+    br.replaceChildren(el("span", { class: "dot" }), ws.branch || "detached");
+  }
+
+  /* View 1: Mission Control */
+  function renderOverview() {
+    const ws = DATA.resume?.workspace || {};
+    const docStatus = DATA.doctor?.status || "unknown";
+    const pipeline = DATA.pipeline || [];
+    const allArtifacts = pipeline.flatMap((s) => s.artifacts || []);
+    const presentArtifacts = allArtifacts.filter((a) => a.state !== "missing");
+    const stableArtifacts = allArtifacts.filter((a) => a.state === "stable");
+    const cov = DATA.work_graph?.coverage || {};
+    const totalReqs = (cov.requirements || []).length;
+    const verifiedReqs = (cov.requirements || []).filter((r) => r.verified).length;
+    const openIssues = DATA.resume?.open_issues || [];
+    const openSevere = (DATA.resume?.open_bugs || []).filter((b) => b.severity === "S1" || b.severity === "S2");
+    const staleEv = DATA.resume?.stale_evidence || [];
+    const conflicts = Object.keys(DATA.resume?.decision_conflicts || {});
+
+    const root = el("div");
+    root.appendChild(el("div", { class: "view-header" },
+      el("div", null,
+        el("h1", null, "Mission Control"),
+        el("p", null, "Live software factory status across SDLC specs, tasks, build logs, bugs, decisions, and codebase risk.")
+      ),
+      el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" },
+        promptBtn("Run memory.py resume and tell me the best next step for this repo.", "Copy Catch-Up Prompt"),
+        promptBtn("Run ready-to-merge on my current branch.", "Copy Ready Check Prompt")
+      )
+    ));
+
+    if (ws.sync_warning) {
+      root.appendChild(el("div", { class: "banner warn" },
+        el("div", null, el("strong", null, "Team Sync Warning: "), ws.sync_warning),
+        promptBtn("Pull latest changes from upstream and re-run memory.py resume so I see teammates' updates.", "Copy Pull Prompt")
+      ));
+    }
+    if (conflicts.length) {
+      root.appendChild(el("div", { class: "banner danger" },
+        el("div", null, el("strong", null, "Decision Conflict Detected: "), "Opposing accepted decisions on topic(s): " + conflicts.join(", ")),
+        el("button", { type: "button", class: "btn btn-xs", onclick: () => { activeTab = "decisions"; render(); } }, "Inspect Decisions")
+      ));
+    }
+    if (ws.uncommitted_records && ws.uncommitted_records.length) {
+      root.appendChild(el("div", { class: "banner info" },
+        el("div", null, el("strong", null, ws.uncommitted_records.length + " uncommitted memory record(s): "), "Stage .agents/knowledge/records/ with your next commit so shared team memory travels with the code."),
+        promptBtn("Commit my current changes along with any uncommitted project memory records.", "Copy Commit Prompt")
+      ));
+    }
+
+    /* KPI Strip */
+    root.appendChild(el("div", { class: "kpi-grid" },
+      el("div", { class: "kpi" },
+        el("span", { class: "kpi-label" }, "Pack & Repo Health"),
+        el("div", { class: "kpi-val" }, pill(docStatus, statusTone(docStatus))),
+        el("span", { class: "kpi-sub" }, (DATA.doctor?.findings || []).length + " diagnostic finding(s)")
+      ),
+      el("div", { class: "kpi" },
+        el("span", { class: "kpi-label" }, "SDLC Artifacts"),
+        el("div", { class: "kpi-val" }, presentArtifacts.length + " / " + allArtifacts.length),
+        el("span", { class: "kpi-sub" }, stableArtifacts.length + " human-certified (stable)")
+      ),
+      el("div", { class: "kpi" },
+        el("span", { class: "kpi-label" }, "Requirements Verified"),
+        el("div", { class: "kpi-val" }, totalReqs ? Math.round((verifiedReqs / totalReqs) * 100) + "%" : "n/a"),
+        el("span", { class: "kpi-sub" }, totalReqs ? verifiedReqs + " of " + totalReqs + " R-IDs verified" : "No requirements table yet")
+      ),
+      el("div", { class: "kpi" },
+        el("span", { class: "kpi-label" }, "Open Bugs & Issues"),
+        el("div", { class: "kpi-val", style: openSevere.length ? "color:var(--danger)" : "" }, String(openIssues.length)),
+        el("span", { class: "kpi-sub" }, openSevere.length + " S1/S2 severe · " + (DATA.resume?.open_questions || []).length + " open question(s)")
+      ),
+      el("div", { class: "kpi" },
+        el("span", { class: "kpi-label" }, "Evidence & Activity"),
+        el("div", { class: "kpi-val" }, String((DATA.resume?.recent_commits || []).length)),
+        el("span", { class: "kpi-sub" }, (DATA.resume?.uncaptured_commits || []).length + " git-only · " + staleEv.length + " stale test(s)")
+      )
+    ));
+
+    /* 7-Stage Pipeline */
+    const pipePanel = el("section", { class: "panel" },
+      el("div", { class: "panel-head" },
+        el("div", null,
+          el("h2", { class: "panel-title" }, "Software Factory Pipeline"),
+          el("div", { class: "panel-sub" }, "Click any existing artifact to read it directly, or copy a prompt to create a missing one.")
+        )
+      ),
+      el("div", { class: "pipeline" }, pipeline.map((stage) =>
+        el("div", { class: "stage-card " + (stage.present_count > 0 ? "active" : "") },
+          el("div", { class: "stage-head" },
+            el("span", { class: "stage-name" }, stage.label),
+            el("span", { class: "stage-num" }, stage.code)
+          ),
+          el("div", { class: "artifact-list" }, (stage.artifacts || []).map((a) => {
+            const tone = a.state === "missing" ? "muted" : (a.stale ? "warn" : statusTone(a.state));
+            return el("button", {
+              type: "button",
+              class: "artifact-btn " + (a.state === "missing" ? "missing" : ""),
+              title: a.path ? a.path + " (" + a.state + ")" : "Not created yet — click to copy creation prompt",
+              onclick: () => {
+                if (a.path && findDocByPath(a.path)) openDocDrawer(a.path);
+                else copyText(a.create_prompt || ("Create " + a.label + " for this project."), "Copied prompt to create " + a.label);
+              },
+            },
+              el("span", { class: "artifact-label" }, a.label),
+              el("span", { class: "pill " + tone, style: "padding:1px 5px;font-size:10px" }, a.stale ? "stale" : a.state)
+            );
+          }))
+        )
+      ))
+    );
+    root.appendChild(pipePanel);
+
+    /* Two-column Mission Control body */
+    const left = el("div", { class: "panel" },
+      el("div", { class: "panel-head" },
+        el("h2", { class: "panel-title" }, "Pick Up Where We Left Off"),
+        pill(ws.dirty ? (ws.dirty_files || []).length + " dirty file(s)" : "Working tree clean", ws.dirty ? "warn" : "ok")
+      )
+    );
+    const cpStack = el("div", { class: "stack" });
+    const cps = DATA.resume?.latest_checkpoints || [];
+    if (cps.length) {
+      for (const cp of cps.slice(0, 4)) {
+        cpStack.appendChild(el("div", { class: "row-card" },
+          el("div", { class: "row-main" },
+            el("div", { class: "row-title" }, cp.summary),
+            cp.next_step ? el("div", { style: "margin-top:4px;font-size:12px;color:var(--accent)" }, "Next step: " + cp.next_step) : null,
+            el("div", { class: "row-meta" },
+              el("span", { class: "mono" }, cp.work),
+              cp.status ? pill(cp.status) : null,
+              el("span", null, shortDate(cp.at))
+            )
+          ),
+          promptBtn("Resume " + cp.work + ": " + (cp.next_step || cp.summary), "Resume")
+        ));
+      }
+    } else {
+      cpStack.appendChild(el("div", { class: "empty" }, "No checkpoints recorded yet. As you work with an AI agent, checkpoints appear here automatically."));
+    }
+    if ((ws.dirty_files || []).length) {
+      cpStack.appendChild(el("div", { class: "row-card" },
+        el("div", { class: "row-main" },
+          el("div", { class: "row-title" }, "Uncommitted local edits"),
+          el("div", { class: "row-meta mono" }, ws.dirty_files.slice(0, 10).map((f) => el("span", { class: "pill muted" }, f)))
+        )
+      ));
+    }
+    if ((DATA.resume?.uncaptured_commits || []).length) {
+      cpStack.appendChild(el("div", { class: "row-card" },
+        el("div", { class: "row-main" },
+          el("div", { class: "row-title" }, "Recent Git-only commits (teammates or plain Git)"),
+          el("div", { class: "stack", style: "margin-top:6px;gap:4px" }, DATA.resume.uncaptured_commits.slice(0, 4).map((c) =>
+            el("div", { class: "row-meta" }, el("code", null, c.sha), el("span", null, c.subject), el("span", null, shortDate(c.at)))
+          ))
+        )
+      ));
+    }
+    left.appendChild(cpStack);
+
+    const right = el("div", { class: "panel" },
+      el("div", { class: "panel-head" },
+        el("h2", { class: "panel-title" }, "Ready Next & Active Alerts"),
+        el("button", { type: "button", class: "btn btn-xs", onclick: () => { activeTab = "tasks"; render(); } }, "All Tasks")
+      )
+    );
+    const rightStack = el("div", { class: "stack" });
+    const nextTasks = DATA.work_graph?.next?.ready || [];
+    if (nextTasks.length) {
+      for (const t of nextTasks.slice(0, 4)) {
+        rightStack.appendChild(el("div", { class: "row-card" },
+          el("div", { class: "row-main" },
+            el("div", { class: "row-title" }, el("span", { class: "task-id" }, t.id + " "), t.title),
+            el("div", { class: "row-meta" },
+              pill(t.track || "fullstack", "muted"),
+              t.parallel_safe ? pill("parallel-safe", "ok") : pill("overlap/busy", "warn")
+            )
+          ),
+          el("div", { style: "display:flex;gap:4px" },
+            t.path ? el("button", { type: "button", class: "btn btn-xs", onclick: () => openDocDrawer(t.path) }, "Spec") : null,
+            promptBtn("Implement task " + t.id + " (" + t.title + ") following dev-guidelines and project memory.", "Start")
+          )
+        ));
+      }
+    }
+    for (const f of (DATA.doctor?.findings || []).slice(0, 4)) {
+      rightStack.appendChild(el("div", { class: "row-card" },
+        el("div", { class: "row-main" },
+          el("div", { class: "row-title" }, f.message),
+          el("div", { class: "row-meta" }, pill(f.tier, f.tier === "tier2" ? "danger" : "warn"), el("span", { class: "mono" }, f.code))
+        ),
+        promptBtn("Run pack-doctor to resolve " + f.code + ": " + f.message, "Fix")
+      ));
+    }
+    if (!nextTasks.length && !(DATA.doctor?.findings || []).length) {
+      rightStack.appendChild(el("div", { class: "empty" }, "No queued OKF tasks or pack-doctor alerts right now. Start a new feature or run setup-context if this is a fresh repo."));
+    }
+    right.appendChild(rightStack);
+
+    root.appendChild(el("div", { class: "grid-2" }, left, right));
+
+    /* 14-day Velocity Sparkline + Active Branches */
+    const vel = DATA.git_pulse?.velocity_14d || [];
+    const branches = DATA.git_pulse?.branches || [];
+    if (vel.length || branches.length) {
+      root.appendChild(el("div", { class: "grid-2" },
+        renderVelocityCard(vel),
+        el("div", { class: "panel" },
+          el("div", { class: "panel-head" },
+            el("h2", { class: "panel-title" }, "Active Team Branches (" + branches.length + ")"),
+            el("span", { class: "panel-sub" }, "Most recently active local & origin refs")
+          ),
+          branches.length
+            ? el("div", { class: "stack" }, branches.slice(0, 6).map((b) => el("div", { class: "row-card" },
+                el("div", { class: "row-main mono" }, b.name),
+                el("div", { class: "row-meta" },
+                  b.track ? pill(b.track, "warn") : null,
+                  el("span", null, shortDate(b.at))
+                )
+              )))
+            : el("div", { class: "empty" }, "No branches detected yet.")
+        )
+      ));
+    }
+    return root;
+  }
+
+  function renderVelocityCard(vel) {
+    const maxVal = Math.max(1, ...vel.map((d) => (d.commits || 0) + (d.events || 0)));
+    const barW = 24, gap = 8, h = 92, padB = 22, padT = 10;
+    const width = Math.max(240, vel.length * (barW + gap) + gap);
+    const svg = svgEl("svg", { width, height: h + padB + padT, viewBox: `0 0 ${width} ${h + padB + padT}` });
+    vel.forEach((d, idx) => {
+      const x = gap + idx * (barW + gap);
+      const total = (d.commits || 0) + (d.events || 0);
+      const cH = Math.round(((d.commits || 0) / maxVal) * h);
+      const eH = Math.round(((d.events || 0) / maxVal) * h);
+      const baseY = padT + h;
+      if (cH > 0) svg.appendChild(svgEl("rect", { x, y: baseY - cH, width: barW, height: cH, rx: 3, fill: "var(--info)" }));
+      if (eH > 0) svg.appendChild(svgEl("rect", { x, y: baseY - cH - eH, width: barW, height: eH, rx: 3, fill: "var(--accent)" }));
+      if (total === 0) svg.appendChild(svgEl("rect", { x, y: baseY - 2, width: barW, height: 2, fill: "var(--border-strong)" }));
+      if (idx % 2 === 0 || idx === vel.length - 1) {
+        svg.appendChild(svgEl("text", { x: x + barW / 2, y: baseY + 14, "text-anchor": "middle", fill: "var(--ink-dim)", "font-family": "var(--font-mono)", "font-size": 9 }, d.date.slice(5)));
+      }
+    });
+    const totalCommits = vel.reduce((a, d) => a + (d.commits || 0), 0);
+    const totalEvents = vel.reduce((a, d) => a + (d.events || 0), 0);
+    return el("div", { class: "panel" },
+      el("div", { class: "panel-head" },
+        el("h2", { class: "panel-title" }, "14-Day Activity Pulse"),
+        el("div", { class: "row-meta" }, pill(totalCommits + " commits", "info"), pill(totalEvents + " memory events", "accent"))
+      ),
+      el("div", { class: "graph-box" }, svg)
+    );
+  }
+
+  /* View 2: Delivery & Tasks (Kanban + SVG DAG + Coverage) */
+  function renderTasks() {
+    const tasks = DATA.work_graph?.tasks || [];
+    const cov = DATA.work_graph?.coverage || {};
+    const reqs = cov.requirements || [];
+    const verified = reqs.filter((r) => r.verified).length;
+    const coveredOnly = reqs.filter((r) => r.covered && !r.verified).length;
+    const uncovered = Math.max(0, reqs.length - verified - coveredOnly);
+
+    const root = el("div");
+    root.appendChild(el("div", { class: "view-header" },
+      el("div", null,
+        el("h1", null, "Delivery & Task Graph"),
+        el("p", null, "Kanban execution board, interactive dependency graph, and requirement traceability coverage.")
+      ),
+      el("div", { class: "chip-group" },
+        el("button", { type: "button", class: "chip", "aria-pressed": state.taskMode === "kanban", onclick: () => { state.taskMode = "kanban"; render(); } }, "Kanban Board"),
+        el("button", { type: "button", class: "chip", "aria-pressed": state.taskMode === "dag", onclick: () => { state.taskMode = "dag"; render(); } }, "Dependency Graph")
+      )
+    ));
+
+    if (reqs.length) {
+      const pct = (n) => ((n / reqs.length) * 100).toFixed(1) + "%";
+      root.appendChild(el("div", { class: "panel" },
+        el("div", { class: "panel-head" },
+          el("h2", { class: "panel-title" }, "Requirement Coverage (" + reqs.length + " R-IDs)"),
+          el("div", { class: "row-meta" },
+            pill(verified + " verified", "ok"),
+            pill(coveredOnly + " in progress", "info"),
+            pill(uncovered + " uncovered", uncovered ? "warn" : "muted")
+          )
+        ),
+        el("div", { class: "bar-track" },
+          el("div", { class: "bar-seg ok", style: "width:" + pct(verified) }),
+          el("div", { class: "bar-seg info", style: "width:" + pct(coveredOnly) })
+        ),
+        el("details", { style: "margin-top:10px" },
+          el("summary", { style: "cursor:pointer;font-size:12px;color:var(--accent);font-weight:500" }, "Show Requirements & Scenarios Traceability Matrix (" + reqs.length + ")"),
+          el("div", { class: "table-wrap", style: "margin-top:8px" },
+            el("table", { class: "data" },
+              el("thead", null, el("tr", null, ["ID", "Source Doc", "Covering Tasks", "Status"].map((h) => el("th", null, h)))),
+              el("tbody", null, reqs.map((r) => el("tr", null,
+                el("td", { class: "mono" }, r.id),
+                el("td", null, r.source ? el("button", { type: "button", class: "btn btn-xs mono", onclick: () => openDocDrawer(r.source) }, r.source) : "-"),
+                el("td", { class: "mono" }, (r.covered_by || []).join(", ") || "-"),
+                el("td", null, r.verified ? pill("verified", "ok") : (r.covered ? pill("covered", "info") : pill("uncovered", "warn")))
+              )))
+            )
+          )
+        )
+      ));
+    }
+
+    if (!tasks.length) {
+      root.appendChild(el("div", { class: "panel" },
+        el("div", { class: "empty" },
+          el("div", { style: "margin-bottom:10px" }, "No OKF task files found under docs/ yet."),
+          promptBtn("Break our current feature into ordered dev tasks using write-dev-tasks.", "Copy Create Tasks Prompt")
+        )
+      ));
+      return root;
+    }
+
+    if (state.taskMode === "kanban") {
+      const cols = [
+        { key: "ready", label: "Ready / Draft", match: (s) => s === "ready" || s === "draft" },
+        { key: "in_progress", label: "In Progress", match: (s) => s === "in_progress" },
+        { key: "in_review", label: "In Review", match: (s) => s === "in_review" || s === "changes_requested" },
+        { key: "blocked", label: "Blocked", match: (s) => s === "blocked" },
+        { key: "done", label: "Done", match: (s) => s === "done" },
+      ];
+      root.appendChild(el("div", { class: "kanban" }, cols.map((c) => {
+        const list = tasks.filter((t) => c.match(t.status));
+        return el("div", { class: "kanban-col" },
+          el("div", { class: "kanban-head" }, el("span", null, c.label), el("span", { class: "nav-badge" }, list.length)),
+          list.length ? list.map((t) => el("div", { class: "task-card" },
+            el("div", { style: "display:flex;justify-content:space-between;gap:6px;align-items:center" },
+              el("span", { class: "task-id" }, t.id),
+              pill(t.track || "fullstack", "muted")
+            ),
+            el("div", { class: "row-title" }, t.title),
+            (t.depends_on && t.depends_on.length) ? el("div", { class: "panel-sub mono" }, "Depends on: " + t.depends_on.join(", ")) : null,
+            el("div", { style: "display:flex;gap:6px;margin-top:2px" },
+              t.path ? el("button", { type: "button", class: "btn btn-xs", onclick: () => openDocDrawer(t.path) }, "Open") : null,
+              t.status !== "done" ? promptBtn("Work on task " + t.id + " (" + t.title + ").", "Prompt") : null
+            )
+          )) : el("div", { class: "panel-sub", style: "padding:12px 4px" }, "(none)")
+        );
+      })));
+    } else {
+      root.appendChild(renderTaskDag(tasks));
+    }
+    return root;
+  }
+
+  function renderTaskDag(tasks) {
+    /* Layered topological placement for clean SVG DAG */
+    const byId = Object.fromEntries(tasks.map((t) => [t.id, t]));
+    const depth = {};
+    const calcDepth = (id, seen) => {
+      if (depth[id] !== undefined) return depth[id];
+      if (seen.has(id)) return 0;
+      seen.add(id);
+      const t = byId[id];
+      const deps = (t?.depends_on || []).filter((d) => byId[d]);
+      depth[id] = deps.length ? 1 + Math.max(...deps.map((d) => calcDepth(d, seen))) : 0;
+      return depth[id];
+    };
+    tasks.forEach((t) => calcDepth(t.id, new Set()));
+    const layers = {};
+    tasks.forEach((t) => { (layers[depth[t.id]] ||= []).push(t); });
+    const colCount = Math.max(1, Object.keys(layers).length);
+    const maxRows = Math.max(1, ...Object.values(layers).map((a) => a.length));
+    const nodeW = 200, nodeH = 62, gapX = 72, gapY = 24, pad = 24;
+    const width = pad * 2 + colCount * nodeW + (colCount - 1) * gapX;
+    const height = pad * 2 + maxRows * nodeH + (maxRows - 1) * gapY;
+
+    const pos = {};
+    Object.entries(layers).forEach(([colStr, arr]) => {
+      const c = Number(colStr);
+      arr.forEach((t, r) => {
+        pos[t.id] = { x: pad + c * (nodeW + gapX), y: pad + r * (nodeH + gapY) };
+      });
+    });
+
+    const svg = svgEl("svg", { width, height, viewBox: `0 0 ${width} ${height}` });
+    for (const t of tasks) {
+      for (const dep of (t.depends_on || [])) {
+        if (!pos[dep] || !pos[t.id]) continue;
+        const a = pos[dep], b = pos[t.id];
+        const x1 = a.x + nodeW, y1 = a.y + nodeH / 2, x2 = b.x, y2 = b.y + nodeH / 2;
+        const mx = (x1 + x2) / 2;
+        const hi = state.selectedTaskId && (state.selectedTaskId === t.id || state.selectedTaskId === dep);
+        svg.appendChild(svgEl("path", {
+          d: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`,
+          fill: "none",
+          stroke: hi ? "var(--accent)" : "var(--border-strong)",
+          "stroke-width": hi ? 2.4 : 1.5,
+        }));
+      }
+    }
+    const toneColor = { ok: "var(--ok)", warn: "var(--warn)", danger: "var(--danger)", info: "var(--info)", muted: "var(--border-strong)" };
+    for (const t of tasks) {
+      const p = pos[t.id];
+      const stroke = state.selectedTaskId === t.id ? "var(--accent)" : (toneColor[statusTone(t.status)] || "var(--border-strong)");
+      const g = svgEl("g", { style: "cursor:pointer" });
+      g.addEventListener("click", () => {
+        state.selectedTaskId = t.id;
+        if (t.path && findDocByPath(t.path)) openDocDrawer(t.path);
+        else render();
+      });
+      g.appendChild(svgEl("rect", { x: p.x, y: p.y, width: nodeW, height: nodeH, rx: 7, fill: "var(--surface)", stroke, "stroke-width": state.selectedTaskId === t.id ? 2.4 : 1.5 }));
+      g.appendChild(svgEl("text", { x: p.x + 10, y: p.y + 20, fill: "var(--accent)", "font-family": "var(--font-mono)", "font-size": 11, "font-weight": 600 }, t.id + " · " + t.status));
+      const label = (t.title || "").length > 26 ? t.title.slice(0, 25) + "…" : (t.title || "");
+      g.appendChild(svgEl("text", { x: p.x + 10, y: p.y + 42, fill: "var(--ink)", "font-size": 12 }, label));
+      svg.appendChild(g);
+    }
+    return el("div", { class: "panel" },
+      el("div", { class: "panel-head" },
+        el("h2", { class: "panel-title" }, "Task Dependency Graph"),
+        el("span", { class: "panel-sub" }, "Click any task node to inspect its spec document.")
+      ),
+      el("div", { class: "graph-box" }, svg)
+    );
+  }
+
+  /* View 3: Build Log */
+  function renderBuild() {
+    const entries = DATA.logs?.entries || [];
+    const commits = DATA.logs?.recent_commits || [];
+    const branches = [...new Set(entries.map((e) => e.branch).filter(Boolean))].sort();
+
+    const combined = [];
+    for (const e of entries) {
+      combined.push({ at: e.at, kind: e.kind, state: e.state, work: e.work, branch: e.branch || "", summary: e.summary, extra: e.next_step ? "Next: " + e.next_step : (e.paths || []).slice(0, 3).join(", "), source: "memory" });
+    }
+    for (const c of commits) {
+      combined.push({ at: c.at, kind: "git-commit", state: c.captured ? "tracked" : "git-only", work: c.sha, branch: "", summary: c.subject, extra: "", source: "git" });
+    }
+    combined.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+
+    const filtered = combined.filter((item) => {
+      if (state.logKind !== "all" && item.kind !== state.logKind) return false;
+      if (state.logBranch && item.branch !== state.logBranch) return false;
+      if (state.logQuery && !(item.summary + " " + item.work + " " + item.extra + " " + item.kind).toLowerCase().includes(state.logQuery.toLowerCase())) return false;
+      return true;
+    });
+
+    const kinds = ["all", "checkpoint", "implementation", "test-run", "fix", "review", "release", "git-commit"];
+    const root = el("div");
+    root.appendChild(el("div", { class: "view-header" },
+      el("div", null,
+        el("h1", null, "Build & Activity Log"),
+        el("p", null, "Chronological stream fusing conflict-free project memory records and live Git commits.")
+      )
+    ));
+
+    const toolbar = el("div", { class: "toolbar" },
+      el("input", {
+        type: "search",
+        class: "input",
+        placeholder: "Filter build log...",
+        value: state.logQuery,
+        oninput: (ev) => { state.logQuery = ev.target.value; render(); },
+      }),
+      branches.length ? el("select", {
+        class: "select",
+        "aria-label": "Filter by branch",
+        onchange: (ev) => { state.logBranch = ev.target.value; render(); },
+      },
+        el("option", { value: "", selected: !state.logBranch }, "All branches"),
+        branches.map((b) => el("option", { value: b, selected: state.logBranch === b }, b))
+      ) : null,
+      el("div", { class: "chip-group" }, kinds.map((k) =>
+        el("button", { type: "button", class: "chip", "aria-pressed": state.logKind === k, onclick: () => { state.logKind = k; render(); } }, k)
+      ))
+    );
+
+    const panel = el("div", { class: "panel" }, toolbar);
+    if (!filtered.length) {
+      panel.appendChild(el("div", { class: "empty" }, "No build activity matches the current filter."));
+    } else {
+      const tbody = el("tbody", null, filtered.slice(0, 80).map((it) => el("tr", null,
+        el("td", { class: "mono", style: "white-space:nowrap;color:var(--ink-muted)" }, shortDate(it.at)),
+        el("td", null, pill(it.kind, it.kind === "git-commit" ? "muted" : "accent")),
+        el("td", null, pill(it.state, it.state === "git-only" ? "warn" : (it.state === "tracked" ? "ok" : statusTone(it.state)))),
+        el("td", { class: "mono" }, it.work),
+        el("td", null, el("div", null, it.summary), it.extra ? el("div", { class: "panel-sub mono" }, it.extra) : null)
+      )));
+      panel.appendChild(el("div", { class: "table-wrap" },
+        el("table", { class: "data" },
+          el("thead", null, el("tr", null, ["Date (UTC)", "Kind", "State", "Work / Commit", "Summary"].map((h) => el("th", null, h)))),
+          tbody
+        )
+      ));
+    }
+    root.appendChild(panel);
+    return root;
+  }
+
+  /* View 4: Bugs, Issues & Questions */
+  function renderIssues() {
+    const allIssues = (DATA.logs?.entries || []).filter((e) => e.kind === "issue");
+    const openQuestions = DATA.resume?.open_questions || [];
+    const shown = allIssues.filter((it) => {
+      if (state.issuesOpenOnly && it.state !== "open") return false;
+      if (state.issuesSeverity !== "all" && (it.severity || "unassigned") !== state.issuesSeverity) return false;
+      return true;
+    });
+
+    const root = el("div");
+    root.appendChild(el("div", { class: "view-header" },
+      el("div", null,
+        el("h1", null, "Bugs, Issues & Open Questions"),
+        el("p", null, "All tracked bugs (S1–S4), blockers, tech debt, and unanswered project questions.")
+      ),
+      promptBtn("Triage a new bug and capture it in project memory.", "Copy Log Bug Prompt")
+    ));
+
+    const panel = el("div", { class: "panel" },
+      el("div", { class: "toolbar" },
+        el("button", { type: "button", class: "chip", "aria-pressed": state.issuesOpenOnly, onclick: () => { state.issuesOpenOnly = !state.issuesOpenOnly; render(); } }, state.issuesOpenOnly ? "Showing: Open Only" : "Showing: Open + Resolved"),
+        el("div", { class: "chip-group" }, ["all", "S1", "S2", "S3", "S4"].map((sev) =>
+          el("button", { type: "button", class: "chip", "aria-pressed": state.issuesSeverity === sev, onclick: () => { state.issuesSeverity = sev; render(); } }, sev === "all" ? "All severities" : sev)
+        ))
+      )
+    );
+
+    if (!shown.length) {
+      panel.appendChild(el("div", { class: "empty" }, "No bugs or issues match this filter."));
+    } else {
+      const tbody = el("tbody", null, shown.map((it) => el("tr", null,
+        el("td", null, pill(it.severity || "unassigned", statusTone(it.severity || "muted"))),
+        el("td", null, pill(it.category || "issue", "muted")),
+        el("td", null, pill(it.state)),
+        el("td", { class: "mono" }, it.work),
+        el("td", null,
+          el("div", null, it.summary),
+          (it.blocks && it.blocks.length) ? el("div", { class: "panel-sub mono" }, "Blocks: " + it.blocks.join(", ")) : null
+        ),
+        el("td", null, it.state === "open" ? promptBtn("Debug and fix issue " + it.id + " (" + it.summary + ") with a regression test.", "Debug") : "-")
+      )));
+      panel.appendChild(el("div", { class: "table-wrap" },
+        el("table", { class: "data" },
+          el("thead", null, el("tr", null, ["Severity", "Category", "State", "Work", "Summary", "Action"].map((h) => el("th", null, h)))),
+          tbody
+        )
+      ));
+    }
+    root.appendChild(panel);
+
+    const qPanel = el("div", { class: "panel" },
+      el("div", { class: "panel-head" }, el("h2", { class: "panel-title" }, "Open Questions (" + openQuestions.length + ")"))
+    );
+    if (!openQuestions.length) {
+      qPanel.appendChild(el("div", { class: "empty" }, "No unanswered questions in project memory."));
+    } else {
+      qPanel.appendChild(el("div", { class: "stack" }, openQuestions.map((q) => el("div", { class: "row-card" },
+        el("div", { class: "row-main" },
+          el("div", { class: "row-title" }, q.summary),
+          el("div", { class: "row-meta mono" }, el("span", null, q.work), el("span", null, shortDate(q.at)))
+        ),
+        promptBtn("Answer open question " + q.id + " (" + q.summary + ") and record an answer resolving it.", "Answer")
+      ))));
+    }
+    root.appendChild(qPanel);
+    return root;
+  }
+
+  /* View 5: Decisions & Lessons */
+  function renderDecisions() {
+    const allDecs = (DATA.logs?.entries || []).filter((e) => e.kind === "decision");
+    const shown = state.decisionsActiveOnly ? allDecs.filter((d) => d.state !== "superseded") : allDecs;
+    const conflicts = DATA.resume?.decision_conflicts || {};
+    const lessons = DATA.logs?.lessons?.lessons || [];
+    const minConf = DATA.logs?.lessons?.min_confirmations || 3;
+
+    const root = el("div");
+    root.appendChild(el("div", { class: "view-header" },
+      el("div", null,
+        el("h1", null, "Decisions & Learned Gotchas"),
+        el("p", null, "Active technical decisions, conflict detection across branches, and recurring repo lessons.")
+      ),
+      promptBtn("Record a new technical decision (ADR) using record-decision.", "Copy Record ADR Prompt")
+    ));
+
+    for (const [topic, ids] of Object.entries(conflicts)) {
+      root.appendChild(el("div", { class: "banner danger" },
+        el("div", null, el("strong", null, "Conflicting Decisions on `" + topic + "`: "), ids.length + " active accepted decisions disagree. Supersede one after human confirmation."),
+        promptBtn("Resolve the decision conflict on topic `" + topic + "` by superseding the outdated decision.", "Resolve")
+      ));
+    }
+
+    const dPanel = el("div", { class: "panel" },
+      el("div", { class: "panel-head" },
+        el("h2", { class: "panel-title" }, "Decisions Ledger (" + shown.length + ")"),
+        el("button", { type: "button", class: "chip", "aria-pressed": state.decisionsActiveOnly, onclick: () => { state.decisionsActiveOnly = !state.decisionsActiveOnly; render(); } }, state.decisionsActiveOnly ? "Active Only" : "Include Superseded")
+      )
+    );
+    if (!shown.length) {
+      dPanel.appendChild(el("div", { class: "empty" }, "No recorded decisions yet."));
+    } else {
+      dPanel.appendChild(el("div", { class: "stack" }, shown.map((d) => el("div", { class: "row-card" },
+        el("div", { class: "row-main" },
+          el("div", { class: "row-title" }, d.summary),
+          el("div", { class: "row-meta" },
+            d.topic ? pill(d.topic, "accent") : null,
+            pill(d.state === "superseded" ? "superseded" : (d.status || "recorded")),
+            el("span", { class: "mono" }, d.work),
+            el("span", null, shortDate(d.at))
+          )
+        ),
+        d.source && d.source.startsWith("file:") ? el("button", { type: "button", class: "btn btn-xs", onclick: () => openDocDrawer(d.source.slice(5)) }, "Open ADR") : null
+      ))));
+    }
+    root.appendChild(dPanel);
+
+    const lPanel = el("div", { class: "panel" },
+      el("div", { class: "panel-head" },
+        el("h2", { class: "panel-title" }, "Repo Lessons & Failed-Approach Memory (" + lessons.length + ")"),
+        el("span", { class: "panel-sub" }, "Promotable to AGENTS.md at " + minConf + "+ distinct task confirmations")
+      )
+    );
+    if (!lessons.length) {
+      lPanel.appendChild(el("div", { class: "empty" }, "No repo lessons captured yet."));
+    } else {
+      lPanel.appendChild(el("div", { class: "stack" }, lessons.map((l) => {
+        const pct = Math.min(100, Math.round((l.confirmations / minConf) * 100));
+        return el("div", { class: "row-card" },
+          el("div", { class: "row-main" },
+            el("div", { class: "row-title" }, l.summary),
+            el("div", { class: "row-meta" },
+              pill(l.topic, "accent"),
+              pill(l.confirmations + "/" + minConf + (l.promotable ? " ready to promote" : " confirmations"), l.promotable ? "ok" : "muted")
+            ),
+            el("div", { class: "bar-track", style: "max-width:220px;margin-top:6px" },
+              el("div", { class: "bar-seg " + (l.promotable ? "ok" : "accent"), style: "width:" + pct + "%" })
+            )
+          ),
+          l.promotable ? promptBtn("Review and promote confirmed lesson `" + l.topic + "` (" + l.summary + ") into AGENTS.md.", "Promote") : null
+        );
+      })));
+    }
+    root.appendChild(lPanel);
+    return root;
+  }
+
+  /* View 6: Quality, Release & Governance */
+  function renderQuality() {
+    const q = DATA.quality || {};
+    const cmds = q.commands || [];
+    const tests = q.test_runs || [];
+    const shortcuts = q.shortcuts || [];
+    const wgVal = DATA.work_graph?.validate || {};
+    const gov = DATA.governance || {};
+    const pulse = DATA.git_pulse || {};
+    const tags = pulse.tags || [];
+    const raidCounts = gov.raid_open_counts || {};
+
+    const root = el("div");
+    root.appendChild(el("div", { class: "view-header" },
+      el("div", null,
+        el("h1", null, "Quality Gates, Releases & Governance"),
+        el("p", null, "Repo commands, revision-bound test evidence, OKF validation, shortcut debt, releases, environments, and RAID.")
+      ),
+      el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" },
+        promptBtn("Run ready-to-merge on this branch and show real command output.", "Copy Ready Check Prompt"),
+        el("button", { type: "button", class: "btn btn-xs", onclick: () => window.print() }, "Print / Save PDF")
+      )
+    ));
+
+    /* Repo Commands + Release Tracker */
+    const cmdPanel = el("div", { class: "panel" },
+      el("div", { class: "panel-head" },
+        el("h2", { class: "panel-title" }, "Verified Repo Commands (AGENTS.md)"),
+        el("span", { class: "panel-sub" }, "Required unknown commands block Ready")
+      ),
+      cmds.length
+        ? el("div", { class: "stack" }, cmds.map((c) => el("div", { class: "row-card" },
+            el("div", { class: "row-main" },
+              el("div", { class: "row-title" }, c.name),
+              el("div", { class: "panel-sub mono" }, c.value)
+            ),
+            pill(c.status, c.status === "configured" ? "ok" : (c.status === "unknown" ? "warn" : "muted"))
+          )))
+        : el("div", { class: "empty" }, "No command declarations found in AGENTS.md yet.")
+    );
+
+    const relPanel = el("div", { class: "panel" },
+      el("div", { class: "panel-head" },
+        el("h2", { class: "panel-title" }, "Releases, Tags & CI Pipelines"),
+        pulse.commits_since_last_tag !== null && pulse.commits_since_last_tag !== undefined
+          ? pill(pulse.commits_since_last_tag + " unreleased commit(s)", pulse.commits_since_last_tag > 0 ? "info" : "ok")
+          : pill("No tags yet", "muted")
+      ),
+      tags.length
+        ? el("div", { class: "stack" }, tags.slice(0, 6).map((t) => el("div", { class: "row-card" },
+            el("div", { class: "row-main mono" }, t.tag),
+            el("span", { class: "panel-sub" }, shortDate(t.at))
+          )))
+        : el("div", { class: "empty" }, "No Git release tags yet."),
+      (q.ci_workflows || []).length
+        ? el("div", { style: "margin-top:12px" },
+            el("div", { class: "panel-sub", style: "margin-bottom:6px;font-weight:600" }, "Detected CI Workflows"),
+            el("div", { class: "row-meta mono" }, q.ci_workflows.map((w) => pill(typeof w === "string" ? w : (w.path || w.name || JSON.stringify(w)), "accent")))
+          )
+        : null,
+      (q.ci_drift || []).length
+        ? el("div", { style: "margin-top:10px" },
+            el("div", { class: "panel-sub", style: "margin-bottom:6px;font-weight:600;color:var(--warn)" }, "CI vs. README Drift"),
+            el("div", { class: "stack" }, q.ci_drift.map((d) => el("div", { class: "row-card" }, el("span", null, typeof d === "string" ? d : JSON.stringify(d)))))
+          )
+        : null
+    );
+    root.appendChild(el("div", { class: "grid-2" }, cmdPanel, relPanel));
+
+    /* Test Run Evidence Matrix */
+    const testPanel = el("div", { class: "panel" },
+      el("div", { class: "panel-head" },
+        el("h2", { class: "panel-title" }, "Revision-Bound Test Runs (" + tests.length + ")"),
+        el("span", { class: "panel-sub" }, "Earlier passes automatically turn stale when code changes")
+      ),
+      tests.length
+        ? el("div", { class: "table-wrap" }, el("table", { class: "data" },
+            el("thead", null, el("tr", null, ["Date (UTC)", "State", "Work", "Summary"].map((h) => el("th", null, h)))),
+            el("tbody", null, tests.map((t) => el("tr", null,
+              el("td", { class: "mono" }, shortDate(t.at)),
+              el("td", null, pill(t.state)),
+              el("td", { class: "mono" }, t.work),
+              el("td", null, t.summary)
+            )))
+          ))
+        : el("div", { class: "empty" }, "No test runs recorded via memory.py test yet.")
+    );
+    root.appendChild(testPanel);
+
+    /* OKF Work-Graph Validation & Stale Sources + Shortcut Tech-Debt Radar */
+    const wgErrs = wgVal.errors || [];
+    const wgStaleSrc = wgVal.stale_sources || [];
+    const wgWarns = wgVal.warnings || [];
+    const valPanel = el("div", { class: "panel" },
+      el("div", { class: "panel-head" },
+        el("h2", { class: "panel-title" }, "Spec & Work-Graph Integrity"),
+        pill(wgErrs.length ? wgErrs.length + " error(s)" : "clean", wgErrs.length ? "danger" : "ok")
+      ),
+      (wgErrs.length || wgStaleSrc.length || wgWarns.length)
+        ? el("div", { class: "stack" }, [
+            ...wgErrs.slice(0, 8).map((e) => el("div", { class: "row-card" }, el("div", { class: "row-main" }, e), pill("error", "danger"))),
+            ...wgStaleSrc.slice(0, 8).map((s) => el("div", { class: "row-card" }, el("div", { class: "row-main" }, s), pill("stale source", "warn"))),
+            ...wgWarns.slice(0, 6).map((w) => el("div", { class: "row-card" }, el("div", { class: "row-main" }, w), pill("warn", "warn"))),
+          ])
+        : el("div", { class: "empty" }, "All OKF frontmatter, links, dependencies, and upstream revisions are clean.")
+    );
+
+    const scPanel = el("div", { class: "panel" },
+      el("div", { class: "panel-head" },
+        el("h2", { class: "panel-title" }, "Code Shortcuts & Tech-Debt Radar (" + shortcuts.length + ")"),
+        el("span", { class: "panel-sub" }, "Grep-able `shortcut: <ceiling>, <trigger>` markers")
+      ),
+      shortcuts.length
+        ? el("div", { class: "stack" }, shortcuts.slice(0, 12).map((sc) => el("div", { class: "row-card" },
+            el("div", { class: "row-main" },
+              el("div", { class: "row-title mono" }, sc.path + ":" + sc.line),
+              el("div", { class: "panel-sub" }, sc.note)
+            ),
+            pill(sc.has_trigger ? "tracked" : "no-trigger", sc.has_trigger ? "muted" : "warn")
+          )))
+        : el("div", { class: "empty" }, "No `shortcut:` debt markers found in tracked source files.")
+    );
+    root.appendChild(el("div", { class: "grid-2" }, valPanel, scPanel));
+
+    /* Environments, Decision Rights & RAID Summary */
+    const envs = gov.environments || [];
+    const rights = gov.decision_rights || [];
+    const totalRaidOpen = Object.values(raidCounts).reduce((a, n) => a + (n || 0), 0);
+    const govPanel = el("div", { class: "panel" },
+      el("div", { class: "panel-head" },
+        el("h2", { class: "panel-title" }, "Environments, Decision Rights & RAID"),
+        el("div", { class: "row-meta" },
+          pill("Risks: " + (raidCounts.risks || 0), (raidCounts.risks || 0) ? "warn" : "muted"),
+          pill("Assumptions: " + (raidCounts.assumptions || 0), "muted"),
+          pill("Issues: " + (raidCounts.issues || 0), (raidCounts.issues || 0) ? "danger" : "muted"),
+          pill("Deps: " + (raidCounts.dependencies || 0), "muted")
+        )
+      ),
+      (envs.length || rights.length || totalRaidOpen)
+        ? el("div", { class: "grid-2" },
+            el("div", null,
+              el("div", { class: "panel-sub", style: "margin-bottom:6px;font-weight:600" }, "Environments (" + envs.length + ")"),
+              envs.length
+                ? el("div", { class: "stack" }, envs.slice(0, 6).map((row) => el("div", { class: "row-card" }, el("div", { class: "row-main", style: "font-size:12px" }, Object.entries(row).map(([k, v]) => k + ": " + v).join(" · ")))))
+                : el("div", { class: "empty" }, "No environments configured yet.")
+            ),
+            el("div", null,
+              el("div", { class: "panel-sub", style: "margin-bottom:6px;font-weight:600" }, "Decision Rights (" + rights.length + ")"),
+              rights.length
+                ? el("div", { class: "stack" }, rights.slice(0, 6).map((row) => el("div", { class: "row-card" }, el("div", { class: "row-main", style: "font-size:12px" }, Object.entries(row).map(([k, v]) => k + ": " + v).join(" · ")))))
+                : el("div", { class: "empty" }, "No decision rights configured yet.")
+            )
+          )
+        : el("div", { class: "empty" }, "Configure context/environments.md, context/decision-rights.md, or docs/govern/raid.md to populate this panel.")
+    );
+    root.appendChild(govPanel);
+    return root;
+  }
+
+  /* View 7: Codebase & Stack */
+  function renderCodebase() {
+    const cb = DATA.codebase || {};
+    const sum = cb.summary || {};
+    const langs = Object.entries(sum.languages || {});
+    const totalLangFiles = langs.reduce((acc, [, n]) => acc + n, 0) || 1;
+    const res = DATA.resources || {};
+
+    const root = el("div");
+    root.appendChild(el("div", { class: "view-header" },
+      el("div", null,
+        el("h1", null, "Codebase Map, Risk Radar & Stack Boundaries"),
+        el("p", null, "Deterministic dependency topology, God Nodes, churn hotspots, and enterprise stack boundaries.")
+      ),
+      promptBtn("Run onboard-codebase scan_repo.py report to refresh architecture insights.", "Copy Rescan Prompt")
+    ));
+
+    root.appendChild(el("div", { class: "kpi-grid" },
+      el("div", { class: "kpi" }, el("span", { class: "kpi-label" }, "Scanned Files"), el("div", { class: "kpi-val" }, String(sum.files_scanned ?? "n/a"))),
+      el("div", { class: "kpi" }, el("span", { class: "kpi-label" }, "Code Files"), el("div", { class: "kpi-val" }, String(sum.code_files ?? "n/a"))),
+      el("div", { class: "kpi" }, el("span", { class: "kpi-label" }, "Import Edges"), el("div", { class: "kpi-val" }, String(sum.internal_edges ?? "n/a"))),
+      el("div", { class: "kpi" }, el("span", { class: "kpi-label" }, "God Nodes"), el("div", { class: "kpi-val" }, String((cb.god_nodes || []).length))),
+      el("div", { class: "kpi" }, el("span", { class: "kpi-label" }, "Untested Areas"), el("div", { class: "kpi-val", style: (cb.untested_areas || []).length ? "color:var(--warn)" : "" }, String((cb.untested_areas || []).length)))
+    ));
+
+    /* Language mix + Area Graph */
+    if (langs.length) {
+      root.appendChild(el("div", { class: "panel" },
+        el("div", { class: "panel-head" }, el("h2", { class: "panel-title" }, "Language Distribution")),
+        el("div", { class: "row-meta", style: "margin-bottom:8px" }, langs.map(([lang, n]) =>
+          pill(lang + " (" + n + " · " + Math.round((n / totalLangFiles) * 100) + "%)", "muted")
+        ))
+      ));
+    }
+
+    const areaEdges = cb.area_edges || [];
+    if (areaEdges.length) {
+      root.appendChild(renderAreaGraph(areaEdges));
+    }
+
+    /* God Nodes + Hotspots */
+    const godPanel = el("div", { class: "panel" },
+      el("div", { class: "panel-head" },
+        el("h2", { class: "panel-title" }, "God Nodes (Highest Blast Radius)"),
+        el("span", { class: "panel-sub" }, "Check scan_repo.py impact before editing")
+      ),
+      (cb.god_nodes || []).length
+        ? el("div", { class: "stack" }, cb.god_nodes.slice(0, 8).map((g) => el("div", { class: "row-card" },
+            el("div", { class: "row-main" },
+              el("div", { class: "row-title mono" }, g.node),
+              el("div", { class: "row-meta" }, pill("in: " + g.in_degree, g.in_degree >= 5 ? "warn" : "muted"), pill("out: " + g.out_degree, "muted"), el("span", null, g.area))
+            ),
+            promptBtn("Run scan_repo.py impact " + g.node + " and explain its callers.", "Impact")
+          )))
+        : el("div", { class: "empty" }, "No internal import graph hubs detected yet.")
+    );
+
+    const hotPanel = el("div", { class: "panel" },
+      el("div", { class: "panel-head" },
+        el("h2", { class: "panel-title" }, "Git Churn Hotspots & Untested Areas")
+      ),
+      (cb.hotspots || []).length
+        ? el("div", { class: "stack" }, cb.hotspots.slice(0, 8).map((h) => el("div", { class: "row-card" },
+            el("div", { class: "row-main mono" }, h.path),
+            pill(h.commits + " commits", h.commits >= 10 ? "warn" : "muted")
+          )))
+        : el("div", { class: "empty" }, "No commit churn hotspots yet."),
+      (cb.untested_areas || []).length
+        ? el("div", { style: "margin-top:12px" },
+            el("div", { class: "panel-sub", style: "margin-bottom:6px;font-weight:600" }, "Areas with no detected tests"),
+            el("div", { class: "row-meta" }, cb.untested_areas.map((a) => pill(a, "warn")))
+          )
+        : null
+    );
+    root.appendChild(el("div", { class: "grid-2" }, godPanel, hotPanel));
+
+    /* Stack Boundaries & Connected Resources */
+    const resSections = Object.entries(res).filter(([, items]) => Array.isArray(items) && items.length > 0);
+    const resPanel = el("div", { class: "panel" },
+      el("div", { class: "panel-head" },
+        el("h2", { class: "panel-title" }, "Stack Boundaries & Connected Resources (context/resources.yaml)"),
+        el("span", { class: "panel-sub" }, "Pinned versions, registries, MCPs, datastores & contracts (non-secret)")
+      )
+    );
+    if (!resSections.length) {
+      resPanel.appendChild(el("div", { class: "empty" }, "No active entries in context/resources.yaml yet. Tell your agent about your pinned versions, registries, or tools anytime."));
+    } else {
+      resPanel.appendChild(el("div", { class: "grid-3" }, resSections.map(([sec, items]) =>
+        el("div", { class: "row-card", style: "flex-direction:column" },
+          el("div", { class: "row-title mono", style: "color:var(--accent)" }, sec),
+          el("div", { class: "stack", style: "width:100%" }, items.slice(0, 8).map((item) => {
+            const label = item.component || item.name || item.path || item.url || JSON.stringify(item);
+            const badges = [item.version, item.policy, item.license_policy, item.mode, item.public_allowed ? "public:" + item.public_allowed : null].filter(Boolean);
+            return el("div", { style: "font-size:12px" },
+              el("div", { class: "mono" }, label),
+              badges.length ? el("div", { class: "row-meta" }, badges.map((b) => pill(b, b === "public:no" || b === "pinned" ? "warn" : "muted"))) : null
+            );
+          }))
+        )
+      )));
+    }
+    root.appendChild(resPanel);
+    return root;
+  }
+
+  function renderAreaGraph(areaEdges) {
+    const areas = [...new Set(areaEdges.flatMap((e) => [e.from, e.to]))].slice(0, 14);
+    const r = Math.min(180, Math.max(105, areas.length * 16));
+    const cx = 340, cy = r + 52, width = 680, height = cy * 2;
+    const coords = {};
+    areas.forEach((a, idx) => {
+      const ang = (Math.PI * 2 * idx) / Math.max(1, areas.length) - Math.PI / 2;
+      coords[a] = { x: cx + r * Math.cos(ang), y: cy + r * Math.sin(ang) };
+    });
+    const svg = svgEl("svg", { width, height, viewBox: `0 0 ${width} ${height}` });
+    for (const e of areaEdges) {
+      if (!coords[e.from] || !coords[e.to]) continue;
+      const a = coords[e.from], b = coords[e.to];
+      svg.appendChild(svgEl("line", {
+        x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+        stroke: "var(--accent)",
+        "stroke-opacity": Math.min(0.85, 0.25 + e.weight * 0.12),
+        "stroke-width": Math.min(4.5, 1 + Math.log2(e.weight + 1)),
+      }));
+    }
+    for (const a of areas) {
+      const p = coords[a];
+      const w = Math.max(76, Math.min(148, a.length * 7.5 + 18));
+      svg.appendChild(svgEl("rect", { x: p.x - w / 2, y: p.y - 14, width: w, height: 28, rx: 14, fill: "var(--surface)", stroke: "var(--border-strong)", "stroke-width": 1.4 }));
+      svg.appendChild(svgEl("text", { x: p.x, y: p.y + 4, "text-anchor": "middle", fill: "var(--ink)", "font-family": "var(--font-mono)", "font-size": 11 }, a.length > 18 ? a.slice(0, 17) + "…" : a));
+    }
+    return el("div", { class: "panel" },
+      el("div", { class: "panel-head" },
+        el("h2", { class: "panel-title" }, "Module Area Dependency Map"),
+        el("span", { class: "panel-sub" }, "Thicker edges indicate higher cross-module import coupling")
+      ),
+      el("div", { class: "graph-box" }, svg)
+    );
+  }
+
+  /* View 7: Docs Vault */
+  function renderDocs() {
+    const docs = DATA.documents || [];
+    const types = ["all", ...new Set(docs.map((d) => d.type || "markdown"))].sort();
+    const filtered = docs.filter((d) => {
+      if (state.docsType !== "all" && (d.type || "markdown") !== state.docsType) return false;
+      if (state.docsQuery && !(d.path + " " + (d.title || "") + " " + (d.type || "")).toLowerCase().includes(state.docsQuery.toLowerCase())) return false;
+      return true;
+    });
+
+    const root = el("div");
+    root.appendChild(el("div", { class: "view-header" },
+      el("div", null,
+        el("h1", null, "Project Docs Vault"),
+        el("p", null, "Read PRDs, Architecture, DESIGN.md, Data Models, Threat Models, ADRs, and Context without digging through folders.")
+      )
+    ));
+
+    const panel = el("div", { class: "panel" },
+      el("div", { class: "toolbar" },
+        el("input", {
+          type: "search",
+          class: "input",
+          placeholder: "Search docs by title or path...",
+          value: state.docsQuery,
+          oninput: (ev) => { state.docsQuery = ev.target.value; render(); },
+        }),
+        el("select", {
+          class: "select",
+          "aria-label": "Filter document type",
+          onchange: (ev) => { state.docsType = ev.target.value; render(); },
+        }, types.map((t) => el("option", { value: t, selected: state.docsType === t }, t === "all" ? "All types" : t)))
+      )
+    );
+
+    if (!filtered.length) {
+      panel.appendChild(el("div", { class: "empty" }, docs.length ? "No documents match your filter." : "No bundled documents (either none exist yet or dashboard was built with --no-docs)."));
+    } else {
+      panel.appendChild(el("div", { class: "grid-3" }, filtered.map((d) => el("div", {
+        class: "row-card",
+        style: "cursor:pointer;flex-direction:column",
+        onclick: () => openDocDrawer(d.path),
+      },
+        el("div", { class: "row-title" }, d.title || d.path),
+        el("div", { class: "panel-sub mono", style: "word-break:break-all" }, d.path),
+        el("div", { class: "row-meta" },
+          d.type ? pill(d.type, "accent") : null,
+          d.status ? pill(d.status) : null,
+          d.stale ? pill("stale", "warn") : null
+        )
+      ))));
+    }
+    root.appendChild(panel);
+    return root;
+  }
+
+  function render() {
+    renderTopbar();
+    renderNav();
+    const main = document.getElementById("main-view");
+    const views = {
+      overview: renderOverview,
+      tasks: renderTasks,
+      build: renderBuild,
+      issues: renderIssues,
+      decisions: renderDecisions,
+      quality: renderQuality,
+      codebase: renderCodebase,
+      docs: renderDocs,
+    };
+    main.replaceChildren((views[activeTab] || renderOverview)());
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>

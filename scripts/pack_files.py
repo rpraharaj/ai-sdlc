@@ -27,6 +27,7 @@ MINIMAL_SKILLS = frozenset({
     "cut-release",
     "project-memory",
     "pack-doctor",
+    "command-center",
     "commit",
 })
 

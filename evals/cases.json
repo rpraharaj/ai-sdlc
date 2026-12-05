@@ -373,5 +373,17 @@
       "stack_boundaries",
       "low-CVE"
     ]
+  },
+  {
+    "id": "command-center-enforces-cache-only-zero-secrets-and-no-invented-metrics",
+    "skill": "command-center",
+    "assert": "skill_contains",
+    "needles": [
+      ".agents/cache/command-center.html",
+      "Do not commit",
+      "Never invent metrics",
+      "No secrets",
+      "dashboard-guide.md"
+    ]
   }
 ]

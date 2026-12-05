@@ -74,6 +74,8 @@ Once installed, you never need to invoke internal skill names or scripts. Just t
 | *"Let's build the next feature"* | Picks the next unblocked task (`work_graph.py next`), loads only its relevant subgraph, writes tests first, and implements cleanly (`implement-change` → `write-tests`) |
 | *"Review this and tell me if it's ready to merge"* | Runs your repo's real lint/typecheck/test commands, checks guarded acceptance tests (`acceptance_guard.py`), scans for secrets, and shows real output (`review-change` → `ready-to-merge`) |
 | *"Something is broken"* | Builds a minimal reproduction first, tests hypotheses, fixes the shared cause, and stops to escalate after 3 failed attempts (`debug`) |
+| *"Where did we leave off?" / "Show build, bug, or decision logs"* | Fuses live Git commits (including non-AI teammates), dirty WIP, upstream sync warnings, checkpoints, open bugs/issues/questions, and active decisions with zero merge conflicts (`project-memory`: `memory.py resume` / `log`) |
+| *"Open my Command Center / visualize repo progress"* | Builds a single-file, offline-ready HTML dashboard at `.agents/cache/command-center.html` (gitignored) showing the 7-stage SDLC pipeline, Kanban + task DAG, traceability matrix, build logs, bugs, decisions, quality gates, `shortcut:` debt, codebase map, and built-in Markdown docs reader (`command-center`) |
 | *"Help me deploy this to production"* | Wires minimal CI/CD if missing, writes release notes and a spoken rollback sentence, verifies a clean release candidate, and pauses for your go/no-go (`setup-ci-cd` → `release-train`) |
 
 ---
@@ -103,7 +105,7 @@ When you're ready to turn your decisions into a repository, [`shape-idea`](skill
    - Run `git status --short` inside the `ai-sdlc` checkout. If the user downloaded a GitHub ZIP (no `.git` folder), explain in one plain sentence and clone a clean copy of `https://github.com/rpraharaj/ai-sdlc.git` into a temporary/sibling folder instead.
    - Verify the source checkout with `python3 scripts/check-pack.py --structure-only`.
 3. **Choose the right `--preset` and `--adapter` for the user:**
-   - Default to **`--preset starter --navigation`** (30 skills covering Idea → Production, `DESIGN.md`, logical data modeling, Brownfield Onboarding, and `pack-doctor` with lean prompt overhead). Use `--preset minimal` (19 skills) for minimum token overhead, `--preset engineering` (47 skills) for larger eng/QA teams, or `--preset full` (74 skills) for multi-role enterprise programs.
+   - Default to **`--preset starter --navigation`** (31 skills covering Idea → Production, `DESIGN.md`, logical data modeling, Brownfield Onboarding, visual `command-center`, and `pack-doctor` with lean prompt overhead). Use `--preset minimal` (20 skills) for minimum token overhead, `--preset engineering` (48 skills) for larger eng/QA teams, or `--preset full` (75 skills) for multi-role enterprise programs.
    - Pass **`--adapter <client>`** matching the current coding tool (`antigravity`, `claude`, `codex`, `copilot`, `cursor`, `gemini`, or `kiro`). Never copy or edit `SKILL.md` bodies into vendor folders.
 4. **Preview first (dry run), confirm, install, and handle pre-existing `AGENTS.md`:**
    - Run: `python3 scripts/install-pack.py "<product_repo>" --preset starter --navigation --adapter <client>`

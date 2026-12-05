@@ -38,7 +38,7 @@ Infer the right depth from the user's scope and confirm in one plain-English lin
 1. Skill: `shape-idea`
    Agent profile: `shaper`
    Stop if: the user has not accepted the smallest useful outcome or a blocking unknown needs discovery first
-2. Skill: `setup-context`
+2. Skill: `setup-context` (then refresh the visual dashboard with `command-center` so the owner can track progress visually at `.agents/cache/command-center.html`)
    Agent profile: `planner`
    Stop if: governance mode (`solo-small-team` vs `enterprise-multi-role`), decision owners, or environment policy are still unassigned
 3. Skill: `write-prd` (skip only for a tiny single-behavior tool that goes straight to `shape-work`)
