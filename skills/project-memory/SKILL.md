@@ -7,7 +7,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.1.0"
+  version: "0.2.0"
   stage: "70-govern"
 ---
 
@@ -37,7 +37,7 @@ Keep the project's decision and delivery history available to the next session. 
 ## Procedure
 
 1. From the product root, use the shipped helper `python3 .agents/skills/project-memory/scripts/memory.py`. Read [references/record-template.md](references/record-template.md) for the exact commands and record fields.
-2. Before work, retrieve `context` using the work ID or relevant file. Pass the known base revision if reviewing a branch. Inspect changed files with no matching capture, unresolved links, and conflicts. Reuse the existing tracker or task ID. Allocate a local `work:` ID only when the change has no existing work identity. A read-only session can retrieve through the helper if its profile allows it, or inspect the recorded docs and handoff directly.
+2. Before work, retrieve `context` using the work ID or relevant file. Pass the known base revision if reviewing a branch. Inspect changed files with no matching capture, unresolved links, and conflicts. Follow up on unverified requirements in the program's named source. Reuse the existing tracker or task ID. Allocate a local `work:` ID only when the change has no existing work identity. A read-only session can retrieve through the helper if its profile allows it, or inspect the recorded docs and handoff directly.
 3. At a meaningful checkpoint, capture the accepted answer, decision, document, task, fix, or handoff. Supply existing artifact IDs and explicit semantic links. Allocate missing document or requirement IDs only when they will be referenced, and preserve them when the document moves. Use Git for changed paths. Record the paths whose current contents the event describes. Save the record with the work in the normal product diff and review flow.
 4. For an authorized existing test command, use `test` with its work ID, case ID, environment, and applicable requirement or defect IDs. Each attempt records its checkout, exit code, and status. For GitHub PR review, read existing check runs with `context --base BASE --github OWNER/REPO WORK_ID` when the authenticated read connection is available. This attaches observed checks to their commit. Trace specific acceptance checks separately in the existing Ready report.
 5. At handoff and review, repeat `context` or `check` for the current revision. If code changed after verification, record the earlier run as historical and run the required checks again under the work's normal test and approval policy. If interrupted, use the observed unlinked paths and existing checkpoints to resume. If writing is unavailable, hand off a proposed record and state where persistence is pending.

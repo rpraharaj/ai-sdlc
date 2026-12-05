@@ -140,6 +140,46 @@ class ProjectMemoryTests(unittest.TestCase):
         self.write("docs/booking.md", "# Duplicate\n")
         self.assertIn("doc:booking", json.loads(self.memory("check", status=1).stdout)["artifact_conflicts"])
 
+    def test_requirement_table_reports_removed_id_at_the_current_checkout(self):
+        path = "docs/booking.md"
+        first, second = "req:booking#R-1", "req:booking#R-9"
+        table = "## Functional requirements\n\n| Id | Statement |\n| --- | --- |\n| R-1 | See R-9 and `<!--`. |\n"
+        example = "\n```md\n## R-9 Example\n```\n\n<!--\n## R-9 Draft\n-->\n"
+        self.write(path, table + "| `R-9` | Confirm booking. |\n" + example)
+        self.capture("document", "Record booking requirements.",
+                     artifacts=[{"id": first, "path": path}, {"id": second, "path": path, "anchor": "R-9"}],
+                     links=[{"from": "test:booking.confirm", "relation": "verifies", "to": second}])
+        self.memory("check")
+        self.assertEqual(self.context()["by_id"][second]["state"], "found")
+
+        self.write(path, table + example)
+        check = json.loads(self.memory("check", status=1).stdout)
+        self.assertEqual(check["missing_references"], [second])
+        self.assertEqual(check["diagnostics"], [f"missing requirement {second} in {path} (expected R-9)"])
+        view = self.context()
+        self.assertEqual(view["by_id"][first]["state"], "found")
+        self.assertEqual(view["by_id"][second]["state"], "missing")
+
+    def test_requirement_headings_and_unverified_references(self):
+        path = "docs/booking.md"
+        self.write(path, "# Booking\n\n## R-10: Confirm booking\n")
+        self.write("docs/external.md", "# External requirements\n\nR-7 is owned by the tracker.\n")
+        self.capture("document", "Record available requirement locations.", artifacts=[
+            {"id": "req:booking#R-10", "path": path},
+            {"id": "req:booking#R-1", "path": path, "anchor": "R-10"},
+            {"id": "req:opaque", "path": path, "anchor": "R-10"},
+            {"id": "req:external#R-7", "path": "docs/external.md"},
+        ], links=[{"from": "test:booking.confirm", "relation": "verifies", "to": "req:tracker#R-10"}])
+        check = json.loads(self.memory("check", status=1).stdout)
+        self.assertEqual(check["missing_references"], ["req:booking#R-1"])
+        self.assertEqual(check["unverified_requirements"], ["req:external#R-7", "req:tracker#R-10"])
+        view = self.context()["by_id"]
+        self.assertEqual(view["req:booking#R-10"]["state"], "found")
+        self.assertEqual(view["req:opaque"]["state"], "found")
+        self.assertEqual(view["req:external#R-7"]["state"], "unverified")
+        self.write(path, "# Booking\n\n## R-1 Reopen booking\n\n## R-10 Confirm booking\n")
+        self.memory("check")
+
     def test_citing_a_document_exposes_later_changes_without_claiming_to_write_it(self):
         record = self.capture("decision", "Use guest checkout.", topic="login", status="accepted",
                               source="file:docs/booking.md")

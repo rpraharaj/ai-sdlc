@@ -13,6 +13,7 @@ import sys
 import tempfile
 import uuid
 from collections import defaultdict
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
@@ -25,6 +26,12 @@ RELATIONS = {"informs", "constrains", "implements", "verifies", "fixes", "depend
              "relates_to", "supersedes", "contains", "produced", "affects", "runs", "checks", "based_on"}
 EVENT_ID = re.compile(r"event:[0-9a-f]{64}")
 REF = re.compile(r"[a-z][a-z0-9-]*:[^\s\x00-\x1f]+")
+REQUIREMENT_ID = re.compile(r"R-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*")
+REQUIREMENT_TABLE = re.compile(r"^ {0,3}\|\s*id\s*\|\s*statement\s*\|", re.IGNORECASE)
+TABLE_SEPARATOR = re.compile(r"^ {0,3}\|(?:[ \t]*:?-+:?[ \t]*\|){2,}[ \t]*$")
+TABLE_FIRST_CELL = re.compile(r"^ {0,3}\|([^|]*)\|")
+MARKDOWN_HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+([^\s:]+)")
+MARKDOWN_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 
 def git(root: Path, *args: str, allow_missing: bool = False) -> bytes:
@@ -300,6 +307,60 @@ def evidence(record: dict, state: dict) -> str:
     return record["data"]["result"]
 
 
+def markdown_lines(contents: str) -> Iterator[str]:
+    """Skip fenced blocks and standalone HTML comments, preserving breaks."""
+    fence = ""
+    in_comment = False
+    for line in contents.splitlines():
+        if in_comment:
+            in_comment = "-->" not in line
+            yield ""
+            continue
+        marker = MARKDOWN_FENCE.match(line)
+        if fence:
+            if marker and marker[1].startswith(fence) and not marker[2].strip():
+                fence = ""
+            yield ""
+        elif marker:
+            fence = marker[1]
+            yield ""
+        elif line.lstrip().startswith("<!--"):
+            in_comment = "-->" not in line
+            yield ""
+        else:
+            yield line
+
+
+def markdown_requirement_ids(path: Path) -> set[str] | None:
+    """Read local IDs from the pack's requirements table or ID-led headings."""
+    if path.suffix.lower() not in {".md", ".markdown"} or path.is_symlink():
+        return None
+    try:
+        if path.resolve() != path:
+            return None
+        lines = list(markdown_lines(path.read_text(encoding="utf-8-sig")))
+    except (OSError, UnicodeError):
+        return None
+    ids = set()
+    found_table = in_table = False
+    for index, line in enumerate(lines):
+        heading = MARKDOWN_HEADING.match(line)
+        if heading:
+            local_id = heading[1].strip("`")
+            if REQUIREMENT_ID.fullmatch(local_id):
+                ids.add(local_id)
+        cell = TABLE_FIRST_CELL.match(line)
+        if REQUIREMENT_TABLE.match(line) and index + 1 < len(lines) and TABLE_SEPARATOR.fullmatch(lines[index + 1]):
+            found_table = in_table = True
+        elif in_table and cell:
+            local_id = cell[1].strip().strip("`")
+            if REQUIREMENT_ID.fullmatch(local_id):
+                ids.add(local_id)
+        else:
+            in_table = False
+    return ids if found_table or ids else None
+
+
 def project_view(root: Path, state: dict, records: list[dict], checks: list[dict]) -> dict:
     nodes: dict[str, dict] = {}
     edges = []
@@ -396,6 +457,26 @@ def project_view(root: Path, state: dict, records: list[dict], checks: list[dict
             node(identity, state="ambiguous")
         else:
             node(identity, state="missing")
+    ids_by_path: dict[str, set[str] | None] = {}
+    for identity, details in nodes.items():
+        if not identity.startswith("req:") or details.get("state") in {"missing", "ambiguous"}:
+            continue
+        locator = details.get("locator", {})
+        local_id = identity.partition("#")[2] or locator.get("anchor", "")
+        if not locator or not REQUIREMENT_ID.fullmatch(local_id):
+            node(identity, state="unverified")
+            continue
+        path = locator["path"]
+        if path not in ids_by_path:
+            ids_by_path[path] = markdown_requirement_ids(root / path)
+        ids = ids_by_path[path]
+        if ids is None:
+            node(identity, state="unverified")
+        elif local_id not in ids:
+            node(identity, state="missing")
+            diagnostics.append(f"missing requirement {identity} in {path} (expected {local_id})")
+        else:
+            node(identity, state="found")
     if state["head"]:
         commit = f"commit:{state['head']}"
         node(commit, state="committed-head")
@@ -408,6 +489,8 @@ def project_view(root: Path, state: dict, records: list[dict], checks: list[dict
     return {"nodes": list(nodes.values()), "edges": edges, "unlinked_changes": unlinked,
             "decision_conflicts": conflicts, "artifact_conflicts": artifact_conflicts,
             "missing_references": sorted(ref for ref, item in nodes.items() if item.get("state") == "missing"),
+            "unverified_requirements": sorted(ref for ref, item in nodes.items()
+                                              if ref.startswith("req:") and item.get("state") == "unverified"),
             "diagnostics": sorted(set(diagnostics))}
 
 

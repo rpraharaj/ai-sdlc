@@ -9,7 +9,7 @@ Run the helper from the product repo root. Commands below use `memory.py` as sho
 | `capture -` | Save one reviewed JSON object from stdin. `capture PATH` also reads a file. Prefer stdin so scratch input does not become a project file. |
 | `test --work WORK --case TEST --covers REQ --label LABEL --environment ENV -- COMMAND ARGS` | Execute the existing test without a shell and record the result. Repeat `--covers` for more references or omit it for a general check. Use `--directory` for a repo-relative command working directory and `--evidence` to link an existing output location. Test output goes to the caller. Keep the recorded label free of secrets. |
 | `graph QUERY --format mermaid` | Render related nodes as Mermaid. JSON is the default and carries evidence and diagnostics. Omit the query for the full graph. |
-| `check --base BASE` | Reconcile the workspace and validate records and references. Reports unlinked edits and missing paths. Exits nonzero for invalid records, unresolved event references, decision conflicts, or ambiguous artifact paths. |
+| `check --base BASE` | Reconcile the workspace and validate records and references. Reports unlinked edits, missing paths, and unverified requirements. Exits nonzero for invalid records, unresolved event references, missing requirement IDs in supported local files, decision conflicts, or ambiguous artifact paths. |
 | `context WORK --base BASE --github OWNER/REPO` | Include read-only GitHub check runs for the current HEAD via an existing authenticated `gh` session. Omit `--github` when working offline or on another forge. |
 
 Example implementation capture:
@@ -31,6 +31,8 @@ Example implementation capture:
 ```
 
 Use `work:`, `issue:`, or `task:` for the work reference. Other typed references include `doc:`, `req:`, `test:`, `commit:`, and `file:` followed by the exact repo-relative path. Reuse an existing requirement's local ID in its document namespace. The optional anchor is a locator for the reader. Preserve the logical ID when recording a moved file.
+
+Requirement lookup uses the local `R-…` ID after `#`, or an `R-…` anchor for a requirement ID with no `#`. With one local Markdown locator, the helper checks the current file for the ID in the requirements table or at the start of a heading. `found` confirms the ID is present. `missing` in a supported format produces a diagnostic with the source path. A locator or format the helper cannot inspect appears in `unverified_requirements` for manual source lookup. Read the requirement and its test evidence when assessing coverage.
 
 Capture kinds are `answer`, `decision`, `question`, `document`, `task`, `implementation`, `issue`, `fix`, `review`, `release`, and `checkpoint`. A decision also takes `topic` and `status` (`proposed` or `accepted`). An accepted decision needs a source, such as the approved artifact or a durable summary of the user's choice in the idea brief. For a replacement, set `supersedes` to the IDs of the accepted records it replaces on that topic. Review the program's actual approval evidence separately. Use `informs`, `constrains`, `implements`, `verifies`, `fixes`, `depends_on`, or `relates_to` where supported by evidence.
 
