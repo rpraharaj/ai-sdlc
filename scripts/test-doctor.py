@@ -613,5 +613,49 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(report["items"], [])
 
 
+    def test_closeout_reports_spec_status_drift_and_trace_warnings_strict_vs_default(self) -> None:
+        self.install_memory_helpers()
+        (self.repo / "docs/requirements").mkdir(parents=True)
+        (self.repo / "docs/tasks").mkdir(parents=True)
+        (self.repo / "tests").mkdir(parents=True)
+        (self.repo / "docs/requirements/app.md").write_text(
+            "---\ntype: requirements\ntitle: \"App\"\ndescription: \"Reqs.\"\nstatus: draft\n---\n\n"
+            "| Id | Statement | Priority |\n| --- | --- | --- |\n| R-1 | Save a note | Must |\n",
+            encoding="utf-8",
+        )
+        (self.repo / "docs/tasks/TASK-APP-01.md").write_text(
+            "---\ntype: task\ntitle: \"Notes\"\nstatus: draft\nx-sdlc-id: \"TASK-APP-01\"\n"
+            "x-sdlc-task-status: \"done\"\nx-sdlc-covers: [R-1, R-999]\nx-sdlc-evidence: [\"commit abc1234; tests pass\"]\n---\n# Notes\n",
+            encoding="utf-8",
+        )
+        (self.repo / "tests/test_notes.py").write_text("def test_r1():\n    # [R-1]\n    assert True\n", encoding="utf-8")
+        self.git("add", ".")
+        self.git("commit", "-m", "Finish slice")
+        for record in (
+            {"kind": "checkpoint", "work": "work:app", "summary": "Closed", "status": "ready_for_review",
+             "next_step": "Done", "evidence": ["tests pass"]},
+            {"kind": "review", "work": "work:app", "summary": "ready-to-merge: Ready"},
+        ):
+            proc = subprocess.run(
+                [sys.executable, str(self.repo / ".agents/skills/project-memory/scripts/memory.py"), "capture", "-"],
+                cwd=self.repo, input=json.dumps(record), capture_output=True, text=True, timeout=20, env=FIXTURE_ENV,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+        # Default mode: clean exit 0, but SPEC_STATUS_DRIFT and TRACE_WARNINGS appear in notes
+        code, report = self.run_doctor("closeout")
+        self.assertEqual(code, 0, report)
+        note_ids = {n["id"] for n in report["notes"]}
+        self.assertIn("SPEC_STATUS_DRIFT", note_ids, report)
+        self.assertIn("TRACE_WARNINGS", note_ids, report)
+
+        # Strict mode: promoted to blocking items (exit 1)
+        code_s, report_s = self.run_doctor("closeout", "--strict")
+        self.assertEqual(code_s, 1, report_s)
+        item_ids = {i["id"] for i in report_s["items"]}
+        self.assertIn("SPEC_STATUS_DRIFT", item_ids, report_s)
+        self.assertIn("TRACE_WARNINGS", item_ids, report_s)
+
+
 if __name__ == "__main__":
     unittest.main()

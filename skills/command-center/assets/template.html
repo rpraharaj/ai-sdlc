@@ -1995,6 +1995,7 @@ dialog.palette[open] { display: flex; flex-direction: column; animation: palette
             pill(verified + " verified", "ok"),
             pill(coveredOnly + " in progress", "info"),
             pill(uncovered + " uncovered", uncovered ? "warn" : "muted"),
+            (cov.deferred && cov.deferred.length) ? pill(cov.deferred.length + " deferred", "info") : null,
             (cov.withdrawn && cov.withdrawn.length) ? pill(cov.withdrawn.length + " withdrawn", "muted") : null
           )
         ),
@@ -2011,7 +2012,7 @@ dialog.palette[open] { display: flex; flex-direction: column; animation: palette
                 el("td", { class: "mono" }, r.id),
                 el("td", null, r.source ? el("button", { type: "button", class: "btn btn-xs mono", onclick: () => openDocDrawer(r.source) }, r.source) : "-"),
                 el("td", { class: "mono" }, (r.covered_by || []).join(", ") || "-"),
-                el("td", null, r.verified ? pill("verified", "ok") : (r.covered ? pill("covered", "info") : (r.status === "outline" ? pill("outline", "info") : pill("uncovered", "warn"))))
+                el("td", null, r.status === "deferred" ? pill("deferred", "info") : (r.verified ? pill("verified", "ok") : (r.covered ? pill("covered", "info") : (r.status === "outline" ? pill("outline", "info") : pill("uncovered", "warn")))))
               )))
             )
           )
