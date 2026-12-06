@@ -23,9 +23,9 @@ Why or how is still open — `shape-initiative` or `design-initiative`. Do not s
 
 ## Steps
 
-1. Skill: `shape-work` if the task is still loose
+1. Skill: `shape-work` if the task is still loose (verify Definition of Ready in `context/definition-of-done.md` and confirm no blocking open `D-*` decisions)
    Agent profile: `planner`
-   Stop if: acceptance checks cannot be written
+   Stop if: acceptance checks cannot be written or blocking `D-*` decisions remain open
 2. Skill: `create-mockup` if the slice adds a new screen or UI element and the owner wants an HTML mockup or variant preview first
    Agent profile: `planner`
 3. Skill: `implement-change`
@@ -45,10 +45,11 @@ Why or how is still open — `shape-initiative` or `design-initiative`. Do not s
 8. **Human gate:** Author + reviewer accept the reviewed revision; record evidence in the approval home named by `context/decision-rights.md`. Resolve blocking findings before the gate.
 9. Skill: `ready-to-merge`
    Agent profile: `verifier`
+   Note: run `acceptance_guard.py pending-summary`, `work_graph.py coverage` (with `--strict` / `--junit` when configured), and triage any gap as `fix now`, `defer`, `withdraw`, or `accept`
    Stop if: any required check is failed, unknown, or not run without an authorized revision-bound waiver; rerun affected checks and approvals after edits
-10. Skill: `pack-doctor` (slice close-out: `doctor.py closeout`)
+10. Skill: `pack-doctor` (slice close-out: `doctor.py closeout [--strict]`)
     Agent profile: `verifier`
-    Note: mark finished tasks with `work_graph.py mark <TASK-ID> --status done --evidence "<sha>: <check output>"`, capture a project-memory `checkpoint` and `implementation` record, sync `project-wiki` capability status, and update any `type: evaluation` run log; repeat until `closeout` prints `clean`
+    Note: mark finished tasks with `work_graph.py mark <TASK-ID> --status done --evidence "<sha>: <check output>"` (verifying cited Git SHAs), capture a project-memory `checkpoint` and `implementation` record, sync `project-wiki` capability status, and update any `type: evaluation` run log; repeat until `closeout` prints `clean`
     Stop if: `closeout` still lists items and no human recorded why they stay open
 
 ## Failure

@@ -59,16 +59,16 @@ If the chosen tier needs a skill that the installed preset leaves out, say so be
 8. Skill: `write-data-model` (when the product persists domain entities — produces `docs/data/logical-model.md` with ERD, tenancy, state machines, indexes, and caching; skip for stateless tools)
    Agent profile: `planner`
    Stop if: multi-tenancy or owning datastore is undecided
-9. Skill: `write-design` (plus `write-architecture`, `record-decision`, integration contracts, living `docs/security/threat-model.md`, and `write-nfr` performance budgets for Tier L; optional for a single-slice Tier S MVP)
+9. Skill: `write-design` (plus `write-architecture`, `record-decision`, integration contracts + `docs/contracts/error-codes.md`, living `docs/security/threat-model.md` + `docs/security/audits/`, `docs/testing/test-world.md`, and `write-nfr` / `docs/testing/perf-baseline.md` for Tier M/L; optional for a single-slice Tier S MVP)
    Agent profile: `planner`
    Stop if: product why is still open
 10. **Human gate:** Owner / architect approves the approach, visual/data direction, and stack choice per `context/decision-rights.md`. Flip each approved artifact (requirements, `DESIGN.md`, logical model, design) to `status: stable` with a `verified` entry and an approval-home row, as in step 4.
 11. Skill: `start-project` (also offers `docs/engineering/dev-guidelines.md` for Tier M/L repos)
     Agent profile: `implementer`
     Stop if: the user has not chosen the stack
-12. Skill: `write-dev-tasks` (use `shape-work` instead when there is only one slice)
+12. Skill: `write-dev-tasks` (use `shape-work` instead when there is only one slice; follow skeleton → contract → implement → QA sequence, set `x-sdlc-qa-required` + gate task and optional `x-sdlc-phase` for multi-phase releases, and record blocking `D-*` decisions)
     Agent profile: `planner`
-    Stop if: tasks lack yes/no acceptance checks
+    Stop if: tasks lack yes/no acceptance checks or fail Definition of Ready
 13. Skill: `implement-change` (repeat per slice with `write-tests`, `verify-ui` if UI, `review-change`, `ready-to-merge`, and automatic `project-wiki` capability sync flipping `Planned` → `Beta / Flagged` → `Live` — or follow `deliver-slice`). Every slice ends with `doctor.py closeout` printing `clean`; new screens or rules found mid-build go back through `shape-work`'s baseline-delta check.
     Agent profile: `implementer`
     Stop if: checks are claimed passing without command output

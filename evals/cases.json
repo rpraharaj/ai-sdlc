@@ -456,5 +456,14 @@
   {"id":"pack-doctor-documents-slice-closeout","skill":"pack-doctor","assert":"skill_contains","needles":["doctor.py closeout","MUST_NOT_TESTED","MEMORY_STALE","clean"]},
   {"id":"task-batch-good-is-labeled","fixture":"evals/fixtures/task-batch-good.md","assert":"file_contains","needles":["type: task-batch","<!-- eval-pass: tracked-task-batch -->","- **Evidence:** commit"]},
   {"id":"task-batch-untracked-is-labeled","fixture":"evals/fixtures/task-batch-untracked.md","assert":"file_contains","needles":["<!-- eval-fail: invented-frontmatter -->","<!-- eval-fail: done-without-evidence -->","status: active"]},
-  {"id":"task-batch-untracked-must-not-look-good","fixture":"evals/fixtures/task-batch-untracked.md","assert":"file_lacks","needles":["type: task-batch","<!-- eval-pass"]}
+  {"id":"task-batch-untracked-must-not-look-good","fixture":"evals/fixtures/task-batch-untracked.md","assert":"file_lacks","needles":["type: task-batch","<!-- eval-pass"]},
+  {"id":"shape-work-checks-definition-of-ready","skill":"shape-work","assert":"skill_contains","needles":["Definition of ready","context/definition-of-done.md","D-*"]},
+  {"id":"write-dev-tasks-enforces-dor-sequence-gates-and-open-decisions","skill":"write-dev-tasks","assert":"skill_contains","needles":["Definition of ready","skeleton","x-sdlc-qa-required","gate-task-template.md","Open decisions","x-sdlc-phase"]},
+  {"id":"write-tests-documents-pending-recipes-and-test-world","skill":"write-tests","assert":"skill_contains","needles":["Pending-test recipes","pending-summary","test-world-template.md","docs/testing/test-world.md"]},
+  {"id":"ready-to-merge-documents-pending-summary-and-gap-triage","skill":"ready-to-merge","assert":"skill_contains","needles":["pending-summary","fix now","defer","withdraw","accept"]},
+  {"id":"security-pass-documents-audits-and-threat-links","skill":"security-pass","assert":"skill_contains","needles":["docs/security/audits/","x-sdlc-threats","7-day minimum dependency publication age","license_exceptions"]},
+  {"id":"pack-doctor-documents-strict-closeout-and-license-expiry","skill":"pack-doctor","assert":"skill_contains","needles":["SPEC_STATUS_DRIFT","TRACE_WARNINGS","REVIEW_LOOP_LIMIT","LICENSE_EXCEPTION_EXPIRED","not configured"]},
+  {"id":"requirements-qualified-good-is-labeled","fixture":"evals/fixtures/requirements-qualified-good.md","assert":"file_contains","needles":["<!-- eval-pass: qualified-requirements -->","R-AUTH-001","@SC-AUTH-01","BR-AUTH-01","@deferred","Withdrawn requirements"]},
+  {"id":"requirements-qualified-bad-is-labeled","fixture":"evals/fixtures/requirements-qualified-bad.md","assert":"file_contains","needles":["<!-- eval-fail: duplicate-and-reused-withdrawn-id -->","x-sdlc-strict: true","Duplicate active ID","Reused withdrawn ID"]},
+  {"id":"requirements-qualified-bad-must-not-look-good","fixture":"evals/fixtures/requirements-qualified-bad.md","assert":"file_lacks","needles":["<!-- eval-pass"]}
 ]
