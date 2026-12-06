@@ -273,6 +273,16 @@ class TierLTests(unittest.TestCase):
         val = self.helper_json(WORK_GRAPH, "validate", "--json")
         self.assertFalse(any("no QA or gate task" in w for w in val["warnings"]), val["warnings"])
 
+    def test_prd_acceptance_covered_line_and_header_row_count_as_traces(self) -> None:
+        self.build("M")
+        text = (self.root / "docs/requirements/registers.md").read_text(encoding="utf-8")
+        self.write("docs/requirements/registers.md", text.replace(
+            "# Requirements: Registers\n", "# Requirements: Registers\n\n- **PRD acceptance covered:** AC-03\n"))
+        self.assertEqual(self.helper_json(WORK_GRAPH, "coverage", "--compact")["prd_acceptance"]["uncovered"], [])
+        self.write("docs/requirements/registers.md", text.replace(
+            "# Requirements: Registers\n", "# Requirements: Registers\n\n| | |\n|---|---|\n| **PRD ACs covered** | AC-03 |\n"))
+        self.assertEqual(self.helper_json(WORK_GRAPH, "coverage", "--compact")["prd_acceptance"]["uncovered"], [])
+
     def test_index_doc_is_generated_between_markers_and_idempotent(self) -> None:
         self.build("M")
         self.write("docs/index.md", "---\ntype: index\ntitle: \"Index\"\ndescription: \"Fixture.\"\nstatus: draft\n---\n\n# Index\n")

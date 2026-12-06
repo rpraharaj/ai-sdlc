@@ -81,6 +81,14 @@ flowchart LR
 
 <third parties, auth, payments — or none>
 
+## Technology stack
+
+One row per layer the system actually has. Pinned versions, `license_policy`, and registries stay in `context/resources.yaml` (`stack_boundaries`, `package_registries`, `license_exceptions`); link them here instead of copying. Each choice that is expensive to reverse points at an ADR.
+
+| Layer | Choice | Version policy (`pinned` / `latest-lts` / `latest-stable`) | Licence | Why (vs. the main alternative) | ADR |
+| --- | --- | --- | --- | --- | --- |
+| <runtime / framework / datastore / queue / hosting> | | | | | <`docs/adr/NNNN-…` or none> |
+
 ## Architectural invariants and fitness functions
 
 Rules that CI or architecture tests must enforce (for example: no cross-module DB joins, no circular package imports, API-only module boundaries — or `n/a`).

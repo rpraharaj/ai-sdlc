@@ -10,7 +10,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.1.0"
+  version: "0.2.0"
   stage: "30-design"
 ---
 
@@ -58,6 +58,7 @@ Use [project memory](../project-memory/SKILL.md) to check prior data decisions a
    - State machines & legal transitions (preventing invalid status mutations in backend code)
    - Access patterns, indexes, caching keys/TTL/invalidation, and event/outbox projections
    - Sensitivity, PII masking, encryption-at-rest/in-transit, and retention/deletion rules (cross-linked to `classify-data` when present)
+   - Conventions shared by all entities, the history/versioning pattern per aggregate, volume and growth (owner-given numbers or `unknown`), and backup/restore pointers — the data-architecture rules that every migration follows
 4. Save to `docs/data/logical-model.md`, verify it is linked in `docs/index.md` and `context/resources.yaml` (`datastores`), validate with `work_graph.py validate`, and capture the link in `project-memory`.
 
 ## Output

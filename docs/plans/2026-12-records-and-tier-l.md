@@ -20,7 +20,7 @@ x-sdlc-id: "PLAN-ADOPT-02"
 
 Keep every heading. Write `n/a` when a section does not apply.
 
-- **Status:** in progress — 8.0, 8a, 8b, and 8c implemented; 8d–8f pending
+- **Status:** in progress — 8.0 and 8a–8d implemented; 8e–8f pending
 - **Date:** 2026-12-06
 - **Follows:** [Phases 0–7](2026-12-adopt-edsure-pcm.md) (implemented)
 - **Scope:** this `ai-sdlc` repository only. `edsure`, `product-catalog-manager` (PCM), and `home-hub` are read-only references. Any testing against them uses clones in `/tmp`. No edsure or PCM content is committed here; fixtures are synthetic and only modelled on their shapes.
@@ -185,7 +185,7 @@ Exit (`scripts/test-tier-l.py`): a synthetic Tier L repo with an uncovered PRD `
 
 1. **Logical model template:** add `Conventions (all entities)`, `History and versioning pattern`, `Volume and growth`, and `Backup and restore` (pointer to the runbook). Note that large models may split conventions into `docs/data/data-architecture.md` (`type: data-model`).
 2. **Architecture template:** add a `Technology stack` section (layer, choice, version policy, licence, why, ADR). Pinned versions and `license_policy` stay in `context/resources.yaml` and are linked, not copied.
-3. **Requirements template:** add an optional `PRD acceptance covered` line so the 8c check has an obvious place to point.
+3. **Requirements template:** add an optional `PRD acceptance covered` line so the 8c check has an obvious place to point; `work_graph.py` counts it, and an edsure-style `| **PRD ACs covered** | … |` header row, as an acceptance trace.
 
 Exit: `check-pack.py` template checks pass; `stable` placeholder rules still apply.
 
