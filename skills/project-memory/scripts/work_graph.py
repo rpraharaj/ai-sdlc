@@ -25,6 +25,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from collections import defaultdict, deque
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlsplit
@@ -68,6 +69,12 @@ TC_TAG_ID_RE = re.compile(r"@(TC-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)\b")
 BR_ID_RE = re.compile(r"^ {0,3}\|\s*(?:~~)?`?(BR-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)`?(?:~~)?\s*\|", re.M)
 WITHDRAWN_HEADING_RE = re.compile(r"^ {0,3}#{2,4}\s+.*withdrawn\b", re.I)
 OUTLINE_HEADING_RE = re.compile(r"^ {0,3}#{2,4}\s+.*outline\b", re.I)
+DEFERRED_HEADING_RE = re.compile(r"^ {0,3}#{2,4}\s+.*deferred\b", re.I)
+DEFERRED_TAG_RE = re.compile(r"@deferred\b", re.I)
+JUNIT_MAX_BYTES = 10 * 1024 * 1024
+JUNIT_UNSAFE_XML_RE = re.compile(r"<!(?:DOCTYPE|ENTITY)\b", re.I)
+COVERAGE_DOC_START = "<!-- ai-sdlc:coverage:start -->"
+COVERAGE_DOC_END = "<!-- ai-sdlc:coverage:end -->"
 ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 LEGACY_DOC_WARNING_LIMIT = 5
 GIT_SHA_RE = re.compile(r"^[0-9a-f]{7,40}$", re.I)
@@ -280,11 +287,12 @@ def parse_requirement_entries(body: str, doc_status: str = "draft", doc_type: st
     """Extract requirement (R-*), scenario (@SC-*), and test-case (TC-*) entries with lifecycle status.
 
     Supports both legacy (`R-1`, `@SC-01`) and qualified (`R-AUTH-001`, `@SC-AUTH-01`, `TC-TASK-01-01`) IDs,
-    plus `outline` and `withdrawn` requirement statuses via doc frontmatter, section headings, table cells, or tags.
+    `outline` and `withdrawn` requirement statuses, and `@deferred` tags/sections.
     """
     entries: list[dict] = []
     in_withdrawn = doc_status == "withdrawn"
     in_outline = doc_status == "outline"
+    in_deferred = False
     in_fence = False
     fence_lang = ""
     fence_char = ""
@@ -310,12 +318,19 @@ def parse_requirement_entries(body: str, doc_status: str = "draft", doc_type: st
             if WITHDRAWN_HEADING_RE.match(line):
                 in_withdrawn = True
                 in_outline = False
+                in_deferred = False
+            elif DEFERRED_HEADING_RE.match(line):
+                in_deferred = True
+                in_withdrawn = doc_status == "withdrawn"
+                in_outline = doc_status == "outline"
             elif OUTLINE_HEADING_RE.match(line):
                 in_outline = True
                 in_withdrawn = doc_status == "withdrawn"
+                in_deferred = False
             else:
                 in_withdrawn = doc_status == "withdrawn"
                 in_outline = doc_status == "outline"
+                in_deferred = False
             continue
 
         if not in_fence:
@@ -331,8 +346,16 @@ def parse_requirement_entries(body: str, doc_status: str = "draft", doc_type: st
                         rstatus = "outline"
                     else:
                         rstatus = "active"
+                    deferred = (
+                        rstatus != "withdrawn"
+                        and (
+                            in_deferred
+                            or bool(DEFERRED_TAG_RE.search(line))
+                            or any(c in {"deferred", "@deferred", "(deferred)", "[deferred]"} for c in cells)
+                        )
+                    )
                     must = any(c == "must" for c in cells)
-                    entries.append({"id": rid, "kind": "R", "status": rstatus, "must": must})
+                    entries.append({"id": rid, "kind": "R", "status": rstatus, "deferred": deferred, "must": must})
             if doc_type in {"requirements", "feature-spec", "prd", "qa"}:
                 tm = TC_TABLE_ID_RE.match(line)
                 if tm:
@@ -345,7 +368,15 @@ def parse_requirement_entries(body: str, doc_status: str = "draft", doc_type: st
                         tstatus = "outline"
                     else:
                         tstatus = "active"
-                    entries.append({"id": tid, "kind": "TC", "status": tstatus, "must": False})
+                    deferred = (
+                        tstatus != "withdrawn"
+                        and (
+                            in_deferred
+                            or bool(DEFERRED_TAG_RE.search(line))
+                            or any(c in {"deferred", "@deferred", "(deferred)", "[deferred]"} for c in cells)
+                        )
+                    )
+                    entries.append({"id": tid, "kind": "TC", "status": tstatus, "deferred": deferred, "must": False})
 
         # Parse @SC-* and @TC-* tags outside non-gherkin code fences (or inside gherkin/plain text)
         if (not in_fence or fence_lang in {"gherkin", "cucumber", ""}) and doc_type in {"requirements", "feature-spec", "prd", "qa"}:
@@ -354,11 +385,12 @@ def parse_requirement_entries(body: str, doc_status: str = "draft", doc_type: st
                 "withdrawn" if (in_withdrawn or "@withdrawn" in low_line)
                 else ("outline" if (in_outline or "@outline" in low_line) else "active")
             )
+            tag_deferred = tag_status != "withdrawn" and (in_deferred or bool(DEFERRED_TAG_RE.search(line)))
             if doc_type in {"requirements", "feature-spec", "prd"}:
                 for sc in SC_ID_RE.findall(line):
-                    entries.append({"id": sc, "kind": "SC", "status": tag_status, "must": False})
+                    entries.append({"id": sc, "kind": "SC", "status": tag_status, "deferred": tag_deferred, "must": False})
             for tc in TC_TAG_ID_RE.findall(line):
-                entries.append({"id": tc, "kind": "TC", "status": tag_status, "must": False})
+                entries.append({"id": tc, "kind": "TC", "status": tag_status, "deferred": tag_deferred, "must": False})
 
     return entries
 TASK_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_-])([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)(?![A-Za-z0-9_-])")
@@ -1130,11 +1162,12 @@ def is_test_file(rel_posix: str) -> bool:
     return Path(name).suffix in TEST_CODE_EXTS and any(p.lower() in TEST_DIR_NAMES for p in parts[:-1])
 
 
-def scan_test_references(root: Path, ids: list[str]) -> dict[str, list[str]]:
-    """Map requirement/scenario IDs to the test files whose source mentions them (e.g. `it("[R-16] ...")`)."""
-    found: dict[str, set[str]] = defaultdict(set)
+def _scan_test_references_split(root: Path, ids: list[str]) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Map requirement/scenario/test-case IDs to active and `@deferred` test files."""
+    active_found: dict[str, set[str]] = defaultdict(set)
+    deferred_found: dict[str, set[str]] = defaultdict(set)
     if not ids or not root.is_dir():
-        return {}
+        return {}, {}
     alternation = "|".join(re.escape(i) for i in sorted(set(ids), key=len, reverse=True))
     id_re = re.compile(r"(?<![A-Za-z0-9_-])(" + alternation + r")(?![A-Za-z0-9_])")
     scanned = 0
@@ -1155,22 +1188,104 @@ def scan_test_references(root: Path, ids: list[str]) -> dict[str, list[str]]:
                 continue
             scanned += 1
             if scanned > TEST_SCAN_FILE_LIMIT:
-                return {k: sorted(v) for k, v in found.items()}
+                return (
+                    {k: sorted(v) for k, v in active_found.items()},
+                    {k: sorted(v) for k, v in deferred_found.items()},
+                )
             try:
                 content = fpath.read_text(encoding="utf-8", errors="replace")[:TEST_SCAN_BYTES_LIMIT]
             except OSError:
                 continue
-            for m in id_re.finditer(content):
-                found[m.group(1)].add(rel_posix)
-    return {k: sorted(v) for k, v in found.items()}
+            prev_deferred = False
+            for line in content.splitlines():
+                line_deferred = bool(DEFERRED_TAG_RE.search(line))
+                if id_re.search(line):
+                    is_def = line_deferred or prev_deferred
+                    for m in id_re.finditer(line):
+                        if is_def:
+                            deferred_found[m.group(1)].add(rel_posix)
+                        else:
+                            active_found[m.group(1)].add(rel_posix)
+                prev_deferred = line_deferred and not line.strip().endswith("}")
+    return (
+        {k: sorted(v) for k, v in active_found.items()},
+        {k: sorted(v) for k, v in deferred_found.items()},
+    )
 
 
-def compute_coverage(bundle: dict, root: Path | None = None) -> dict:
+def scan_test_references(root: Path, ids: list[str]) -> dict[str, list[str]]:
+    """Map requirement/scenario IDs to the test files whose source mentions them (e.g. `it("[R-16] ...")`)."""
+    active_found, _ = _scan_test_references_split(root, ids)
+    return active_found
+
+
+def parse_junit_files(paths: list[Path], known_ids: list[str]) -> dict:
+    """Parse JUnit XML files (with size cap and DOCTYPE/ENTITY rejection) and map outcomes to known IDs."""
+    id_statuses: dict[str, set[str]] = defaultdict(set)
+    alternation = "|".join(re.escape(i) for i in sorted(set(known_ids), key=len, reverse=True)) if known_ids else ""
+    id_re = re.compile(r"(?<![A-Za-z0-9_-])(" + alternation + r")(?![A-Za-z0-9_])") if alternation else None
+    total_cases = passed = failed = skipped = 0
+    file_names: list[str] = []
+
+    for jp in paths:
+        if jp.is_symlink() or not jp.is_file():
+            raise ValueError(f"JUnit XML file not found or not a regular file: {jp}")
+        size = jp.stat().st_size
+        if size > JUNIT_MAX_BYTES:
+            raise ValueError(f"JUnit XML file exceeds {JUNIT_MAX_BYTES // (1024 * 1024)} MiB size cap: {jp} ({size} bytes)")
+        raw = jp.read_text(encoding="utf-8", errors="replace")
+        if JUNIT_UNSAFE_XML_RE.search(raw):
+            raise ValueError(f"JUnit XML rejected (DOCTYPE/ENTITY declarations are forbidden): {jp}")
+        try:
+            root_el = ET.fromstring(raw)
+        except ET.ParseError as exc:
+            raise ValueError(f"invalid JUnit XML in {jp}: {exc}") from exc
+        file_names.append(jp.name)
+        cases = list(root_el.iter("testcase"))
+        for tc in cases:
+            total_cases += 1
+            has_fail = tc.find("failure") is not None or tc.find("error") is not None
+            has_skip = tc.find("skipped") is not None
+            if has_fail:
+                outcome = "failed"
+                failed += 1
+            elif has_skip:
+                outcome = "skipped"
+                skipped += 1
+            else:
+                outcome = "passed"
+                passed += 1
+            if id_re is not None:
+                blob = f"{tc.attrib.get('classname', '')} {tc.attrib.get('name', '')}"
+                for m in id_re.finditer(blob):
+                    id_statuses[m.group(1)].add(outcome)
+
+    resolved: dict[str, str] = {}
+    for eid, outcomes in sorted(id_statuses.items()):
+        if "failed" in outcomes:
+            resolved[eid] = "failed"
+        elif "passed" in outcomes:
+            resolved[eid] = "passed"
+        elif "skipped" in outcomes:
+            resolved[eid] = "skipped"
+
+    return {
+        "files": file_names,
+        "total_cases": total_cases,
+        "passed": passed,
+        "failed": failed,
+        "skipped": skipped,
+        "by_id": resolved,
+    }
+
+
+def compute_coverage(bundle: dict, root: Path | None = None, junit_paths: list[Path] | None = None) -> dict:
     active_sources: dict[str, str] = {}
     item_status: dict[str, str] = {}
     must_ids: set[str] = set()
     withdrawn_ids: set[str] = set()
     outline_ids: set[str] = set()
+    deferred_ids: set[str] = set()
     for rel, doc in sorted(bundle["docs"].items()):
         dtype = doc["meta"].get("type")
         if dtype in {"requirements", "feature-spec", "prd", "qa"}:
@@ -1186,6 +1301,8 @@ def compute_coverage(bundle: dict, root: Path | None = None) -> dict:
                     item_status.setdefault(eid, "outline")
                 else:
                     item_status[eid] = "active"
+                if ent.get("deferred"):
+                    deferred_ids.add(eid)
                 if ent["must"]:
                     must_ids.add(eid)
     # Withdrawn IDs are excluded from active coverage counts and gaps
@@ -1194,24 +1311,36 @@ def compute_coverage(bundle: dict, root: Path | None = None) -> dict:
         item_status.pop(wid, None)
         must_ids.discard(wid)
         outline_ids.discard(wid)
+        deferred_ids.discard(wid)
 
     covered_by: dict[str, list[str]] = defaultdict(list)
     verified_by: dict[str, list[str]] = defaultdict(list)
+    unknown_task_covers: list[dict[str, str]] = []
+    known_declared = set(active_sources) | withdrawn_ids
     for tid, t in sorted(bundle["tasks"].items()):
         if t["status"] == "withdrawn":
             continue
         for item in t["covers"]:
             short = item.rsplit(".", 1)[-1].rsplit("#", 1)[-1]
+            if known_declared and item not in known_declared and short not in known_declared:
+                unknown_task_covers.append({"task": tid, "id": item})
             for key in {item, short}:
                 covered_by[key].append(tid)
                 if t["status"] == "done" and t["evidence"]:
                     verified_by[key].append(tid)
 
     all_ids = sorted(active_sources)
-    tested_in = scan_test_references(root, all_ids) if root is not None else {}
+    if root is not None:
+        tested_in, deferred_tests = _scan_test_references_split(root, all_ids)
+    else:
+        tested_in, deferred_tests = {}, {}
+    junit_data = parse_junit_files(junit_paths, all_ids) if junit_paths else None
+    junit_by_id = junit_data["by_id"] if junit_data else {}
+
     rows = []
     for item in all_ids:
-        row = {
+        is_def = item in deferred_ids or (bool(deferred_tests.get(item)) and not tested_in.get(item))
+        row: dict = {
             "id": item,
             "source": active_sources[item],
             "must": item in must_ids,
@@ -1221,20 +1350,128 @@ def compute_coverage(bundle: dict, root: Path | None = None) -> dict:
         }
         if item_status.get(item) == "outline":
             row["status"] = "outline"
+        if is_def:
+            row["deferred"] = True
+        if deferred_tests.get(item):
+            row["deferred_tests"] = deferred_tests[item]
+        if junit_data is not None and item in junit_by_id:
+            row["junit_status"] = junit_by_id[item]
         rows.append(row)
-    return {
+
+    # Two-way link checks: done tasks covering untested active IDs, and tests referencing uncovered IDs
+    done_task_untested: list[dict[str, str]] = []
+    tested_but_uncovered: list[dict] = []
+    if root is not None:
+        row_by_id = {r["id"]: r for r in rows}
+        for r in rows:
+            if r.get("deferred"):
+                continue
+            if r["tested_in"] and not r["covered_by"]:
+                tested_but_uncovered.append({"id": r["id"], "tests": r["tested_in"]})
+        for tid, t in sorted(bundle["tasks"].items()):
+            if t["status"] != "done":
+                continue
+            for cid in t["covers"]:
+                short = cid.rsplit(".", 1)[-1].rsplit("#", 1)[-1]
+                r = row_by_id.get(cid) or row_by_id.get(short)
+                if r and not r.get("deferred") and not r["tested_in"] and r.get("junit_status") != "passed":
+                    done_task_untested.append({"task": tid, "id": r["id"]})
+
+    out: dict = {
         "total_items": len(rows),
         "covered": sum(1 for r in rows if r["covered_by"]),
         "verified": sum(1 for r in rows if r["verified_by"]),
         "tested": sum(1 for r in rows if r["tested_in"]),
         "tests_scanned": root is not None,
-        "uncovered": [r["id"] for r in rows if not r["covered_by"]],
-        "must_uncovered": [r["id"] for r in rows if r["must"] and not r["covered_by"]],
-        "must_untested": [r["id"] for r in rows if r["must"] and not r["tested_in"]] if root is not None else [],
+        "uncovered": [r["id"] for r in rows if not r["covered_by"] and not r.get("deferred")],
+        "must_uncovered": [r["id"] for r in rows if r["must"] and not r["covered_by"] and not r.get("deferred")],
+        "must_untested": [
+            r["id"] for r in rows
+            if r["must"] and not r["tested_in"] and not r.get("deferred") and r.get("junit_status") != "passed"
+        ] if root is not None else [],
         "outline": sorted(outline_ids),
+        "deferred": sorted(r["id"] for r in rows if r.get("deferred")),
         "withdrawn": sorted(withdrawn_ids),
+        "trace_mismatches": {
+            "unknown_task_covers": unknown_task_covers,
+            "done_task_untested_covers": done_task_untested,
+            "tested_but_uncovered": tested_but_uncovered,
+        },
         "items": rows,
     }
+    if deferred_tests:
+        out["deferred_tests"] = deferred_tests
+    if junit_data is not None:
+        out["junit_summary"] = {
+            "files": junit_data["files"],
+            "total_cases": junit_data["total_cases"],
+            "passed": junit_data["passed"],
+            "failed": junit_data["failed"],
+            "skipped": junit_data["skipped"],
+        }
+        out["junit_passed"] = sorted(k for k, v in junit_by_id.items() if v == "passed")
+        out["junit_failed"] = sorted(k for k, v in junit_by_id.items() if v == "failed")
+        out["junit_skipped"] = sorted(k for k, v in junit_by_id.items() if v == "skipped")
+    return out
+
+
+def render_coverage_markdown(cov: dict) -> str:
+    """Render deterministic generated back-links and computed totals for `coverage --doc`."""
+    has_junit = "junit_summary" in cov
+    lines = [
+        f"- **Active items:** {cov['total_items']} | **Covered:** {cov['covered']} | **Verified:** {cov['verified']} | **Tested:** {cov['tested']}",
+        f"- **Must uncovered:** {len(cov['must_uncovered'])} | **Must untested:** {len(cov['must_untested'])} | **Deferred:** {len(cov.get('deferred') or [])} | **Withdrawn:** {len(cov.get('withdrawn') or [])}",
+    ]
+    if has_junit:
+        js = cov["junit_summary"]
+        lines.append(
+            f"- **JUnit:** {js['passed']} passed, {js['failed']} failed, {js['skipped']} skipped ({js['total_cases']} total)"
+        )
+    lines.append("")
+    if has_junit:
+        lines.append("| ID | Source | Priority | Status | Tasks | Tests | JUnit |")
+        lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+    else:
+        lines.append("| ID | Source | Priority | Status | Tasks | Tests |")
+        lines.append("| --- | --- | --- | --- | --- | --- |")
+    for r in cov["items"]:
+        pri = "Must" if r["must"] else "Other"
+        st = "deferred" if r.get("deferred") else r.get("status", "active")
+        tasks_s = ", ".join(r["covered_by"]) or "-"
+        tests_s = ", ".join(r["tested_in"]) or ("(deferred)" if r.get("deferred_tests") else "-")
+        if has_junit:
+            js_s = r.get("junit_status", "-")
+            lines.append(f"| {r['id']} | {r['source']} | {pri} | {st} | {tasks_s} | {tests_s} | {js_s} |")
+        else:
+            lines.append(f"| {r['id']} | {r['source']} | {pri} | {st} | {tasks_s} | {tests_s} |")
+    return "\n".join(lines)
+
+
+def write_coverage_doc(root: Path, doc_path: Path, cov: dict) -> str:
+    """Write generated coverage back-links between HTML comment markers inside a repository document."""
+    resolved = doc_path.resolve() if doc_path.is_absolute() else (root / doc_path).resolve()
+    if not resolved.is_relative_to(root.resolve()):
+        raise ValueError(f"--doc path must stay inside repository root: {doc_path}")
+    if resolved.is_symlink() or not resolved.is_file():
+        raise ValueError(f"--doc target must be an existing regular file: {doc_path}")
+    original = resolved.read_text(encoding="utf-8")
+    newline = "\r\n" if "\r\n" in original else "\n"
+    block = f"{COVERAGE_DOC_START}{newline}{render_coverage_markdown(cov).replace(chr(10), newline)}{newline}{COVERAGE_DOC_END}"
+    has_start = COVERAGE_DOC_START in original
+    has_end = COVERAGE_DOC_END in original
+    if has_start != has_end:
+        raise ValueError(f"--doc file has only one coverage marker ({COVERAGE_DOC_START} / {COVERAGE_DOC_END}): {doc_path}")
+    if has_start:
+        s_idx = original.index(COVERAGE_DOC_START)
+        e_idx = original.index(COVERAGE_DOC_END)
+        if e_idx < s_idx:
+            raise ValueError(f"--doc coverage end marker appears before start marker: {doc_path}")
+        updated = original[:s_idx] + block + original[e_idx + len(COVERAGE_DOC_END):]
+    else:
+        sep = newline if original.endswith(("\n", "\r\n")) else newline * 2
+        updated = f"{original}{sep}## Generated traceability (do not edit manually){newline}{newline}{block}{newline}"
+    _atomic_write(resolved, updated)
+    return posix_rel(resolved, root)
 
 def compute_impact(bundle: dict, query: str) -> dict:
     tasks = bundle["tasks"]
@@ -1922,6 +2159,9 @@ def main() -> int:
             p.add_argument("--format", choices=("text", "json"), default="text")
             p.add_argument("--compact", action="store_true")
         elif name == "coverage":
+            p.add_argument("--strict", action="store_true", help="exit non-zero if Must requirements are uncovered/untested or JUnit tests failed")
+            p.add_argument("--junit", action="append", type=Path, default=[], help="ingest JUnit XML report(s) for pass/fail/skip status")
+            p.add_argument("--doc", type=Path, help="update generated traceability back-links between markers in this Markdown file")
             p.add_argument("--json", action="store_true")
             p.add_argument("--compact", action="store_true")
         elif name == "impact":
@@ -2025,7 +2265,17 @@ def main() -> int:
         return 0
 
     if args.cmd == "coverage":
-        print(dump(compute_coverage(bundle, root)))
+        try:
+            junit_paths = [p if p.is_absolute() else (root / p) for p in args.junit]
+            cov = compute_coverage(bundle, root, junit_paths=junit_paths or None)
+            if args.doc:
+                cov["doc_updated"] = write_coverage_doc(root, args.doc, cov)
+        except ValueError as exc:
+            print(f"work-graph: {exc}", file=sys.stderr)
+            return 1
+        print(dump(cov))
+        if args.strict and (cov["must_uncovered"] or cov["must_untested"] or cov.get("junit_failed")):
+            return 1
         return 0
 
     if args.cmd == "impact":

@@ -1105,5 +1105,105 @@ x-sdlc-strict: true
             self.assertTrue(any("withdrawn ID R-MOD-002 is reused" in e for e in fmdata["errors"]), fmdata["errors"])
 
 
+    def test_deferred_strict_coverage_junit_and_generated_doc_backlinks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "docs/requirements/pay.md", """---
+type: requirements
+title: "Payments"
+status: draft
+---
+# Payments
+
+## Functional requirements
+| Id | Statement | Priority | Status |
+| --- | --- | --- | --- |
+| R-PAY-001 | Charge card | Must | active |
+| R-PAY-002 | Refund card | Must | active |
+| R-PAY-003 | Split payment @deferred | Must | deferred |
+
+## Business rules
+| Id | Rule | Source / Owner | Enforced by |
+| --- | --- | --- | --- |
+| BR-PAY-01 | Amounts use integer minor units | Finance | billing |
+""")
+            write(repo / "docs/tasks/TASK-PAY-01.md", """---
+type: task
+title: "Charge"
+status: draft
+x-sdlc-id: "TASK-PAY-01"
+x-sdlc-task-status: "done"
+x-sdlc-covers: [R-PAY-001, R-PAY-999]
+x-sdlc-evidence: ["commit abc1234: pytest pass"]
+---
+# TASK-PAY-01
+""")
+            write(repo / "tests/test_pay.py", """
+def test_charge():
+    # R-PAY-001
+    assert True
+
+def test_refund_direct():
+    # R-PAY-002
+    assert True
+
+def test_split():
+    # @deferred R-PAY-003
+    pass
+""")
+            # Default coverage exits 0; deferred is excluded from must gaps; two-way mismatches are reported
+            cov_proc = run_wg(repo, "coverage", "--compact")
+            self.assertEqual(cov_proc.returncode, 0, cov_proc.stderr)
+            cov = json.loads(cov_proc.stdout)
+            self.assertEqual(cov["deferred"], ["R-PAY-003"])
+            self.assertEqual(cov["must_uncovered"], ["R-PAY-002"])
+            self.assertEqual(cov["must_untested"], [])
+            tm = cov["trace_mismatches"]
+            self.assertEqual(tm["unknown_task_covers"], [{"task": "TASK-PAY-01", "id": "R-PAY-999"}])
+            self.assertEqual(tm["tested_but_uncovered"], [{"id": "R-PAY-002", "tests": ["tests/test_pay.py"]}])
+
+            # --strict exits non-zero because R-PAY-002 is Must and uncovered
+            strict_proc = run_wg(repo, "coverage", "--strict", "--compact")
+            self.assertEqual(strict_proc.returncode, 1)
+
+            # JUnit XML ingest: valid report + DOCTYPE rejection
+            junit_ok = repo / "reports/junit.xml"
+            write(junit_ok, """<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="pay" tests="3">
+    <testcase classname="test_pay" name="test_charge [R-PAY-001]"/>
+    <testcase classname="test_pay" name="test_refund [R-PAY-002]"><failure message="boom"/></testcase>
+    <testcase classname="test_pay" name="test_split [R-PAY-003]"><skipped/></testcase>
+  </testsuite>
+</testsuites>
+""")
+            jproc = run_wg(repo, "coverage", "--junit", "reports/junit.xml", "--compact")
+            self.assertEqual(jproc.returncode, 0, jproc.stderr)
+            jcov = json.loads(jproc.stdout)
+            self.assertEqual(jcov["junit_passed"], ["R-PAY-001"])
+            self.assertEqual(jcov["junit_failed"], ["R-PAY-002"])
+            self.assertEqual(jcov["junit_skipped"], ["R-PAY-003"])
+
+            junit_xxe = repo / "reports/xxe.xml"
+            write(junit_xxe, '<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY xxe "bad">]><testsuite/>')
+            xxe_proc = run_wg(repo, "coverage", "--junit", "reports/xxe.xml")
+            self.assertEqual(xxe_proc.returncode, 1)
+            self.assertIn("DOCTYPE/ENTITY", xxe_proc.stderr)
+
+            # coverage --doc writes generated back-links between markers cleanly and idempotently
+            doc_proc = run_wg(repo, "coverage", "--junit", "reports/junit.xml", "--doc", "docs/requirements/pay.md", "--compact")
+            self.assertEqual(doc_proc.returncode, 0, doc_proc.stderr)
+            doc_text = (repo / "docs/requirements/pay.md").read_text(encoding="utf-8")
+            self.assertIn("<!-- ai-sdlc:coverage:start -->", doc_text)
+            self.assertIn("<!-- ai-sdlc:coverage:end -->", doc_text)
+            self.assertIn("| R-PAY-001 |", doc_text)
+            self.assertIn("| passed |", doc_text)
+            # Re-running updates in place without duplicating the section
+            doc_proc2 = run_wg(repo, "coverage", "--junit", "reports/junit.xml", "--doc", "docs/requirements/pay.md", "--compact")
+            self.assertEqual(doc_proc2.returncode, 0)
+            doc_text2 = (repo / "docs/requirements/pay.md").read_text(encoding="utf-8")
+            self.assertEqual(doc_text2.count("<!-- ai-sdlc:coverage:start -->"), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1269,7 +1269,48 @@ def _memory_records(root: Path) -> list[dict]:
     return records
 
 
-def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW) -> dict:
+SPEC_DRIFT_TYPES = frozenset({"requirements", "feature-spec", "prd", "design", "architecture"})
+SPEC_FM_TYPE_RE = re.compile(r'^type:\s*["\']?([A-Za-z0-9_-]+)["\']?\s*$', re.M)
+SPEC_FM_STATUS_RE = re.compile(r'^status:\s*["\']?([A-Za-z0-9_-]+)["\']?\s*$', re.M)
+SPEC_FM_STRICT_RE = re.compile(r'^x-sdlc-strict:\s*true\s*$', re.M | re.I)
+
+
+def _find_draft_specs(root: Path, candidate_paths: set[str] | None = None) -> tuple[list[str], bool]:
+    """Find OKF spec docs still in `draft` or `outline` status; returns (paths, any_strict)."""
+    docs_dir = root / "docs"
+    if not docs_dir.is_dir():
+        return [], False
+    drifted: list[str] = []
+    any_strict = False
+    for md in sorted(docs_dir.rglob("*.md")):
+        if md.is_symlink() or not md.is_file() or md.name == "README.md":
+            continue
+        rel = md.relative_to(root).as_posix()
+        if candidate_paths and rel not in candidate_paths:
+            continue
+        try:
+            raw = md.read_text(encoding="utf-8", errors="ignore")[:2000]
+        except OSError:
+            continue
+        if not (raw.startswith("---\n") or raw.startswith("---\r\n")):
+            continue
+        end = raw.find("\n---", 3)
+        if end == -1:
+            continue
+        head = raw[4:end]
+        tm = SPEC_FM_TYPE_RE.search(head)
+        sm = SPEC_FM_STATUS_RE.search(head)
+        if not tm or tm.group(1) not in SPEC_DRIFT_TYPES:
+            continue
+        st = sm.group(1) if sm else "draft"
+        if st in {"draft", "outline"}:
+            drifted.append(rel)
+            if SPEC_FM_STRICT_RE.search(head):
+                any_strict = True
+    return drifted, any_strict
+
+
+def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool = False) -> dict:
     """List the end-of-slice bookkeeping that is still missing, so one command replaces remembering many rules."""
     items: list[dict[str, str]] = []
     notes: list[dict[str, str]] = []
@@ -1279,8 +1320,12 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW) -> dict:
 
     wg = root / ".agents/skills/project-memory/scripts/work_graph.py"
     tasks: dict = {}
+    val: dict | None = None
+    cov: dict | None = None
     if wg.is_file():
-        val = _run_helper_json(root, wg, ["validate", "--json"])
+        wg_supports_strict = strict and ('"--strict"' in wg.read_text(encoding="utf-8", errors="ignore"))
+        val_args = ["validate", "--json", "--strict"] if wg_supports_strict else ["validate", "--json"]
+        val = _run_helper_json(root, wg, val_args)
         if val and val.get("errors"):
             item("TASKS_INVALID", f"`work_graph.py validate` reports {len(val['errors'])} error(s): {'; '.join(val['errors'][:3])}",
                  "Fix each error (task files need `type: task-batch` or `type: task`; done tasks need evidence) and re-run `work_graph.py validate`.")
@@ -1296,7 +1341,44 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW) -> dict:
                      "Put the R-/SC- ID in the test name or tag that proves it (for example `it(\"[R-16] ...\")`), then re-run `work_graph.py coverage`.")
         if tasks and not cov:
             notes.append({"id": "COVERAGE_UNAVAILABLE", "summary": "`work_graph.py coverage` did not return JSON."})
+    active_tasks = [tid for tid, t in tasks.items() if t.get("status") != "withdrawn"]
     done = [tid for tid, t in tasks.items() if t.get("status") == "done"]
+
+    # SPEC_STATUS_DRIFT: all active tasks are done while linked/project specs remain draft or outline
+    if active_tasks and len(done) == len(active_tasks):
+        drifted_specs, spec_strict = _find_draft_specs(root)
+        if drifted_specs:
+            summary = f"All {len(done)} active task(s) are `done`, but {len(drifted_specs)} spec doc(s) still have status `draft`/`outline`: {', '.join(drifted_specs[:5])}."
+            action = "Review with the owner, populate `verified`, and promote finished specs to `status: stable`."
+            if strict or spec_strict:
+                item("SPEC_STATUS_DRIFT", summary, action)
+            else:
+                notes.append({"id": "SPEC_STATUS_DRIFT", "summary": summary})
+
+    # TRACE_WARNINGS: two-way traceability mismatches or duplicate/reused-withdrawn ID warnings
+    trace_msgs: list[str] = []
+    if cov and isinstance(cov.get("trace_mismatches"), dict):
+        tm = cov["trace_mismatches"]
+        if tm.get("unknown_task_covers"):
+            pairs = [f"{m['task']}->{m['id']}" for m in tm["unknown_task_covers"][:5]]
+            trace_msgs.append(f"unknown task cover ID(s): {', '.join(pairs)}")
+        if tm.get("done_task_untested_covers"):
+            pairs = [f"{m['task']}->{m['id']}" for m in tm["done_task_untested_covers"][:5]]
+            trace_msgs.append(f"done task covers untested ID(s): {', '.join(pairs)}")
+        if tm.get("tested_but_uncovered"):
+            ids = [m["id"] for m in tm["tested_but_uncovered"][:5]]
+            trace_msgs.append(f"tested ID(s) not covered by any task: {', '.join(ids)}")
+    if val and val.get("warnings"):
+        id_warns = [w for w in val["warnings"] if any(k in w for k in ("duplicate ID", "duplicate requirement", "withdrawn ID", "withdrawn task"))]
+        if id_warns:
+            trace_msgs.extend(id_warns[:3])
+    if trace_msgs:
+        summary = f"Traceability warnings ({len(trace_msgs)}): {'; '.join(trace_msgs[:4])}."
+        action = "Align task `covers`, requirement tables, and test references, then re-run `work_graph.py coverage`."
+        if strict:
+            item("TRACE_WARNINGS", summary, action)
+        else:
+            notes.append({"id": "TRACE_WARNINGS", "summary": summary})
 
     records = _memory_records(root)
     if (root / ".agents/skills/project-memory/scripts/memory.py").is_file():
@@ -1449,6 +1531,7 @@ def main() -> int:
     p_close = sub.add_parser("closeout", help="list end-of-slice bookkeeping still missing (tasks, coverage, memory, wiki, Ready evidence)")
     p_close.add_argument("--root", type=Path, default=Path.cwd())
     p_close.add_argument("--commits", type=int, default=CLOSEOUT_COMMIT_WINDOW, help="commit window before memory/logs count as stale (default: 3)")
+    p_close.add_argument("--strict", action="store_true", help="promote SPEC_STATUS_DRIFT and TRACE_WARNINGS notes to blocking closeout items")
     p_close.add_argument("--compact", action="store_true")
 
     p_triage = sub.add_parser("triage", help="run check and classify an error signature")
@@ -1512,7 +1595,7 @@ def main() -> int:
         if args.commits < 1:
             print("pack-doctor: --commits must be at least 1", file=sys.stderr)
             return 2
-        out = run_closeout(root, window=args.commits)
+        out = run_closeout(root, window=args.commits, strict=args.strict)
         print(dump(out, args.compact))
         return 0 if out["status"] == "clean" else 1
 

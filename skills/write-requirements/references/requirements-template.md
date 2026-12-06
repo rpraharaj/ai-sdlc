@@ -56,6 +56,14 @@ Use area-qualified IDs (`R-<AREA>-001`, e.g. `R-AUTH-001`) on multi-module specs
 | --- | --- | --- | --- | --- | --- |
 | R-1 | | Must / Should / Later / unassigned | PRD goal / AC-01 | yes/no check | role or `unassigned` |
 
+## Business rules
+
+Capture domain invariants separately from functional requirements so calculations, policies, and state rules stay testable (`n/a — no domain rules beyond functional requirements` if none).
+
+| Id | Rule | Source / Owner | Enforced by |
+| --- | --- | --- | --- |
+| BR-01 | | <owner or policy> | <task / service / test> |
+
 ## Delta specification (brownfield changes only)
 
 When changing an existing capability, list canonical doc/wiki paths in `x-sdlc-updates` and capture only what changes (`n/a — net-new capability` otherwise):
@@ -86,7 +94,7 @@ Check all **Core 6** categories on every specification; check **Extended** categ
 
 ## Testable scenarios (Given / When / Then)
 
-Expand key requirements into executable scenarios. Use qualified `@SC-<AREA>-01` or short `@SC-01`, and optionally `TC-<TASK-ID>-01` for test cases. Reference as `<doc-slug>.SC-01`.
+Expand key requirements into executable scenarios. Use qualified `@SC-<AREA>-01` or short `@SC-01`, and optionally `TC-<TASK-ID>-01` for test cases. Tag intentionally deferred items with `@deferred` so `work_graph.py coverage` tracks them separately from gaps. Reference as `<doc-slug>.SC-01`.
 
 ```gherkin
 @SC-01 @R-1 @POS

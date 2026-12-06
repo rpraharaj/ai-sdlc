@@ -765,12 +765,13 @@ def collect_payload(root: Path, since: str = "14d", include_docs: bool = True, m
         "covered": wg_cov_raw.get("covered", 0),
         "verified": wg_cov_raw.get("verified", 0),
         "outline": wg_cov_raw.get("outline", []),
+        "deferred": wg_cov_raw.get("deferred", []),
         "withdrawn": wg_cov_raw.get("withdrawn", []),
         "requirements": [
             {
                 "id": item.get("id"),
                 "source": item.get("source"),
-                "status": item.get("status", "active"),
+                "status": "deferred" if item.get("deferred") else item.get("status", "active"),
                 "covered": bool(item.get("covered_by")),
                 "verified": bool(item.get("verified_by")),
                 "covered_by": item.get("covered_by", []),
