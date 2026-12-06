@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Phase 8c — opt-in Tier L delivery profile (`docs/plans/2026-12-records-and-tier-l.md`):
+  - **Tier setting:** `## Delivery profile` with `- **Delivery tier:** S | M | L` in `context/definition-of-done.md` (recorded by `setup-context`). Absent or unknown keeps today's behaviour; `doctor.py check` notes `TIER_NOT_SET` when two or more PRDs exist without one.
+  - **PRD acceptance coverage:** `work_graph.py` reads `AC-` rows in `type: prd` acceptance tables and the `Traces to` column of feature requirements (scoped by `sources:`, the only PRD, or `<PRD-ID>.AC-NN`); `coverage` returns `prd_acceptance`.
+  - **Coverage categories:** empty rows in a spec's or task's tiered coverage checklist (Core rows need a scenario or a reason; Extended rows accept `n/a`) are returned as `category_gaps`; in Tier L a feature spec without the checklist is a gap.
+  - **Enforcement:** with a tier set, gaps appear as `validate` warnings and closeout notes (`PRD_AC_NOT_COVERED`, `COVERAGE_CATEGORY_GAPS`). Tier L behaves as `--strict` in `validate` and `closeout`, blocks on gaps once a spec is in review or stable or a covering task is ready or later, and warns when a feature has no QA or gate task.
+  - **Generated index:** `work_graph.py index [--doc PATH]` writes a PRD and feature table (status, requirements, tasks done, acceptance covered) between markers so totals are never hand-kept.
+  - Guidance in `idea-to-production` (Tier L row), `write-requirements`, `write-dev-tasks`, `setup-context`, `pack-doctor`, `document-standard.md`, `graphs-and-memory.md`, and `consuming-AGENTS.md`. Added `scripts/test-tier-l.py` (8 tests, 199 total).
 - Phase 8b — richer project-memory records (`docs/plans/2026-12-records-and-tier-l.md`):
   - **Bug detail:** `issue` records accept `repro`, `expected`, `actual`, `environment`, and `root_cause` (one line, up to 1,000 characters, PII-guarded). `debug` and `triage-defect` keep detail in one place (the record, a linked defect doc, or the external tracker), and the defect template no longer tracks its own status.
   - **Decision detail:** `decision` records accept `question`, `options` (2–8), `reason`, and `decided_by`. `record-decision` links ADR and decision record; `start-project` records the stack choice as a decision. `resume` shows a re-recorded accepted decision once.

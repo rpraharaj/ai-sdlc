@@ -10,7 +10,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.1.1"
+  version: "0.2.0"
   stage: "70-govern"
 ---
 
@@ -51,6 +51,7 @@ Use [project memory](../project-memory/SKILL.md) to capture the certified contex
 3. **Validate:** Check drafted commands against CI/manifests, check glossary terms for duplicate or conflicting meanings across services, and verify no secret values or connection-string passwords appear anywhere.
 4. **Human-Certify (targeted interview — never ask the user to hand-edit YAML):** Open [references/context-interview.md](references/context-interview.md) (and [references/resources-guide.md](references/resources-guide.md) when populating `context/resources.yaml`). Present what you already detected as a short plain-English recommendation, and ask **only** for the missing or `INFERRED`/`AMBIGUOUS` items — never re-ask facts already extracted from the repo and never interrogate all 8 resource sections upfront. Ask one focused question at a time (or at most one short batch of 3–5 independent questions):
    - Governance mode (`solo-small-team` vs `enterprise-multi-role`) and named owner(s)
+   - Delivery tier (`S`, `M`, or `L` from `workflows/idea-to-production.md`), recorded as `- **Delivery tier:**` under `## Delivery profile` in `context/definition-of-done.md`; recommend one from the project's shape and let the owner choose (Tier L turns on enforced traceability)
    - Approval home and production deploy rule (remember: money, billing, and unattended production deploy remain human-controlled in *every* mode)
    - External systems (`systems-of-record.md`), recommended connected MCPs/dev datastores/CLIs/reference docs (`context/resources.yaml`, confirming `read-only` vs `write-with-approval`), and real environments (`environments.md`, or `n/a` with reason for local-only tools)
    - Domain terms and "not to be confused with" distinctions (`glossary.md`)
@@ -72,6 +73,6 @@ Use [project memory](../project-memory/SKILL.md) to capture the certified contex
 
 ## Done
 
-1. List of updated context files and chosen governance mode
+1. List of updated context files, chosen governance mode, and delivery tier
 2. Remaining `unknown` or `draft` items (if any)
 3. Next skill: `shape-idea` / `write-prd` / `start-project` (greenfield) or `verifier` baseline check → `shape-work` / `deliver-slice` (brownfield)
