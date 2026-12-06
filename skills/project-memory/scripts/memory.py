@@ -27,7 +27,14 @@ KINDS = {"answer", "decision", "question", "document", "task", "implementation",
          "review", "release", "checkpoint", "lesson", "rollup"}
 BUILD_KINDS = {"implementation", "checkpoint", "task", "test-run", "review", "release", "fix", "document", "rollup"}
 LOG_KINDS = ("all", "build", "decisions", "issues", "bugs", "questions", "lessons")
-ISSUE_CATEGORIES = {"bug", "issue", "blocker", "tech_debt"}
+ISSUE_CATEGORIES = {"bug", "issue", "blocker", "tech_debt", "risk", "doc_gap"}
+NON_BUG_CATEGORIES = {"risk", "doc_gap"}
+ISSUE_DETAIL_FIELDS = ("repro", "expected", "actual", "environment", "root_cause")
+DECISION_DETAIL_FIELDS = ("question", "reason", "decided_by")
+DETAIL_LIMIT = 1000
+REF_LIST_FIELDS = ("resolves", "reopens", "supersedes", "contradicts")
+SHORT_REF = re.compile(r"(?:event:|[A-Z]{1,4}-)?([0-9a-f]{8,63})")
+HANDLE_PREFIXES = {"decision": "DEC", "question": "Q"}
 CHECKPOINT_STATUSES = {"in_progress", "blocked", "ready_for_review", "handoff"}
 REVIEW_VERDICTS = {"approved", "changes_requested", "blocked", "ready", "not_ready"}
 RELATIONS = {"informs", "constrains", "implements", "verifies", "fixes", "depends_on",
@@ -274,17 +281,108 @@ def evidence_field(raw: dict, redact: bool) -> list[str]:
         raise ValueError("evidence must list at most 20 entries")
     return [guard_pii("evidence", text(item, "evidence entry", 300), redact) for item in items]
 
+def is_bug(item: dict) -> bool:
+    """Bugs are `category: bug`, or issues with a severity unless they are risks or doc gaps."""
+    return item.get("category") == "bug" or (
+        item.get("severity") in SEVERITIES and item.get("category") not in NON_BUG_CATEGORIES)
+
+
+def is_severe(item: dict) -> bool:
+    return item.get("severity") in {"S1", "S2"} and item.get("category") not in NON_BUG_CATEGORIES
+
+
+def handle_prefix(item: dict) -> str:
+    if item.get("kind") == "issue":
+        return "BUG" if is_bug(item) else "ISS"
+    return HANDLE_PREFIXES.get(item.get("kind", ""), "EV")
+
+
+def handle_map(records: list[dict]) -> dict[str, str]:
+    """Readable handles such as `BUG-1a2b3c4d`: the shortest unique hash prefix of at least 8 characters."""
+    hexes = sorted(rec["id"].split(":", 1)[1] for rec in records)
+
+    def common(a: str, b: str) -> int:
+        n = 0
+        while n < min(len(a), len(b)) and a[n] == b[n]:
+            n += 1
+        return n
+
+    width: dict[str, int] = {}
+    for i, value in enumerate(hexes):
+        neighbours = [common(value, hexes[j]) for j in (i - 1, i + 1) if 0 <= j < len(hexes)]
+        width[value] = max([8] + [n + 1 for n in neighbours])
+    return {rec["id"]: f"{handle_prefix(rec['data'])}-{rec['id'][6:6 + width[rec['id'][6:]]]}" for rec in records}
+
+
+def resolve_event_ref(value: object, ids: list[str]) -> str:
+    """Expand a handle (`BUG-1a2b3c4d`) or hash prefix (`event:1a2b3c4d`) to the one full event ID it names."""
+    if isinstance(value, str) and EVENT_ID.fullmatch(value):
+        return value
+    match = SHORT_REF.fullmatch(value) if isinstance(value, str) else None
+    if not match:
+        raise ValueError(f"expected a record reference (event ID, hash prefix, or handle such as BUG-1a2b3c4d): {value!r}")
+    found = [ref for ref in ids if ref[6:].startswith(match.group(1))]
+    if len(found) != 1:
+        raise ValueError(f"{'ambiguous' if found else 'unknown'} record reference {value}")
+    return found[0]
+
+
+def prepare_capture(root: Path, raw: dict) -> dict:
+    """Expand short references and fill fields derived from earlier records (reopen and verify inheritance)."""
+    raw = dict(raw)
+    needs_store = raw.get("reopens") or (
+        raw.get("kind") == "fix" and raw.get("status") == "verified"
+        and not (raw.get("fix_commit") and raw.get("regression_test"))) or any(
+        isinstance(item, str) and not EVENT_ID.fullmatch(item)
+        for field in REF_LIST_FIELDS for item in (raw.get(field) if isinstance(raw.get(field), list) else []))
+    if not needs_store:
+        return raw
+    records = read_records(root)
+    ids = [rec["id"] for rec in records]
+    by_id = {rec["id"]: rec for rec in records}
+    for field in REF_LIST_FIELDS:
+        if isinstance(raw.get(field), list):
+            raw[field] = [resolve_event_ref(item, ids) for item in raw[field]]
+    if raw.get("kind") == "issue" and raw.get("reopens"):
+        _, resolved_issues, _, _ = resolution_sets(records)
+        for target in raw["reopens"]:
+            prior = by_id[target]["data"]
+            if prior.get("kind") != "issue":
+                raise ValueError(f"reopens must name issue records: {target}")
+            if target not in resolved_issues:
+                raise ValueError(f"issue {target} is still open; reopen only a resolved issue")
+        first = by_id[raw["reopens"][0]]["data"]
+        for field in ("severity", "category"):
+            if field not in raw and field in first:
+                raw[field] = first[field]
+    if raw.get("kind") == "fix" and raw.get("status") == "verified" and raw.get("resolves") and not (
+            raw.get("fix_commit") and raw.get("regression_test")):
+        targets = set(raw["resolves"])
+        earlier = [rec for rec in sorted(records, key=lambda r: (r["at"], r["id"]))
+                   if rec["data"].get("kind") == "fix" and targets & set(rec["data"].get("resolves", []))
+                   and (rec["data"].get("fix_commit") or rec["data"].get("regression_test"))]
+        has_verifies = any(isinstance(link, dict) and link.get("relation") == "verifies" for link in raw.get("links", []) or [])
+        if not earlier and not has_verifies:
+            raise ValueError("a verified fix needs fix_commit and regression_test, or an earlier `fixed` fix record "
+                             "that resolves the same issue")
+        for rec in reversed(earlier):
+            for field in ("fix_commit", "regression_test"):
+                if not raw.get(field) and rec["data"].get(field):
+                    raw[field] = rec["data"][field]
+    return raw
+
+
 def capture_payload(raw: object, redact: bool = False) -> dict:
     fields = {
         "work", "kind", "summary", "source", "paths", "artifacts", "links",
         "topic", "status", "supersedes", "severity", "category", "blocks", "resolves",
         "fix_commit", "regression_test", "contradicts", "next_step", "discovered_from", "compacts", "evidence",
-        "verdict", "task", "resolution",
+        "verdict", "task", "resolution", "reopens", "options", *ISSUE_DETAIL_FIELDS, *DECISION_DETAIL_FIELDS,
     }
     restricted = {
         "topic", "status", "supersedes", "severity", "category", "blocks",
         "resolves", "fix_commit", "regression_test", "contradicts", "next_step", "discovered_from", "compacts",
-        "evidence", "verdict", "task", "resolution",
+        "evidence", "verdict", "task", "resolution", "reopens", "options", *ISSUE_DETAIL_FIELDS, *DECISION_DETAIL_FIELDS,
     }
     if not isinstance(raw, dict):
         raise ValueError("expected a JSON object with documented capture fields")
@@ -310,9 +408,25 @@ def capture_payload(raw: object, redact: bool = False) -> dict:
             if status != "accepted" or not isinstance(item, str) or not EVENT_ID.fullmatch(item):
                 raise ValueError("only accepted decisions may supersede decision event IDs")
         data["supersedes"] = sorted(set(raw.get("supersedes", [])))
-        reject_extra(raw, restricted, {"topic", "status", "supersedes"}, kind)
+        reject_extra(raw, restricted, {"topic", "status", "supersedes", "options", *DECISION_DETAIL_FIELDS}, kind)
+        for field in DECISION_DETAIL_FIELDS:
+            if field in raw:
+                data[field] = guard_pii(field, text(raw[field], field, DETAIL_LIMIT), redact)
+        if "options" in raw:
+            options = list_field(raw, "options")
+            if not 2 <= len(options) <= 8:
+                raise ValueError("options must list 2 to 8 choices")
+            data["options"] = [guard_pii("options", text(item, "option", 300), redact) for item in options]
     elif kind == "issue":
-        reject_extra(raw, restricted, {"severity", "category", "blocks", "discovered_from"}, kind)
+        reject_extra(raw, restricted, {"severity", "category", "blocks", "discovered_from", "reopens", *ISSUE_DETAIL_FIELDS}, kind)
+        for field in ISSUE_DETAIL_FIELDS:
+            if field in raw:
+                data[field] = guard_pii(field, text(raw[field], field, DETAIL_LIMIT), redact)
+        if "reopens" in raw:
+            reopens = list_field(raw, "reopens")
+            if not reopens or any(not isinstance(item, str) or not EVENT_ID.fullmatch(item) for item in reopens):
+                raise ValueError("reopens must contain event:<sha256> IDs, hash prefixes, or handles")
+            data["reopens"] = sorted(set(reopens))
         if "severity" in raw:
             sev = raw["severity"]
             if sev not in SEVERITIES:
@@ -321,7 +435,7 @@ def capture_payload(raw: object, redact: bool = False) -> dict:
         if "category" in raw:
             cat = raw["category"]
             if cat not in ISSUE_CATEGORIES:
-                raise ValueError("category must be bug, issue, blocker, or tech_debt")
+                raise ValueError("category must be bug, issue, blocker, tech_debt, risk, or doc_gap")
             data["category"] = cat
         if "blocks" in raw:
             data["blocks"] = sorted({reference(item) for item in list_field(raw, "blocks")})
@@ -516,6 +630,8 @@ def save(root: Path, data: dict, state: dict, basis: dict) -> dict:
 
 
 def capture(root: Path, raw: object, redact: bool = False) -> dict:
+    if isinstance(raw, dict):
+        raw = prepare_capture(root, raw)
     data = capture_payload(raw, redact)
     state = snapshot(root)
     key = {}
@@ -630,6 +746,7 @@ def project_view(root: Path, state: dict, records: list[dict], checks: list[dict
     locators = defaultdict(dict)
     diagnostics = []
     by_id = {record["id"]: record for record in records}
+    handles = handle_map(records)
 
     def node(ref: str, **details: object) -> None:
         nodes.setdefault(ref, {"id": ref}).update(details)
@@ -659,7 +776,7 @@ def project_view(root: Path, state: dict, records: list[dict], checks: list[dict
             for key in ("source", "topic", "status", "severity", "category", "next_step", "exit_code", "environment", "result")
             if key in item
         }
-        node(ref, kind=item["kind"], label=item["summary"], state=evidence(record, state),
+        node(ref, kind=item["kind"], label=item["summary"], handle=handles[ref], state=evidence(record, state),
              at=record["at"], branch=record["snapshot"].get("branch"),
              snapshot=record["snapshot"], **details)
         edge(item["work"], "contains", ref, ref)
@@ -784,11 +901,11 @@ def project_view(root: Path, state: dict, records: list[dict], checks: list[dict
         if item.get("kind") != "issue" or ref in resolved_issues:
             continue
         open_issues.append(ref)
-        if item.get("category") == "bug" or item.get("severity") in SEVERITIES:
+        if is_bug(item):
             open_bugs.append(ref)
         for blocked in item.get("blocks", []):
             open_blockers[blocked].append(ref)
-        if item.get("severity") in {"S1", "S2"}:
+        if is_severe(item):
             open_severe_bugs.append(ref)
     stale_evidence = sorted(
         ref for ref, item in nodes.items()
@@ -804,7 +921,7 @@ def project_view(root: Path, state: dict, records: list[dict], checks: list[dict
             "open_questions": sorted(open_questions),
             "unlabelled_severe_closures": sorted(
                 record["id"] for record in records
-                if record["data"].get("kind") == "issue" and record["data"].get("severity") in {"S1", "S2"}
+                if record["data"].get("kind") == "issue" and is_severe(record["data"])
                 and record["id"] in resolved_issues and record["id"] not in labelled_issues),
             "stale_evidence": stale_evidence,
             "missing_references": sorted(ref for ref, item in nodes.items() if item.get("state") == "missing"),
@@ -819,6 +936,10 @@ def focus(view: dict, query: str, limit: int, hops: int = 3, active_only: bool =
         if not (active_only and node.get("state") == "superseded")
     }
     edges = [edge for edge in view["edges"] if edge["from"] in index and edge["to"] in index]
+    if query and SHORT_REF.fullmatch(query) and not EVENT_ID.fullmatch(query):
+        hits = [ref for ref in index if ref.startswith("event:") and ref[6:].startswith(SHORT_REF.fullmatch(query).group(1))]
+        if len(hits) == 1:
+            query = hits[0]
     token = query.casefold()
     if query:
         exact = [ref for ref in index if ref.casefold() in {token, f"file:{token}"}]
@@ -1019,6 +1140,10 @@ def closed_decision_ids(records: list[dict]) -> set[str]:
     return closed
 
 
+def reopened_ids(records: list[dict]) -> set[str]:
+    return {target for rec in records if rec["data"].get("kind") == "issue" for target in rec["data"].get("reopens", [])}
+
+
 def decision_state(record: dict, superseded: set[str], closed_decisions: set[str]) -> str | None:
     """Lifecycle label for a decision record, or None while it is still in force or awaiting a choice."""
     if record["id"] in superseded:
@@ -1061,6 +1186,8 @@ def record_entry(
     resolved_questions: set[str],
     retired_lessons: set[str],
     closed_decisions: set[str] = frozenset(),
+    handles: dict[str, str] | None = None,
+    reopened: set[str] = frozenset(),
 ) -> dict:
     item = record["data"]
     ref = record["id"]
@@ -1069,7 +1196,7 @@ def record_entry(
     if kind == "decision" and decision_state(record, superseded, closed_decisions):
         entry_state = decision_state(record, superseded, closed_decisions)
     elif kind == "issue":
-        entry_state = "resolved" if ref in resolved_issues else "open"
+        entry_state = ("reopened" if ref in reopened else "resolved") if ref in resolved_issues else "open"
     elif kind == "question":
         entry_state = "resolved" if ref in resolved_questions else "open"
     elif kind == "lesson" and ref in retired_lessons:
@@ -1083,7 +1210,11 @@ def record_entry(
         "state": entry_state,
         "summary": item["summary"],
     }
-    for field in ("topic", "status", "severity", "category", "next_step", "blocks", "resolves", "resolution", "fix_commit", "regression_test", "source", "discovered_from", "compacts"):
+    if handles and ref in handles:
+        entry["handle"] = handles[ref]
+    for field in ("topic", "status", "severity", "category", "next_step", "blocks", "resolves", "resolution", "reopens",
+                  "fix_commit", "regression_test", "source", "discovered_from", "compacts", *ISSUE_DETAIL_FIELDS,
+                  "options", *DECISION_DETAIL_FIELDS):
         if field in item and item[field] not in (None, [], ""):
             entry[field] = item[field]
     if record.get("paths"):
@@ -1103,7 +1234,7 @@ def matches_log_kind(item: dict, log_kind: str, open_only: bool) -> bool:
         return kind == "issue"
     if log_kind == "bugs":
         if kind == "issue":
-            return item.get("category") == "bug" or item.get("severity") in SEVERITIES
+            return is_bug(item)
         return (not open_only) and kind == "fix"
     if log_kind == "questions":
         return kind == "question" or ((not open_only) and kind == "answer")
@@ -1206,6 +1337,8 @@ def build_log(
 ) -> dict:
     superseded, resolved_issues, resolved_questions, retired_lessons = resolution_sets(records)
     closed_decisions = closed_decision_ids(records)
+    handles = handle_map(records)
+    reopened = reopened_ids(records)
     compacted = compacted_ids(records)
     entries = []
     for rec in sorted(records, key=lambda r: (r["at"], r["id"]), reverse=True):
@@ -1221,8 +1354,8 @@ def build_log(
         if since is not None and parse_timestamp(rec["at"]) < since:
             continue
         entry = record_entry(rec, state, superseded, resolved_issues, resolved_questions, retired_lessons,
-                             closed_decisions)
-        if open_only and entry["state"] in {"resolved", "retired"} | CLOSED_DECISION_STATES:
+                             closed_decisions, handles, reopened)
+        if open_only and entry["state"] in {"resolved", "reopened", "retired"} | CLOSED_DECISION_STATES:
             continue
         entries.append(entry)
         if len(entries) >= limit:
@@ -1274,8 +1407,8 @@ def render_log_markdown(log_data: dict) -> str:
     if not entries:
         lines.append("_(No matching project-memory records.)_")
     else:
-        lines.append("| Date (UTC) | Kind | State | Work | Details | Summary |")
-        lines.append("| --- | --- | --- | --- | --- | --- |")
+        lines.append("| Date (UTC) | Handle | Kind | State | Work | Details | Summary |")
+        lines.append("| --- | --- | --- | --- | --- | --- | --- |")
         for e in entries:
             details_parts = []
             for key in ("severity", "category", "status", "topic"):
@@ -1284,9 +1417,21 @@ def render_log_markdown(log_data: dict) -> str:
             if e.get("next_step"):
                 details_parts.append(f"next: {e['next_step']}")
             lines.append(
-                f"| {md_cell(e['at'][:16])} | {md_cell(e['kind'])} | {md_cell(e['state'])} "
+                f"| {md_cell(e['at'][:16])} | `{md_cell(e.get('handle', e['id']))}` | {md_cell(e['kind'])} | {md_cell(e['state'])} "
                 f"| `{md_cell(e['work'])}` | {md_cell('; '.join(details_parts) or '-')} | {md_cell(e['summary'])} |"
             )
+    detailed = [e for e in entries if any(e.get(f) for f in (*ISSUE_DETAIL_FIELDS, "options", *DECISION_DETAIL_FIELDS))]
+    if detailed:
+        lines.extend(["", "## Details"])
+        for e in detailed:
+            lines.append(f"- **`{e.get('handle', e['id'])}`** {md_cell(e['summary'])}")
+            for field in (*ISSUE_DETAIL_FIELDS, *DECISION_DETAIL_FIELDS):
+                if e.get(field):
+                    lines.append(f"  - {field.replace('_', ' ')}: {md_cell(e[field])}")
+            if e.get("options"):
+                lines.append(f"  - options: {md_cell('; '.join(e['options']))}")
+            if e.get("reopens"):
+                lines.append(f"  - reopens: {', '.join(e['reopens'])}")
     commits = log_data.get("recent_commits")
     if commits is not None:
         lines.extend(["", "## Recent Git commits"])
@@ -1319,6 +1464,8 @@ def build_resume(
 ) -> dict:
     superseded, resolved_issues, resolved_questions, retired_lessons = resolution_sets(records)
     closed_decisions = closed_decision_ids(records)
+    handles = handle_map(records)
+    reopened = reopened_ids(records)
     compacted = compacted_ids(records)
     sync = git_sync_status(root)
     ordered = sorted(records, key=lambda r: (r["at"], r["id"]), reverse=True)
@@ -1332,6 +1479,7 @@ def build_resume(
     active_decisions: list[dict] = []
     open_decisions: list[dict] = []
     recent_lessons: list[dict] = []
+    seen_accepted: set[tuple] = set()
 
     for rec in ordered:
         if rec["id"] in compacted:
@@ -1342,7 +1490,7 @@ def build_resume(
         if branch_filter and rec["snapshot"].get("branch") != branch_filter:
             continue
         entry = record_entry(rec, state, superseded, resolved_issues, resolved_questions, retired_lessons,
-                             closed_decisions)
+                             closed_decisions, handles, reopened)
         kind = item["kind"]
         in_window = since is None or parse_timestamp(rec["at"]) >= since
 
@@ -1353,11 +1501,16 @@ def build_resume(
             recent_build.append(entry)
         if kind == "issue" and entry["state"] == "open":
             open_issues.append(entry)
-            if item.get("category") == "bug" or item.get("severity") in SEVERITIES:
+            if is_bug(item):
                 open_bugs.append(entry)
         if kind == "question" and entry["state"] == "open":
             open_questions.append(entry)
         if kind == "decision" and entry["state"] not in CLOSED_DECISION_STATES:
+            # Re-recording the same accepted choice on a topic is one decision; keep the newest copy.
+            same = (item.get("status"), item.get("topic"), item["summary"])
+            if item.get("status") == "accepted" and same in seen_accepted:
+                continue
+            seen_accepted.add(same)
             if len(active_decisions) < limit:
                 active_decisions.append(entry)
             if item.get("status") == "proposed" and len(open_decisions) < limit:
@@ -1443,7 +1596,7 @@ def render_resume_markdown(brief: dict) -> str:
         for iss in brief["open_issues"]:
             tags = [t for t in (iss.get("severity"), iss.get("category")) if t]
             tag_str = f" [{' / '.join(tags)}]" if tags else ""
-            lines.append(f"- `{iss['work']}`{tag_str}: {iss['summary']} (`{iss['id']}`)")
+            lines.append(f"- `{iss['work']}`{tag_str}: {iss['summary']} (`{iss.get('handle', iss['id'])}`)")
 
     if brief["open_questions"]:
         lines.extend(["", "## Open questions"])
@@ -1453,7 +1606,7 @@ def render_resume_markdown(brief: dict) -> str:
     if brief.get("open_decisions"):
         lines.extend(["", "## Open decisions (awaiting a choice)"])
         for dec in brief["open_decisions"]:
-            lines.append(f"- **{dec.get('topic', '-')}**: {dec['summary']} (`{dec['id']}`)")
+            lines.append(f"- **{dec.get('topic', '-')}**: {dec['summary']} (`{dec.get('handle', dec['id'])}`)")
 
     lines.extend(["", "## Active decisions"])
     if not brief["active_decisions"]:

@@ -301,7 +301,8 @@ def load_memory_blockers(
         data = rec["data"]
         if data.get("kind") != "issue":
             continue
-        severe = data.get("severity") in {"S1", "S2"}
+        # Risks and doc gaps carry a severity for triage only; they gate tasks through explicit `blocks`.
+        severe = data.get("severity") in {"S1", "S2"} and data.get("category") not in {"risk", "doc_gap"}
         targets = {task_target(data.get("work", ""))} | {task_target(b) for b in data.get("blocks", []) or []}
         for link in data.get("links", []) or []:
             if isinstance(link, dict):

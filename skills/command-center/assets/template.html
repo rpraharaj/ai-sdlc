@@ -2246,6 +2246,9 @@ dialog.palette[open] { display: flex; flex-direction: column; animation: palette
         el("td", { class: "mono" }, it.work),
         el("td", null,
           el("div", null, it.summary),
+          it.handle ? el("div", { class: "panel-sub mono" }, it.handle + (it.reopens && it.reopens.length ? " · reopens " + it.reopens.length + " earlier issue(s)" : "")) : null,
+          ["repro", "expected", "actual", "environment", "root_cause"].filter((f) => it[f]).map((f) =>
+            el("div", { class: "panel-sub" }, f.replace("_", " ") + ": " + it[f])),
           (it.blocks && it.blocks.length) ? el("div", { class: "panel-sub mono" }, "Blocks: " + it.blocks.join(", ")) : null
         ),
         el("td", null, it.state === "open" ? promptBtn("Debug and fix issue " + it.id + " (" + it.summary + ") with a regression test.", "Debug") : "-")
@@ -2314,10 +2317,14 @@ dialog.palette[open] { display: flex; flex-direction: column; animation: palette
       dPanel.appendChild(el("div", { class: "stack" }, shown.map((d) => el("div", { class: "row-card" },
         el("div", { class: "row-main" },
           el("div", { class: "row-title" }, d.summary),
+          d.question ? el("div", { class: "panel-sub" }, "Question: " + d.question) : null,
+          (d.options && d.options.length) ? el("div", { class: "panel-sub" }, "Options: " + d.options.join(" · ")) : null,
+          d.reason ? el("div", { class: "panel-sub" }, "Reason: " + d.reason) : null,
           el("div", { class: "row-meta" },
             d.topic ? pill(d.topic, "accent") : null,
             pill(closedStates.includes(d.state) ? d.state : (d.status || "recorded")),
-            el("span", { class: "mono" }, d.work),
+            el("span", { class: "mono" }, d.handle || d.work),
+            d.decided_by ? el("span", null, "decided by " + d.decided_by) : null,
             el("span", null, shortDate(d.at))
           )
         ),
