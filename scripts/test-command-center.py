@@ -296,5 +296,28 @@ class CommandCenterTests(unittest.TestCase):
                 proc.stderr.close()
 
 
+    def test_renders_outline_and_withdrawn_statuses(self):
+        self.write(
+            "docs/shape/outline-reqs.md",
+            "---\ntype: requirements\ntitle: \"Outline Reqs\"\nstatus: outline\n---\n\n| Id | Statement | Priority | Status |\n| --- | --- | --- | --- |\n| R-OUT-001 | Early requirement | Must | outline |\n| R-OUT-002 | Retired requirement | Must | withdrawn |\n",
+        )
+        self.write(
+            "docs/tasks/T-03.md",
+            "---\ntype: task\ntitle: \"Withdrawn task\"\nstatus: withdrawn\nx-sdlc-id: T-03\nx-sdlc-task-status: withdrawn\nx-sdlc-track: backend\n---\n\n# T-03\n",
+        )
+        proc = subprocess.run(
+            [sys.executable, str(DASHBOARD), "build", "--root", str(self.root)],
+            cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, env=ENV,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        html = (self.root / ".agents/cache/command-center.html").read_text(encoding="utf-8")
+        data = extract_embedded_json(html)
+        cov = data["work_graph"]["coverage"]
+        self.assertIn("R-OUT-002", cov["withdrawn"])
+        self.assertIn("R-OUT-001", cov["outline"])
+        self.assertIn("outline", html)
+        self.assertIn("withdrawn", html)
+
+
 if __name__ == "__main__":
     unittest.main()

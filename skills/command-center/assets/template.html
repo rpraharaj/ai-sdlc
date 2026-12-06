@@ -1247,7 +1247,8 @@ dialog.palette[open] { display: flex; flex-direction: column; animation: palette
     if (["ok", "done", "stable", "pass", "verified", "accepted", "resolved"].includes(st)) return "ok";
     if (["blocked", "fail", "S1", "S2", "danger", "changes_requested"].includes(st)) return "danger";
     if (["in_progress", "in_review", "draft", "review", "stale", "needs_attention", "S3", "proposed", "handoff"].includes(st)) return "warn";
-    if (["ready", "open", "S4", "info"].includes(st)) return "info";
+    if (["ready", "open", "outline", "S4", "info"].includes(st)) return "info";
+    if (["withdrawn", "deprecated", "archived"].includes(st)) return "muted";
     return "muted";
   }
 
@@ -1993,7 +1994,8 @@ dialog.palette[open] { display: flex; flex-direction: column; animation: palette
           el("div", { class: "row-meta" },
             pill(verified + " verified", "ok"),
             pill(coveredOnly + " in progress", "info"),
-            pill(uncovered + " uncovered", uncovered ? "warn" : "muted")
+            pill(uncovered + " uncovered", uncovered ? "warn" : "muted"),
+            (cov.withdrawn && cov.withdrawn.length) ? pill(cov.withdrawn.length + " withdrawn", "muted") : null
           )
         ),
         el("div", { class: "bar-track" },
@@ -2009,7 +2011,7 @@ dialog.palette[open] { display: flex; flex-direction: column; animation: palette
                 el("td", { class: "mono" }, r.id),
                 el("td", null, r.source ? el("button", { type: "button", class: "btn btn-xs mono", onclick: () => openDocDrawer(r.source) }, r.source) : "-"),
                 el("td", { class: "mono" }, (r.covered_by || []).join(", ") || "-"),
-                el("td", null, r.verified ? pill("verified", "ok") : (r.covered ? pill("covered", "info") : pill("uncovered", "warn")))
+                el("td", null, r.verified ? pill("verified", "ok") : (r.covered ? pill("covered", "info") : (r.status === "outline" ? pill("outline", "info") : pill("uncovered", "warn"))))
               )))
             )
           )
@@ -2034,6 +2036,7 @@ dialog.palette[open] { display: flex; flex-direction: column; animation: palette
         { key: "in_review", label: "In Review", match: (s) => s === "in_review" || s === "changes_requested" },
         { key: "blocked", label: "Blocked", match: (s) => s === "blocked" },
         { key: "done", label: "Done", match: (s) => s === "done" },
+        ...(tasks.some((t) => t.status === "withdrawn") ? [{ key: "withdrawn", label: "Withdrawn", match: (s) => s === "withdrawn" }] : []),
       ];
       root.appendChild(el("div", { class: "kanban" }, cols.map((c) => {
         const list = tasks.filter((t) => c.match(t.status));

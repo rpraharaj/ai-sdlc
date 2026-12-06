@@ -540,10 +540,11 @@ def build_pipeline(root: Path, docs: list[dict], tasks: list[dict], resources: d
         return {"label": label, "state": st, "path": hit["path"], "stale": bool(hit.get("stale")), "create_prompt": create_prompt}
 
     has_resources = any(len(v) > 0 for v in resources.values())
-    task_done = sum(1 for t in tasks if t.get("status") == "done")
+    active_tasks = [t for t in tasks if t.get("status") != "withdrawn"]
+    task_done = sum(1 for t in active_tasks if t.get("status") == "done")
     task_slot = {
-        "label": f"Dev Tasks ({task_done}/{len(tasks)})" if tasks else "Dev Tasks",
-        "state": ("done" if tasks and task_done == len(tasks) else ("in_progress" if tasks else "missing")),
+        "label": f"Dev Tasks ({task_done}/{len(active_tasks)})" if active_tasks else "Dev Tasks",
+        "state": ("done" if active_tasks and task_done == len(active_tasks) else ("in_progress" if active_tasks else "missing")),
         "path": tasks[0]["path"] if tasks else None,
         "stale": False,
         "create_prompt": "Break the current design into ordered dev tasks using write-dev-tasks.",
@@ -763,10 +764,13 @@ def collect_payload(root: Path, since: str = "14d", include_docs: bool = True, m
         "total_items": wg_cov_raw.get("total_items", len(cov_items)),
         "covered": wg_cov_raw.get("covered", 0),
         "verified": wg_cov_raw.get("verified", 0),
+        "outline": wg_cov_raw.get("outline", []),
+        "withdrawn": wg_cov_raw.get("withdrawn", []),
         "requirements": [
             {
                 "id": item.get("id"),
                 "source": item.get("source"),
+                "status": item.get("status", "active"),
                 "covered": bool(item.get("covered_by")),
                 "verified": bool(item.get("verified_by")),
                 "covered_by": item.get("covered_by", []),
