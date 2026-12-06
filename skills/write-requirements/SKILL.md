@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.4.0"
+  version: "0.5.0"
   stage: "20-shape"
 ---
 
@@ -56,7 +56,7 @@ Use [project memory](../project-memory/SKILL.md) to recover the work ID and upst
 6. Each requirement:
    - id `R-…`
    - phrased using crisp **EARS sentence patterns** (`Ubiquitous: THE SYSTEM SHALL …`, `Event-driven: WHEN <trigger>, THE SYSTEM SHALL …`, `State-driven: WHILE <state>, THE SYSTEM SHALL …`, `Unwanted: IF <failure>, THE SYSTEM SHALL …`) — no unquantified words like *"fast"*, *"gracefully"*, or *"user-friendly"*
-   - traces to a **PRD goal** (or a named PRD section)
+   - traces to a **PRD goal** (or a named PRD section) and, when the PRD has acceptance criteria, the `AC-NN` it proves in the `Traces to` column (list the PRD in `sources:`, or write `<PRD-ID>.AC-NN` when the repo has several PRDs); `work_graph.py coverage` reports any PRD criterion no feature traces
    - acceptance that a stranger can check (command, UI observation, or API response)
    - priority only if the user or the PRD already set it; otherwise `unassigned` and stop for Must vs Should
    - **Brownfield Delta Spec mode:** when modifying an existing capability rather than creating a net-new product, list `x-sdlc-updates: ["docs/wiki/capabilities/<slug>.md", ...]` in frontmatter and record only `ADDED`, `MODIFIED` (`Before` → `After`), and `REMOVED` deltas in the template's Delta section instead of rewriting unchanged behavior.

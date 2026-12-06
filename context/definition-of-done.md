@@ -13,6 +13,12 @@ Commands and observations, not slogans. Copy the exact commands from this consum
 
 Record each applicable check as pass, fail, not applicable (with reason), unknown, or not run. Unknown and not-run required checks block completion. Waivers and approvals follow `context/decision-rights.md` and apply only to the recorded revision. Name any required format, build, or other checks in addition to those below.
 
+## Delivery profile
+
+- **Delivery tier:** (unknown) — `S` (solo MVP), `M` (full-stack app), or `L` (complex or regulated; enforced traceability). Set by the owner with `setup-context`.
+
+Tier L closes out as if `--strict` were always passed and adds two checks: every PRD acceptance criterion (`AC-`) is traced by a feature requirement, and every coverage-checklist row names a scenario or an `n/a` reason. Gaps warn while a spec is draft and block once it is in review or stable, or a task covering it is ready or later. Tiers S and M report the same gaps as notes.
+
 ## Definition of ready (before implementation)
 
 A slice or task is ready to implement when all of the following are true:

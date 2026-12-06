@@ -97,6 +97,7 @@ EMBEDDED_SECRET_RE = re.compile(
 SECRET_KEY_NAMES = {"password", "passwd", "secret", "api_key", "apikey", "token", "access_token", "private_key"}
 PROD_NAME_RE = re.compile(r"(?:^|[^a-z0-9])prod(?:uction)?(?:[^a-z0-9]|$)", re.I)
 STUB_MARKER = "<!-- ai-sdlc-stub:"
+DELIVERY_TIER_RE = re.compile(r"^\s*[-*]\s*\*\*Delivery tier:\*\*\s*`?(?:Tier\s+)?([SML])\b", re.M | re.I)
 BIDI_OR_TAG_RE = re.compile(r"[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]")
 GIT_CONFIG_SECTION_RE = re.compile(r"^\s*\[\s*([^\s\]\"]+)(?:\s+\"([^\"]+)\")?\s*\]")
 GIT_CONFIG_KV_RE = re.compile(r"^\s*([A-Za-z0-9_-]+)\s*=\s*(.+?)\s*$")
@@ -625,6 +626,27 @@ def check_agents_and_toolchain(
             "area": "toolchain",
             "summary": "`.env.example` exists but local `.env` is absent (may explain runtime config errors if tests need local env vars).",
         })
+
+
+def delivery_tier(root: Path) -> str | None:
+    """Read `- **Delivery tier:** S|M|L` from context/definition-of-done.md (same rule as work_graph.py)."""
+    path = root / "context/definition-of-done.md"
+    if not path.is_file() or path.is_symlink():
+        return None
+    match = DELIVERY_TIER_RE.search(path.read_text(encoding="utf-8", errors="ignore"))
+    return match.group(1).upper() if match else None
+
+
+def check_delivery_tier(root: Path, notes: list[dict[str, str]]) -> None:
+    prd_dir = root / "docs/prd"
+    if delivery_tier(root) or not prd_dir.is_dir() or prd_dir.is_symlink():
+        return
+    prds = [p for p in sorted(prd_dir.rglob("*.md")) if p.is_file() and not p.is_symlink()
+            and re.search(r"^type:\s*[\"']?prd[\"']?\s*$", p.read_text(encoding="utf-8", errors="ignore")[:2000], re.M)]
+    if len(prds) >= 2:
+        notes.append({"id": "TIER_NOT_SET", "summary": (
+            f"{len(prds)} PRDs exist but `context/definition-of-done.md` sets no `- **Delivery tier:**`. Choose S, M, or L "
+            "with the owner (Tier L enforces PRD acceptance coverage, coverage categories, and strict closeout).")})
 
 
 def check_context(root: Path, findings: list[dict[str, str]]) -> None:
@@ -1217,6 +1239,7 @@ def run_all_checks(root: Path) -> tuple[dict, list[Path], list[tuple[Path, str]]
     ephemeral_symlinks = check_pack_and_adapters(root, findings)
     check_agents_and_toolchain(root, findings, notes)
     check_context(root, findings)
+    check_delivery_tier(root, notes)
     check_resources_yaml(root, findings)
     check_work_graph(root, findings)
     missing_records_dir = check_memory(root, findings)
@@ -1358,6 +1381,9 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
     """List the end-of-slice bookkeeping that is still missing, so one command replaces remembering many rules."""
     items: list[dict[str, str]] = []
     notes: list[dict[str, str]] = []
+    tier = delivery_tier(root)
+    # Tier L (edsure-depth profile) closes out as if --strict were always passed.
+    strict = strict or tier == "L"
 
     def item(cid: str, summary: str, action: str) -> None:
         items.append({"id": cid, "summary": summary, "action": action})
@@ -1398,6 +1424,29 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
                 item("SPEC_STATUS_DRIFT", summary, action)
             else:
                 notes.append({"id": "SPEC_STATUS_DRIFT", "summary": summary})
+
+    # PRD_AC_NOT_COVERED / COVERAGE_CATEGORY_GAPS: only once a delivery tier is chosen; blocking in Tier L (or --strict)
+    # for gaps whose spec is under review/stable or already has ready-or-later tasks.
+    if tier and cov:
+        prd_ac = cov.get("prd_acceptance") or {}
+        if prd_ac.get("uncovered"):
+            enforced = prd_ac.get("enforced_uncovered") or []
+            summary = (f"{len(prd_ac['uncovered'])} PRD acceptance criteria are not traced by any feature requirement: "
+                       + ", ".join(prd_ac["uncovered"][:8]) + ".")
+            action = "Trace each criterion from a feature requirement's `Traces to` column (`AC-NN`, or `<PRD-ID>.AC-NN`), or withdraw it in the PRD."
+            if strict and enforced:
+                item("PRD_AC_NOT_COVERED", summary, action)
+            else:
+                notes.append({"id": "PRD_AC_NOT_COVERED", "summary": summary})
+        gaps = cov.get("category_gaps") or []
+        if gaps:
+            listed = ", ".join(f"{g['doc']} {g['category']}" for g in gaps[:6])
+            summary = f"{len(gaps)} coverage-checklist row(s) name no scenario and give no n/a reason: {listed}."
+            action = "Add the `SC-` scenarios that prove each category, or write `n/a — <reason>` (Core rows need a reason)."
+            if strict and any(g.get("enforced") for g in gaps):
+                item("COVERAGE_CATEGORY_GAPS", summary, action)
+            else:
+                notes.append({"id": "COVERAGE_CATEGORY_GAPS", "summary": summary})
 
     # DECISION_SPEC_DRIFT / SEVERE_CLOSURE_UNLABELLED: project memory and specs disagree, or a severe bug lacks a closure reason
     if val:

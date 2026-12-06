@@ -80,6 +80,14 @@ JUNIT_MAX_BYTES = 10 * 1024 * 1024
 JUNIT_UNSAFE_XML_RE = re.compile(r"<!(?:DOCTYPE|ENTITY)\b", re.I)
 COVERAGE_DOC_START = "<!-- ai-sdlc:coverage:start -->"
 COVERAGE_DOC_END = "<!-- ai-sdlc:coverage:end -->"
+INDEX_DOC_START = "<!-- ai-sdlc:index:start -->"
+INDEX_DOC_END = "<!-- ai-sdlc:index:end -->"
+DELIVERY_TIER_RE = re.compile(r"^\s*[-*]\s*\*\*Delivery tier:\*\*\s*`?(?:Tier\s+)?([SML])\b", re.M | re.I)
+AC_ROW_RE = re.compile(r"^ {0,3}\|\s*`?(AC-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)`?\s*\|", re.M)
+AC_REF_RE = re.compile(r"(?<![A-Za-z0-9_.-])(?:([A-Za-z][A-Za-z0-9_-]*)\.)?(AC-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)(?![A-Za-z0-9_-])")
+CHECKLIST_HEADING_RE = re.compile(r"^ {0,3}#{2,4}\s+.*coverage checklist", re.I)
+SC_TOKEN_RE = re.compile(r"\bSC-[A-Za-z0-9]")
+ENFORCING_TASK_STATUSES = frozenset({"ready", "in_progress", "in_review", "changes_requested", "blocked", "done"})
 ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 LEGACY_DOC_WARNING_LIMIT = 5
 GIT_SHA_RE = re.compile(r"^[0-9a-f]{7,40}$", re.I)
@@ -129,12 +137,43 @@ def git_dirty_paths(root: Path) -> set[str]:
 
 
 def strip_generated_coverage(text: str) -> str:
-    return re.sub(
-        re.escape(COVERAGE_DOC_START) + r".*?" + re.escape(COVERAGE_DOC_END),
-        "",
-        text,
-        flags=re.S,
-    )
+    for start, end in ((COVERAGE_DOC_START, COVERAGE_DOC_END), (INDEX_DOC_START, INDEX_DOC_END)):
+        text = re.sub(re.escape(start) + r".*?" + re.escape(end), "", text, flags=re.S)
+    return text
+
+
+def delivery_tier(root: Path) -> str | None:
+    """Read `- **Delivery tier:** S|M|L` from context/definition-of-done.md; None when absent or unknown."""
+    path = root / "context/definition-of-done.md"
+    if not path.is_file() or path.is_symlink():
+        return None
+    match = DELIVERY_TIER_RE.search(path.read_text(encoding="utf-8", errors="ignore"))
+    return match.group(1).upper() if match else None
+
+
+def checklist_gaps(body: str) -> list[dict] | None:
+    """Rows of a tiered coverage checklist that name no scenario and give no reason; None when the doc has no checklist."""
+    lines = strip_code_and_comments(body).splitlines()
+    start = next((i for i, line in enumerate(lines) if CHECKLIST_HEADING_RE.match(line)), None)
+    if start is None:
+        return None
+    gaps: list[dict] = []
+    for line in lines[start + 1:]:
+        if re.match(r"^ {0,3}#{1,4}\s", line):
+            break
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 4 or cells[0].lower() not in {"core", "extended"}:
+            continue
+        tier, category, scenarios, reason = cells[0].capitalize(), cells[1], cells[2], cells[3]
+        code = re.search(r"`([^`]+)`", category)
+        label = (code.group(1) if code else category.split()[0] if category else "?").split("/")[0]
+        reason = re.sub(r"<[^>]*>", "", reason).strip()
+        if SC_TOKEN_RE.search(scenarios):
+            continue
+        if reason and (tier == "Extended" or reason.lower().strip(" .") not in {"n/a", "na", "-", "none"}):
+            continue
+        gaps.append({"tier": tier, "category": label})
+    return gaps
 
 
 def strip_code_and_comments(text: str) -> str:
@@ -535,8 +574,108 @@ def parse_batch_tasks(body: str, body_offset: int) -> list[dict]:
         })
     return out
 
+def tier_checks(root: Path, docs: dict, tasks: dict, tier: str | None, warnings: list[str]) -> tuple[dict, list[dict]]:
+    """PRD acceptance coverage by features, coverage-category gaps, and (Tier L) features without a QA task.
+
+    Results are always computed for `coverage`; warnings appear only once a delivery tier is set. A gap is
+    `enforced` when its spec is `review`/`stable` or a task covering it is `ready` or later.
+    """
+    spec_types = {"requirements", "feature-spec"}
+    prds = {rel: d for rel, d in docs.items() if d["meta"].get("type") == "prd"}
+    specs = {rel: d for rel, d in docs.items() if d["meta"].get("type") in spec_types}
+    label_of = {rel: str(d["meta"].get("x-sdlc-id") or Path(rel).stem) for rel, d in prds.items()}
+    rel_of_label = {}
+    for rel, label in label_of.items():
+        rel_of_label[label] = rel
+        rel_of_label.setdefault(Path(rel).stem, rel)
+    acs = {rel: sorted(set(AC_ROW_RE.findall(strip_code_and_comments(d["body"])))) for rel, d in prds.items()}
+
+    def short(item: str) -> str:
+        return item.rsplit(".", 1)[-1].rsplit("#", 1)[-1]
+
+    spec_ids = {rel: {e["id"] for e in parse_requirement_entries(d["body"], str(d["meta"].get("status") or "draft"),
+                                                                 str(d["meta"].get("type")))} for rel, d in specs.items()}
+    covering: dict[str, list[dict]] = defaultdict(list)
+    for t in tasks.values():
+        if t["status"] == "withdrawn":
+            continue
+        cover_ids = {short(c) for c in t["covers"]}
+        for rel, ids in spec_ids.items():
+            if ids & cover_ids:
+                covering[rel].append(t)
+
+    def enforced(rel: str) -> bool:
+        if str(docs[rel]["meta"].get("status") or "draft") in {"review", "stable"}:
+            return True
+        return any(t["status"] in ENFORCING_TASK_STATUSES for t in covering.get(rel, []))
+
+    covered: set[tuple[str, str]] = set()
+    unscoped: set[str] = set()
+    prd_enforced = {rel: str(d["meta"].get("status") or "draft") in {"review", "stable"} for rel, d in prds.items()}
+    for rel, d in specs.items():
+        scope = []
+        for src in d["meta"].get("sources") or []:
+            path = str(src.get("path") if isinstance(src, dict) else src or "").strip()
+            if path in prds:
+                scope.append(path)
+        if not scope and len(prds) == 1:
+            scope = list(prds)
+        spec_enforced = enforced(rel)
+        for line in strip_code_and_comments(d["body"]).splitlines():
+            if not REQ_ID_RE.match(line) or "~~" in line or "withdrawn" in line.lower():
+                continue
+            for prefix, ac in AC_REF_RE.findall(line):
+                targets = [rel_of_label[prefix]] if prefix and prefix in rel_of_label else ([] if prefix else scope)
+                if not targets:
+                    unscoped.add(f"{prefix}.{ac}" if prefix else ac)
+                for prd_rel in targets:
+                    if ac in acs.get(prd_rel, []):
+                        covered.add((prd_rel, ac))
+                        prd_enforced[prd_rel] = prd_enforced[prd_rel] or spec_enforced
+    uncovered = [(rel, ac) for rel in sorted(acs) for ac in acs[rel] if (rel, ac) not in covered]
+    prd_acceptance = {
+        "total": sum(len(v) for v in acs.values()),
+        "covered": len(covered),
+        "uncovered": [f"{label_of[rel]}.{ac}" for rel, ac in uncovered],
+        "enforced_uncovered": [f"{label_of[rel]}.{ac}" for rel, ac in uncovered if prd_enforced[rel]],
+        "unscoped": sorted(unscoped),
+        "by_prd": {rel: {"label": label_of[rel], "total": len(acs[rel]),
+                         "covered": sum(1 for ac in acs[rel] if (rel, ac) in covered)} for rel in sorted(acs)},
+    }
+
+    category_gaps: list[dict] = []
+    for rel, d in sorted(docs.items()):
+        if d["meta"].get("type") not in spec_types | {"task"}:
+            continue
+        gaps = checklist_gaps(d["body"])
+        if gaps is None:
+            if tier == "L" and rel in specs:
+                gaps = [{"tier": "Core", "category": "checklist missing"}]
+            else:
+                continue
+        is_enforced = enforced(rel) if rel in specs else (
+            str(d["meta"].get("status") or "draft") in {"review", "stable"}
+            or str(d["meta"].get("x-sdlc-task-status") or "draft") in ENFORCING_TASK_STATUSES)
+        category_gaps.extend({"doc": rel, **g, "enforced": is_enforced} for g in gaps)
+
+    if tier:
+        for rel, ac in uncovered:
+            warnings.append(f"{rel}: acceptance criterion {ac} is not traced by any feature requirement (`Traces to`)")
+        for gap in category_gaps:
+            warnings.append(f"{gap['doc']}: coverage checklist row {gap['category']} ({gap['tier']}) has no scenario "
+                            f"and no n/a reason")
+    if tier == "L":
+        for rel in sorted(specs):
+            if covering.get(rel) and not any(t["kind"] in {"qa", "gate"} for t in covering[rel]):
+                warnings.append(f"{rel}: feature has no QA or gate task covering its requirements (Tier L)")
+    return prd_acceptance, category_gaps
+
+
 def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | None = None, strict: bool = False) -> dict:
     today = today or datetime.date.today()
+    tier = delivery_tier(root)
+    # Tier L is the edsure-depth profile: every rule that `--strict` promotes is an error.
+    strict = strict or tier == "L"
     errors: list[str] = []
     warnings: list[str] = []
     stale_docs: list[dict] = []
@@ -1002,6 +1141,8 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
         cycle_nodes = sorted(tid for tid, deg in indeg.items() if deg > 0)
         errors.append(f"task dependency cycle detected involving: {', '.join(cycle_nodes)}")
 
+    prd_acceptance, category_gaps = tier_checks(root, docs, tasks, tier, warnings)
+
     # An existing repo can hold hundreds of documents that predate the pack; one line per file would bury real warnings.
     if strict_okf or len(legacy_docs) <= LEGACY_DOC_WARNING_LIMIT:
         (errors if strict_okf else warnings).extend(
@@ -1023,6 +1164,9 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
         "resolved_decisions": sorted(resolved_decisions),
         "known_threats": known_threats,
         "severe_bugs": dict(severe_bugs),
+        "tier": tier,
+        "prd_acceptance": prd_acceptance,
+        "category_gaps": category_gaps,
         "unlabelled_severe_closures": sorted({rid for ids in unlabelled_closures.values() for rid in ids}),
         "decision_drift": decision_drift,
         "stale_docs": stale_docs,
@@ -1692,6 +1836,9 @@ def compute_coverage(bundle: dict, root: Path | None = None, junit_paths: list[P
         },
         "items": rows,
     }
+    out["tier"] = bundle.get("tier")
+    out["prd_acceptance"] = bundle.get("prd_acceptance") or {}
+    out["category_gaps"] = bundle.get("category_gaps") or []
     if deferred_tests:
         out["deferred_tests"] = deferred_tests
     if junit_data is not None:
@@ -1742,6 +1889,37 @@ def render_coverage_markdown(cov: dict) -> str:
 
 def write_coverage_doc(root: Path, doc_path: Path, cov: dict) -> str:
     """Write generated coverage back-links between HTML comment markers inside a repository document."""
+    return write_marked_block(root, doc_path, COVERAGE_DOC_START, COVERAGE_DOC_END, render_coverage_markdown(cov),
+                              "Generated traceability (do not edit manually)")
+
+
+def render_index_markdown(bundle: dict) -> str:
+    """Deterministic PRD and feature index: status, requirement counts, task progress, and acceptance coverage."""
+    def short(item: str) -> str:
+        return item.rsplit(".", 1)[-1].rsplit("#", 1)[-1]
+
+    prd = bundle.get("prd_acceptance", {}).get("by_prd", {})
+    lines = ["| Doc | Type | Status | Requirements | Tasks done | Acceptance covered |", "| --- | --- | --- | --- | --- | --- |"]
+    for rel, doc in sorted(bundle["docs"].items()):
+        dtype = doc["meta"].get("type")
+        if dtype not in {"prd", "requirements", "feature-spec"}:
+            continue
+        status = str(doc["meta"].get("status") or "draft")
+        entries = [e for e in parse_requirement_entries(doc["body"], status, str(dtype)) if e["status"] != "withdrawn"]
+        ids = {e["id"] for e in entries}
+        reqs = sum(1 for e in entries if e["id"].startswith("R-"))
+        tasks = [t for t in bundle["tasks"].values()
+                 if t["status"] != "withdrawn" and ids & {short(c) for c in t["covers"]}]
+        done = sum(1 for t in tasks if t["status"] == "done")
+        ac = prd.get(rel)
+        ac_cell = f"{ac['covered']}/{ac['total']}" if ac else "-"
+        lines.append(f"| `{rel}` | {dtype} | {status} | {reqs} | "
+                     f"{done}/{len(tasks)} | {ac_cell} |")
+    return "\n".join(lines)
+
+
+def write_marked_block(root: Path, doc_path: Path, start: str, end: str, content: str, heading: str) -> str:
+    """Replace (or append) a generated block between HTML comment markers inside a repository document."""
     resolved = doc_path.resolve() if doc_path.is_absolute() else (root / doc_path).resolve()
     if not resolved.is_relative_to(root.resolve()):
         raise ValueError(f"--doc path must stay inside repository root: {doc_path}")
@@ -1749,20 +1927,20 @@ def write_coverage_doc(root: Path, doc_path: Path, cov: dict) -> str:
         raise ValueError(f"--doc target must be an existing regular file: {doc_path}")
     original = resolved.read_text(encoding="utf-8")
     newline = "\r\n" if "\r\n" in original else "\n"
-    block = f"{COVERAGE_DOC_START}{newline}{render_coverage_markdown(cov).replace(chr(10), newline)}{newline}{COVERAGE_DOC_END}"
-    has_start = COVERAGE_DOC_START in original
-    has_end = COVERAGE_DOC_END in original
+    block = f"{start}{newline}{content.replace(chr(10), newline)}{newline}{end}"
+    has_start = start in original
+    has_end = end in original
     if has_start != has_end:
-        raise ValueError(f"--doc file has only one coverage marker ({COVERAGE_DOC_START} / {COVERAGE_DOC_END}): {doc_path}")
+        raise ValueError(f"--doc file has only one marker ({start} / {end}): {doc_path}")
     if has_start:
-        s_idx = original.index(COVERAGE_DOC_START)
-        e_idx = original.index(COVERAGE_DOC_END)
+        s_idx = original.index(start)
+        e_idx = original.index(end)
         if e_idx < s_idx:
-            raise ValueError(f"--doc coverage end marker appears before start marker: {doc_path}")
-        updated = original[:s_idx] + block + original[e_idx + len(COVERAGE_DOC_END):]
+            raise ValueError(f"--doc end marker appears before start marker: {doc_path}")
+        updated = original[:s_idx] + block + original[e_idx + len(end):]
     else:
         sep = newline if original.endswith(("\n", "\r\n")) else newline * 2
-        updated = f"{original}{sep}## Generated traceability (do not edit manually){newline}{newline}{block}{newline}"
+        updated = f"{original}{sep}## {heading}{newline}{newline}{block}{newline}"
     _atomic_write(resolved, updated)
     return posix_rel(resolved, root)
 
@@ -2490,7 +2668,7 @@ def main() -> int:
     configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("validate", "analyze", "next", "release", "mark", "context-for", "packet", "status", "coverage", "impact", "view"):
+    for name in ("validate", "analyze", "next", "release", "mark", "context-for", "packet", "status", "coverage", "index", "impact", "view"):
         p = sub.add_parser(name)
         p.add_argument("--root", type=Path, default=Path.cwd())
         if name == "validate":
@@ -2537,6 +2715,9 @@ def main() -> int:
             p.add_argument("--junit", action="append", type=Path, default=[], help="ingest JUnit XML report(s) for pass/fail/skip status")
             p.add_argument("--doc", type=Path, help="update generated traceability back-links between markers in this Markdown file")
             p.add_argument("--json", action="store_true")
+            p.add_argument("--compact", action="store_true")
+        elif name == "index":
+            p.add_argument("--doc", type=Path, help="update the generated PRD/feature index between markers in this Markdown file")
             p.add_argument("--compact", action="store_true")
         elif name == "impact":
             p.add_argument("id")
@@ -2654,6 +2835,20 @@ def main() -> int:
         print(dump(cov))
         if args.strict and (cov["must_uncovered"] or cov["must_untested"] or cov.get("junit_failed")):
             return 1
+        return 0
+
+    if args.cmd == "index":
+        table = render_index_markdown(bundle)
+        if args.doc:
+            try:
+                updated = write_marked_block(root, args.doc, INDEX_DOC_START, INDEX_DOC_END, table,
+                                             "Generated PRD and feature index (do not edit manually)")
+            except ValueError as exc:
+                print(f"work-graph: {exc}", file=sys.stderr)
+                return 1
+            print(dump({"doc_updated": updated}))
+        else:
+            print(table)
         return 0
 
     if args.cmd == "impact":

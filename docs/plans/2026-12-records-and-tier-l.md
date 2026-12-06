@@ -20,7 +20,7 @@ x-sdlc-id: "PLAN-ADOPT-02"
 
 Keep every heading. Write `n/a` when a section does not apply.
 
-- **Status:** in progress — 8.0, 8a, and 8b implemented; 8c–8f pending
+- **Status:** in progress — 8.0, 8a, 8b, and 8c implemented; 8d–8f pending
 - **Date:** 2026-12-06
 - **Follows:** [Phases 0–7](2026-12-adopt-edsure-pcm.md) (implemented)
 - **Scope:** this `ai-sdlc` repository only. `edsure`, `product-catalog-manager` (PCM), and `home-hub` are read-only references. Any testing against them uses clones in `/tmp`. No edsure or PCM content is committed here; fixtures are synthetic and only modelled on their shapes.
@@ -166,20 +166,20 @@ Exit: synthetic records round-trip every field (`scripts/test-records-loop.py`).
 2. **PRD acceptance coverage:**
    - `work_graph.py` parses `TS-`/`AC-` tables in `type: prd` docs.
    - A requirements doc's `Traces to` column links `AC-NN`, scoped to the PRD named in its `sources[].path`. Qualified `<PRD-ID>.AC-NN` is also accepted.
-   - `coverage` reports `prd_ac_uncovered`; `closeout` gets `PRD_AC_NOT_COVERED` (note in S/M, item in L).
+   - `coverage` reports `prd_acceptance` (`uncovered`, `enforced_uncovered`, `unscoped`); `validate` warns and `closeout` reports `PRD_AC_NOT_COVERED` once a tier is set (note in S/M, blocking item in L).
 3. **Coverage categories:**
    - Parse the `Tiered risk coverage checklist` table in requirements and task-item docs.
    - A Core row with no `SC-` and no N/A reason is missing. An Extended row needs `SC-`, a reason, or the explicit literal `n/a`.
-   - Reported as `COVERAGE_CATEGORY_GAPS` (warning; error at the Tier L enforcement point).
-4. **Spec status drift:** in Tier L, `SPEC_STATUS_DRIFT` and `DECISION_SPEC_DRIFT` are blocking closeout items without `--strict`.
-5. **Generated indexes:** extend the existing `coverage --doc` marker approach to PRD and feature index tables (counts, links) so totals are never hand-kept.
+   - Reported as `category_gaps` in `coverage`, a `validate` warning, and `COVERAGE_CATEGORY_GAPS` in closeout (blocking at the Tier L enforcement point).
+4. **Strict by default:** Tier L behaves as `--strict` in `validate` and `closeout`, so `SPEC_STATUS_DRIFT`, `DECISION_SPEC_DRIFT`, `TRACE_WARNINGS`, `SEVERE_CLOSURE_UNLABELLED`, and the other strict-promoted rules block without the flag.
+5. **Generated indexes:** `work_graph.py index [--doc PATH]` reuses the `coverage --doc` marker approach for a PRD and feature table (status, requirements, tasks done, acceptance covered) so totals are never hand-kept.
 6. **QA and gates by default:**
    - In Tier L, `write-dev-tasks` sets `x-sdlc-qa-required: true` on every feature batch, adds a release gate task per phase, and prefers per-task files from `task-item-template.md`.
    - `validate` warns when a Tier L feature has no QA task.
 7. **Just-in-time tasks:** the Tier L guidance in `write-dev-tasks` and `idea-to-production` keeps task docs for the next feature or phase only (rolling wave).
 8. **Strictness precedence:** `--strict` > `x-sdlc-strict: true` > Tier L > default.
 
-Exit: a synthetic Tier L repo with an uncovered PRD `AC-`, an empty Core category, and a finished-but-draft spec fails `closeout` on exactly those three. The same repo set to Tier M reports them as notes only. Every 8.0 clone (no tier set) shows identical results.
+Exit (`scripts/test-tier-l.py`): a synthetic Tier L repo with an uncovered PRD `AC-`, an empty Core category, and a finished-but-draft spec fails `closeout` on exactly those three. The same repo set to Tier M reports them as notes only. Every 8.0 clone (no tier set) shows identical results.
 
 ### 8d — Template additions
 

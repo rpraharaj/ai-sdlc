@@ -63,6 +63,15 @@ Both short legacy IDs and area-qualified IDs are valid across specs, task `cover
 - **Requirement lifecycle statuses:** active (default), `outline` (early placeholder before full drafting), and `withdrawn` (retired requirement; marked via a `withdrawn` status cell, struck-through ID, `@withdrawn` tag, or `## Withdrawn` section).
 - **Never reuse withdrawn IDs:** Once an ID is withdrawn, it is excluded from coverage gaps and must never be reassigned. Duplicate active IDs and reused withdrawn IDs emit warnings by default, and fail validation under `--strict` or `x-sdlc-strict: true`.
 
+## Delivery tiers and enforced traceability
+
+`context/definition-of-done.md` records `- **Delivery tier:** S | M | L` (absent or unknown keeps the default behaviour). The helpers compute two traceability checks for every repo and report them once a tier is set:
+
+- **PRD acceptance coverage:** each `AC-NN` row in a `type: prd` acceptance table must appear in the `Traces to` column of an active requirement row in a feature spec (`type: requirements` or `feature-spec`). A feature scopes plain `AC-NN` to the PRDs in its `sources:` (or the only PRD); `<PRD-ID>.AC-NN` names one explicitly. `work_graph.py coverage` reports `prd_acceptance` (`uncovered`, `enforced_uncovered`, `unscoped`).
+- **Coverage categories:** each `Core` row of a spec's or task's tiered coverage checklist names an `SC-` scenario or a reason (`n/a — <reason>`); each `Extended` row names a scenario, a reason, or `n/a`. Reported as `category_gaps`; in Tier L a feature spec without the checklist is itself a gap.
+
+A gap is enforced once its spec is `review` or `stable`, or a task covering it is `ready` or later. Tiers S and M show gaps as `validate` warnings and closeout notes. Tier L behaves as `--strict` everywhere (validate and `doctor.py closeout`) and makes enforced gaps blocking closeout items (`PRD_AC_NOT_COVERED`, `COVERAGE_CATEGORY_GAPS`); it also warns when a feature has no QA or gate task. `work_graph.py index --doc <path>` writes a generated PRD and feature table (status, requirement count, tasks done, acceptance covered) between `<!-- ai-sdlc:index:start -->` / `<!-- ai-sdlc:index:end -->` markers so totals are never kept by hand.
+
 ## Anti-shortcut and trust rules
 
 Validated mechanically in consuming repos by `python3 .agents/skills/project-memory/scripts/work_graph.py validate`:
