@@ -128,7 +128,17 @@ def git_dirty_paths(root: Path) -> set[str]:
     return dirty
 
 
+def strip_generated_coverage(text: str) -> str:
+    return re.sub(
+        re.escape(COVERAGE_DOC_START) + r".*?" + re.escape(COVERAGE_DOC_END),
+        "",
+        text,
+        flags=re.S,
+    )
+
+
 def strip_code_and_comments(text: str) -> str:
+    text = strip_generated_coverage(text)
     text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
     return re.sub(r"^(`{3,}|~{3,})[^\n]*\n.*?^\1[^\n]*$", "", text, flags=re.M | re.S)
 
@@ -303,7 +313,7 @@ def parse_requirement_entries(body: str, doc_status: str = "draft", doc_type: st
     fence_char = ""
     fence_len = 0
 
-    for line in body.splitlines():
+    for line in strip_generated_coverage(body).splitlines():
         stripped = line.strip()
         fm = re.match(r"^(`{3,}|~{3,})(.*)$", stripped)
         if fm:
