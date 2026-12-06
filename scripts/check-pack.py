@@ -746,6 +746,7 @@ def main() -> int:
         run_check(ROOT / "scripts/test-doctor.py", [], errors)
         run_check(ROOT / "scripts/test-command-center.py", [], errors)
         run_check(ROOT / "scripts/test-check-mockups.py", [], errors)
+        run_check(ROOT / "scripts/test-gate-selftest.py", [], errors)
         # Each case copies the pack and drives Git; slow file systems (Windows runners) need the headroom.
         run_check(ROOT / "scripts/test-check-pack.py", [], errors, timeout=900)
     if errors:

@@ -75,7 +75,7 @@ Stop at the first rung that holds: Need? Already here (check `docs/engineering/d
 
 - New reachable surface has deny-by-default authorization (not only authentication); actor/tenant derived from verified session/token, never client payload.
 - Untrusted input stays untrusted (no unsanitized HTML injection, SQLi, path traversal, outbound SSRF to private/metadata IPs, or unverified file uploads served inline on app origin).
-- New or updated packages obey `context/resources.yaml` (`package_registries`, `stack_boundaries`, license policy, lockfile pin, and low-CVE audit).
+- New or updated packages obey `context/resources.yaml` (`package_registries`, `stack_boundaries`, `license_exceptions` with non-expired `review_by`, lockfile pin, low-CVE audit) and satisfy a **7-day minimum publication age** (for example `minimumReleaseAge` / `--exclude-newer` / registry publish-date check) unless responding to an urgent zero-day CVE with explicit human approval.
 - Secrets are not in source, logs, client bundles, or fixtures.
 
 ## Performance (guard)

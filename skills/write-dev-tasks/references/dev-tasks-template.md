@@ -63,6 +63,7 @@ Do in this order. Do not start N+1 until N is shippable unless tasks run on inde
 - **Blocked by:** none | `D-<AREA>-1`
 - **Depends on:** none | `TASK-...`
 - **Traces to:** <PRD requirement / design slice / none>
+- **Threats:** none | `TM-01`
 - **Read first:** `<upstream-spec-or-contract-path>`
 - **Verify:** `<focused test / lint command>`
 - **Landmines:** <known pitfalls or `none`>

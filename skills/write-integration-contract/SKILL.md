@@ -55,8 +55,8 @@ If there is no design or architecture and the shape is not already in the repo, 
 
 ## Output
 
-- Path: `docs/contracts/<slug>.md`
-- Template: `references/contract-template.md`
+- Path: `docs/contracts/<slug>.md` (and optional canonical `docs/contracts/error-codes.md`)
+- Template: `references/contract-template.md` (and `references/error-codes-template.md` for `docs/contracts/error-codes.md`)
 
 ## Quality bar
 

@@ -22,6 +22,7 @@ x-sdlc-task-status: "draft"
 x-sdlc-blocked-by: []
 x-sdlc-depends-on: []
 x-sdlc-covers: []
+x-sdlc-threats: []
 x-sdlc-files-to-touch: []
 x-sdlc-key-links: []
 x-sdlc-updates: []
