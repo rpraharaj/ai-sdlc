@@ -1351,5 +1351,43 @@ x-sdlc-task-status: "in_progress"
             self.assertNotIn("warnings", json.loads(good.stdout))
 
 
+    def test_x_sdlc_threats_validates_against_threat_model(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "docs/security/threat-model.md", """---
+type: threat-model
+title: "System threat model"
+status: draft
+---
+# Threat model
+
+| ID | Category | Target |
+| --- | --- | --- |
+| TM-01 | S | Login |
+""")
+            write(repo / "docs/tasks/TASK-SEC-01.md", """---
+type: task
+title: "Harden login"
+status: draft
+x-sdlc-id: "TASK-SEC-01"
+x-sdlc-task-status: "ready"
+x-sdlc-threats: [TM-01, TM-99]
+---
+# TASK-SEC-01
+""")
+            # Default: warns on unknown TM-99, accepts known TM-01
+            val = json.loads(run_wg(repo, "validate", "--json").stdout)
+            self.assertEqual(val["errors"], [])
+            self.assertTrue(any("unknown threat TM-99" in w for w in val["warnings"]), val["warnings"])
+            self.assertFalse(any("TM-01" in w for w in val["warnings"]), val["warnings"])
+            # Strict: fails on unknown TM-99
+            val_s = run_wg(repo, "validate", "--strict", "--json")
+            self.assertEqual(val_s.returncode, 1)
+            self.assertTrue(any("unknown threat TM-99" in e for e in json.loads(val_s.stdout)["errors"]))
+            # Packet includes threats list
+            pkt = json.loads(run_wg(repo, "packet", "TASK-SEC-01", "--compact").stdout)
+            self.assertEqual(pkt["task"]["threats"], ["TM-01", "TM-99"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -62,6 +62,13 @@ stack_boundaries:
     license_policy: open-source-first
     notes: Stay on Angular 17 until planned platform migration
 
+license_exceptions:
+  - package: example-pdf-lib
+    license: MPL-2.0
+    approved_by: legal-owner
+    review_by: 2027-01-15
+    reason: Approved limited use for invoice PDF export; doctor.py flags LICENSE_EXCEPTION_EXPIRED once review_by passes
+
 datastores:
   - name: primary-db
     kind: sql

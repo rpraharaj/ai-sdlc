@@ -11,6 +11,7 @@ Usage (from product repository root):
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import json
 import os
@@ -67,6 +68,7 @@ RESOURCE_SECTIONS = {
     "clis",
     "package_registries",
     "stack_boundaries",
+    "license_exceptions",
     "datastores",
     "apis_and_contracts",
     "design_and_ui",
@@ -958,6 +960,12 @@ def check_resources_yaml(root: Path, findings: list[dict[str, str]]) -> None:
     unsafe_prod: list[str] = []
     missing_paths: list[str] = []
     secret_keys_found: list[str] = []
+    expired_licenses: list[str] = []
+    today_override = os.environ.get("AI_SDLC_TODAY", "").strip()
+    try:
+        today = datetime.date.fromisoformat(today_override) if today_override else datetime.date.today()
+    except ValueError:
+        today = datetime.date.today()
 
     for section in sorted(RESOURCE_SECTIONS):
         entries = data.get(section)
@@ -1003,6 +1011,20 @@ def check_resources_yaml(root: Path, findings: list[dict[str, str]]) -> None:
                     # Allow write-with-approval only when explicitly human-gated; block nothing unless secret.
                     pass
 
+            if section == "license_exceptions":
+                pkg_name = item.get("package") or item.get("name") or f"entry#{idx}"
+                rev = item.get("review_by", "").strip()
+                if not rev:
+                    schema_errors.append(f"{label}({pkg_name}): missing `review_by` date (YYYY-MM-DD)")
+                elif not _is_not_configured(rev):
+                    try:
+                        rev_date = datetime.date.fromisoformat(rev)
+                    except ValueError:
+                        schema_errors.append(f"{label}({pkg_name}): invalid `review_by` date {rev!r} (expected YYYY-MM-DD)")
+                    else:
+                        if rev_date < today:
+                            expired_licenses.append(f"{pkg_name} (review_by {rev})")
+
             # Local path freshness checks
             for path_field in ("schema_path", "location"):
                 loc = item.get(path_field, "").strip()
@@ -1040,6 +1062,15 @@ def check_resources_yaml(root: Path, findings: list[dict[str, str]]) -> None:
             f"`context/resources.yaml` has {len(schema_errors)} syntax/schema issue(s).",
             "; ".join(schema_errors[:5]),
             "Confirm with the user to repair `context/resources.yaml` using `resources-guide.md` and re-run `doctor.py check`.",
+        ))
+    if expired_licenses:
+        findings.append(finding(
+            "LICENSE_EXCEPTION_EXPIRED",
+            "tier1",
+            "supply-chain",
+            f"{len(expired_licenses)} license exception(s) in `context/resources.yaml` have passed their `review_by` date.",
+            ", ".join(expired_licenses[:5]),
+            "Re-verify each exception with the approver in `context/decision-rights.md`, update `review_by`, or remove the package.",
         ))
     if missing_paths:
         findings.append(finding(

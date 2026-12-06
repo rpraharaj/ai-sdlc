@@ -720,5 +720,27 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(res_findings, [], rep)
 
 
+    def test_license_exceptions_expiry_triggers_doctor_finding(self) -> None:
+        (self.repo / "context").mkdir(exist_ok=True)
+        (self.repo / "context/resources.yaml").write_text(
+            "version: 1\n"
+            "license_exceptions:\n"
+            "  - package: old-lib\n"
+            "    license: LGPL-3.0\n"
+            "    approved_by: legal\n"
+            "    review_by: 2025-01-01\n"
+            "  - package: ok-lib\n"
+            "    license: MPL-2.0\n"
+            "    approved_by: legal\n"
+            "    review_by: 2099-01-01\n",
+            encoding="utf-8",
+        )
+        _, rep = self.run_doctor("check")
+        by_id = {f["id"]: f for f in rep["findings"]}
+        self.assertIn("LICENSE_EXCEPTION_EXPIRED", by_id, rep)
+        self.assertIn("old-lib", by_id["LICENSE_EXCEPTION_EXPIRED"]["evidence"])
+        self.assertNotIn("ok-lib", by_id["LICENSE_EXCEPTION_EXPIRED"]["evidence"])
+
+
 if __name__ == "__main__":
     unittest.main()

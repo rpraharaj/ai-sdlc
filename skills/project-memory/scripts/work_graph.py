@@ -69,6 +69,8 @@ TC_TAG_ID_RE = re.compile(r"@(TC-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)\b")
 BR_ID_RE = re.compile(r"^ {0,3}\|\s*(?:~~)?`?(BR-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)`?(?:~~)?\s*\|", re.M)
 DECISION_ID_TABLE_RE = re.compile(r"^ {0,3}\|\s*`?(D-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)`?\s*\|", re.M)
 DECISION_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_-])(D-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)(?![A-Za-z0-9_-])")
+THREAT_ID_RE = re.compile(r"(?<![A-Za-z0-9_-])((?:TM|T)(?:-[A-Z][A-Z0-9]*)*-\d+)(?![A-Za-z0-9_-])")
+THREAT_TABLE_RE = re.compile(r"^\s*\|\s*`?((?:TM|T)(?:-[A-Z][A-Z0-9]*)*-\d+)`?\s*\|")
 RESOLVED_DECISION_CELLS = frozenset({"resolved", "accepted", "decided", "closed", "done", "withdrawn"})
 WITHDRAWN_HEADING_RE = re.compile(r"^ {0,3}#{2,4}\s+.*withdrawn\b", re.I)
 OUTLINE_HEADING_RE = re.compile(r"^ {0,3}#{2,4}\s+.*outline\b", re.I)
@@ -467,6 +469,7 @@ def parse_batch_tasks(body: str, body_offset: int) -> list[dict]:
         verify = [] if (not verify_raw or EMPTY_EVIDENCE_RE.match(verify_raw)) else [verify_raw]
         landmines_raw = fields.get("landmines", "").strip()
         landmines = [] if (not landmines_raw or EMPTY_EVIDENCE_RE.match(landmines_raw)) else [landmines_raw]
+        threats = sorted(set(THREAT_ID_RE.findall(fields.get("threats", ""))))
         out.append({
             "id": raw_id,
             "title": title or raw_id,
@@ -483,6 +486,7 @@ def parse_batch_tasks(body: str, body_offset: int) -> list[dict]:
             "landmines": landmines,
             "depends_on": depends,
             "covers": covers,
+            "threats": threats,
             "files_to_touch": files,
             "evidence": evidence,
             "line_start": body_offset + start,
@@ -687,6 +691,7 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                     "landmines": bt["landmines"],
                     "depends_on": bt["depends_on"],
                     "covers": bt["covers"],
+                    "threats": bt["threats"],
                     "files_to_touch": bt["files_to_touch"],
                     "key_links": [],
                     "updates": [],
@@ -759,6 +764,10 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                 "landmines": tlandmines,
                 "depends_on": list(meta.get("x-sdlc-depends-on") or []),
                 "covers": list(meta.get("x-sdlc-covers") or []),
+                "threats": sorted(set(
+                    t_id for item in (meta.get("x-sdlc-threats") or [])
+                    for t_id in THREAT_ID_RE.findall(str(item))
+                )),
                 "files_to_touch": list(meta.get("x-sdlc-files-to-touch") or []),
                 "key_links": list(meta.get("x-sdlc-key-links") or []),
                 "updates": list(meta.get("x-sdlc-updates") or []),
@@ -859,6 +868,22 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                 elif did not in resolved_decisions:
                     open_decisions.setdefault(did, {"id": did, "source": f"memory:{rid}", "status": "open"})
 
+    # Collect threat IDs (TM-*, T-*) from threat-model documents and validate task x-sdlc-threats links
+    known_threats: dict[str, str] = {}
+    for rel, doc in sorted(docs.items()):
+        if doc["meta"].get("type") != "threat-model":
+            continue
+        for line in strip_code_and_comments(doc["body"]).splitlines():
+            tm = THREAT_TABLE_RE.match(line)
+            if tm:
+                known_threats.setdefault(tm.group(1), rel)
+    for tid, t in sorted(tasks.items()):
+        t_strict = strict or doc_strict.get(t["path"], False)
+        for thr in t.get("threats") or []:
+            if thr not in known_threats:
+                msg = f"{t['path']}: task {tid} cites unknown threat {thr} (not found in any threat-model doc)"
+                (errors if t_strict else warnings).append(msg)
+
     # Validate task DAG edges, cycles, QA-required gates, and project-memory blockers
     blocked_by, severe_bugs = load_memory_blockers(root)
     qa_gate_for: dict[str, list[str]] = defaultdict(list)
@@ -928,6 +953,7 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
         "blocked_by": dict(blocked_by),
         "open_decisions": open_decisions,
         "resolved_decisions": sorted(resolved_decisions),
+        "known_threats": known_threats,
         "severe_bugs": dict(severe_bugs),
         "stale_docs": stale_docs,
         "stale_sources": stale_sources,
@@ -2177,6 +2203,7 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
             "work": task["work"],
             "depends_on": task["depends_on"],
             "covers": task["covers"],
+            "threats": task.get("threats", []),
             "files_to_touch": task["files_to_touch"],
             "key_links": task["key_links"],
             "updates": task["updates"],

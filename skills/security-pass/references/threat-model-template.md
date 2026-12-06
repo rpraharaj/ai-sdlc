@@ -64,7 +64,7 @@ flowchart LR
 ## 4. Supply chain, crypto, key rotation & package governance
 
 - **Secrets & zero-downtime key rotation:** <secret store *name* only from `context/resources.yaml` — never values; Argon2id/bcrypt/scrypt password hashing; constant-time token/HMAC compare; dual-key verify window for signing/webhook key rotation>
-- **Package registries, CVE & license policy:** <obey `context/resources.yaml` (`package_registries` + `stack_boundaries`); pinned lockfiles; automated CVE/SCA audit (`audit_command`) & SBOM check in CI; OSS license allowlist>
+- **Package registries, CVE, 7-day age & license policy:** <obey `context/resources.yaml` (`package_registries`, `stack_boundaries`, `license_exceptions` with `review_by` dates); pinned lockfiles; 7-day minimum package publication age for new/upgraded deps (unless urgent zero-day CVE with explicit human approval); automated CVE/SCA audit (`audit_command`) & SBOM check in CI; OSS license allowlist>
 - **CI / release provenance:** <branch protection, human approval gates, artifact signing, or `n/a`>
 
 ## 5. AI / LLM & automated-agent threats
