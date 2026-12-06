@@ -85,6 +85,7 @@ INDEX_DOC_END = "<!-- ai-sdlc:index:end -->"
 DELIVERY_TIER_RE = re.compile(r"^\s*[-*]\s*\*\*Delivery tier:\*\*\s*`?(?:Tier\s+)?([SML])\b", re.M | re.I)
 AC_ROW_RE = re.compile(r"^ {0,3}\|\s*`?(AC-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)`?\s*\|", re.M)
 AC_REF_RE = re.compile(r"(?<![A-Za-z0-9_.-])(?:([A-Za-z][A-Za-z0-9_-]*)\.)?(AC-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)(?![A-Za-z0-9_-])")
+AC_COVERED_LINE_RE = re.compile(r"\*\*PRD (?:ACs|acceptance(?: criteria)?) covered:?\*\*", re.I)
 CHECKLIST_HEADING_RE = re.compile(r"^ {0,3}#{2,4}\s+.*coverage checklist", re.I)
 SC_TOKEN_RE = re.compile(r"\bSC-[A-Za-z0-9]")
 ENFORCING_TASK_STATUSES = frozenset({"ready", "in_progress", "in_review", "changes_requested", "blocked", "done"})
@@ -622,7 +623,9 @@ def tier_checks(root: Path, docs: dict, tasks: dict, tier: str | None, warnings:
             scope = list(prds)
         spec_enforced = enforced(rel)
         for line in strip_code_and_comments(d["body"]).splitlines():
-            if not REQ_ID_RE.match(line) or "~~" in line or "withdrawn" in line.lower():
+            if AC_COVERED_LINE_RE.search(line):
+                line = AC_COVERED_LINE_RE.sub("", line)
+            elif not REQ_ID_RE.match(line) or "~~" in line or "withdrawn" in line.lower():
                 continue
             for prefix, ac in AC_REF_RE.findall(line):
                 targets = [rel_of_label[prefix]] if prefix and prefix in rel_of_label else ([] if prefix else scope)

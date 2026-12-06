@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.5.0"
+  version: "0.6.0"
   stage: "30-design"
 ---
 
@@ -48,7 +48,7 @@ Use [project memory](../project-memory/SKILL.md) to recover the work ID, baselin
 1. Read `AGENTS.md` and `context/resources.yaml` (`package_registries`, `stack_boundaries`, `datastores`). Map current apps, packages, and stores from the tree; honor existing pinned enterprise versions and private registries on brownfield systems.
 2. Find the home: first existing `docs/architecture/`, `docs/arch/`, `architecture/`, or a path `AGENTS.md` names. Name: `docs/architecture/<area>.md`.
 3. Open [references/architecture-template.md](references/architecture-template.md). Copy every heading. Write `n/a — <reason>` when unused.
-4. When evaluating new runtimes, frameworks, datastores, or infrastructure on a greenfield or new capability: confirm the user's need and license/cost preference (`open-source-first` default vs. `commercial-allowed`), evaluate the **Top 3 candidates** (prioritizing cost-efficient, actively maintained, open-source, latest stable/LTS, low-CVE options) with explicit **Pros / Cons**, and recommend **1 clear winner**.
+4. When evaluating new runtimes, frameworks, datastores, or infrastructure on a greenfield or new capability: confirm the user's need and license/cost preference (`open-source-first` default vs. `commercial-allowed`), evaluate the **Top 3 candidates** (prioritizing cost-efficient, actively maintained, open-source, latest stable/LTS, low-CVE options) with explicit **Pros / Cons**, and recommend **1 clear winner**. Record the chosen stack in the template's **Technology stack** table (layer, choice, version policy, licence, why, ADR), linking `context/resources.yaml` for pinned versions and licence policy rather than copying them.
 5. Boundaries are things that can fail or deploy apart. Quality attributes use numbers this repo has or user-set targets — else `unknown` / `n/a`. Alternatives include keep-current when a system exists.
 6. Point sticky choices at `record-decision`.
 

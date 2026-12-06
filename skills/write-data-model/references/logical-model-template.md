@@ -87,7 +87,39 @@ Link `docs/data/classify-*.md` when present. Never invent legal retention period
 | --- | --- | --- | --- |
 | | | | |
 
-## 8. Open questions
+## 8. Conventions (all entities)
+
+Rules every table or collection follows, so individual entities only list their exceptions. Large models may move sections 8–11 into `docs/data/data-architecture.md` (`type: data-model`) and link it here.
+
+- **Identifiers:** <key type and generation, e.g. UUIDv7 / ULID / bigint identity; external IDs kept separately>
+- **Common columns:** <e.g. `tenant_id`, `created_at`, `updated_at`, `created_by`, `version` — or n/a>
+- **Naming:** <table, column, index, and constraint naming rules>
+- **Money, time, and units:** <minor units + currency, UTC timestamps, unit columns — or n/a>
+- **Cross-module access:** <owner-only writes; reads via API/events/views — link section 2>
+
+## 9. History & versioning pattern
+
+How records change over time. Pick one pattern per aggregate and name it; do not mix silently.
+
+| Aggregate / entity group | Pattern (`overwrite` / `soft delete + archive` / `effective-dated rows` / `versioned aggregate` / `append-only events`) | Who may rewrite history | Notes |
+| --- | --- | --- | --- |
+| | | nobody / owner with audit | |
+
+## 10. Volume & growth
+
+Use numbers the owner or existing data gives; otherwise `unknown — need human`. Drives partitioning, indexes, and archive jobs.
+
+| Entity | Rows now / per tenant | Growth (per day or year) | Partition or archive rule |
+| --- | --- | --- | --- |
+| | | | |
+
+## 11. Backup & restore
+
+- **Backup and point-in-time recovery:** <mechanism and retention from `context/environments.md`, or `unknown — need human`>
+- **Restore drill / runbook:** <link `docs/runbooks/<name>.md`, or n/a>
+- **Per-tenant export or erasure:** <how one tenant's data is exported or deleted, or n/a>
+
+## 12. Open questions
 
 - Blocking: <none | list>
 - Non-blocking: <none | list>

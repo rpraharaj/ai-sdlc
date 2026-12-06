@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Phase 8d — template additions (`docs/plans/2026-12-records-and-tier-l.md`):
+  - `logical-model-template.md` adds **Conventions (all entities)**, **History & versioning pattern**, **Volume & growth**, and **Backup & restore** (large models may split them into `docs/data/data-architecture.md`); `write-data-model` fills them.
+  - `architecture-template.md` adds a **Technology stack** table (layer, choice, version policy, licence, why, ADR) that links `context/resources.yaml` instead of copying pinned versions; `write-architecture` records its stack evaluation there.
+  - `requirements-template.md` adds a `**PRD acceptance covered:**` line, and `work_graph.py` counts it (and an edsure-style `| **PRD ACs covered** | … |` header row) as an acceptance trace. `scripts/test-tier-l.py` grows to 9 tests (200 total).
 - Phase 8c — opt-in Tier L delivery profile (`docs/plans/2026-12-records-and-tier-l.md`):
   - **Tier setting:** `## Delivery profile` with `- **Delivery tier:** S | M | L` in `context/definition-of-done.md` (recorded by `setup-context`). Absent or unknown keeps today's behaviour; `doctor.py check` notes `TIER_NOT_SET` when two or more PRDs exist without one.
   - **PRD acceptance coverage:** `work_graph.py` reads `AC-` rows in `type: prd` acceptance tables and the `Traces to` column of feature requirements (scoped by `sources:`, the only PRD, or `<PRD-ID>.AC-NN`); `coverage` returns `prd_acceptance`.

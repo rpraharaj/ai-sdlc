@@ -25,6 +25,7 @@ Keep every heading. Write `n/a — <reason>` when a section does not apply. Do n
 - **Source revision / approval evidence:** <revision and reference in the home named by context/decision-rights.md, or unassigned; status stays draft/review until evidenced and recorded in `verified`>
 - **Author:** <names or "this session">
 - **PRD:** <path or `waived: <reason>`>
+- **PRD acceptance covered:** <`AC-NN` list this feature proves (also traced per requirement in `Traces to`), or n/a>
 - **Related:** <process map / NFR / design / threat-model / logical-model / none>
 
 ## Summary
