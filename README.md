@@ -288,7 +288,7 @@ All 65 durable artifact, wiki, solution, and context templates (`docs/**`, `DESI
 | [`workflows/`](workflows/README.md) | 8 Markdown workflows with human gates & loop limits | Optional (`--navigation`, filtered by preset) |
 | [`adapters/`](adapters/README.md) | 8 thin client pointer adapters | Optional (`--adapter <client>`) |
 | [`docs/`](docs/README.md) | Architecture, OKF document standard, skill/agent/workflow standards, pilot guide | Reference in source pack |
-| [`scripts/`](scripts/) & [`evals/`](evals/README.md) | Installer (`--with-hooks`), pack validator, 68 static evals, opt-in live eval harness, and 178 automated tests | Run from source checkout |
+| [`scripts/`](scripts/) & [`evals/`](evals/README.md) | Installer (`--with-hooks`), pack validator, 68 static evals, opt-in live eval harness, and 185 automated tests | Run from source checkout |
 
 ---
 
@@ -318,7 +318,7 @@ All 65 durable artifact, wiki, solution, and context templates (`docs/**`, `DESI
 python3 scripts/check-pack.py
 ```
 
-CI ([`.github/workflows/check-pack.yml`](.github/workflows/check-pack.yml)) runs the same command on Linux, macOS, and Windows with Python 3.9 and 3.13 — checking structure, frontmatter, denylist, AST/hygiene ratchets, links, 68 static evals, and 178 tests covering the installer, validator, `memory.py`, `scan_repo.py`, `work_graph.py`, `acceptance_guard.py`, `doctor.py`, `dashboard.py`, `check_mockups.py`, gate self-tests, end-to-end delivery loop, and `run-live-evals.py --dry-run`.
+CI ([`.github/workflows/check-pack.yml`](.github/workflows/check-pack.yml)) runs the same command on Linux, macOS, and Windows with Python 3.9 and 3.13 — checking structure, frontmatter, denylist, AST/hygiene ratchets, links, 68 static evals, and 185 tests covering the installer, validator, `memory.py`, `scan_repo.py`, `work_graph.py`, `acceptance_guard.py`, `doctor.py`, `dashboard.py`, `check_mockups.py`, gate self-tests, end-to-end delivery loop, records-to-task gates, and `run-live-evals.py --dry-run`.
 
 - [docs/README.md](docs/README.md) — full documentation index and [docs/how-to-use.md](docs/how-to-use.md) walkthrough.
 - [docs/reference/pilot.md](docs/reference/pilot.md) — supervised two-client pilot checklist.

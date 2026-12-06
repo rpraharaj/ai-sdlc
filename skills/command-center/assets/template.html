@@ -2280,7 +2280,8 @@ dialog.palette[open] { display: flex; flex-direction: column; animation: palette
   /* View 5: Decisions & Lessons */
   function renderDecisions() {
     const allDecs = (DATA.logs?.entries || []).filter((e) => e.kind === "decision");
-    const shown = state.decisionsActiveOnly ? allDecs.filter((d) => d.state !== "superseded") : allDecs;
+    const closedStates = ["superseded", "closed", "rejected"];
+    const shown = state.decisionsActiveOnly ? allDecs.filter((d) => !closedStates.includes(d.state)) : allDecs;
     const conflicts = DATA.resume?.decision_conflicts || {};
     const lessons = DATA.logs?.lessons?.lessons || [];
     const minConf = DATA.logs?.lessons?.min_confirmations || 3;
@@ -2304,7 +2305,7 @@ dialog.palette[open] { display: flex; flex-direction: column; animation: palette
     const dPanel = el("div", { class: "panel" },
       el("div", { class: "panel-head" },
         el("h2", { class: "panel-title" }, "Decisions Ledger (" + shown.length + ")"),
-        el("button", { type: "button", class: "chip", "aria-pressed": state.decisionsActiveOnly, onclick: () => { state.decisionsActiveOnly = !state.decisionsActiveOnly; render(); } }, state.decisionsActiveOnly ? "Active Only" : "Include Superseded")
+        el("button", { type: "button", class: "chip", "aria-pressed": state.decisionsActiveOnly, onclick: () => { state.decisionsActiveOnly = !state.decisionsActiveOnly; render(); } }, state.decisionsActiveOnly ? "Active Only" : "Include Closed")
       )
     );
     if (!shown.length) {
@@ -2315,7 +2316,7 @@ dialog.palette[open] { display: flex; flex-direction: column; animation: palette
           el("div", { class: "row-title" }, d.summary),
           el("div", { class: "row-meta" },
             d.topic ? pill(d.topic, "accent") : null,
-            pill(d.state === "superseded" ? "superseded" : (d.status || "recorded")),
+            pill(closedStates.includes(d.state) ? d.state : (d.status || "recorded")),
             el("span", { class: "mono" }, d.work),
             el("span", null, shortDate(d.at))
           )

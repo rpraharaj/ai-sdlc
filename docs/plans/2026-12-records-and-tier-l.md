@@ -20,7 +20,7 @@ x-sdlc-id: "PLAN-ADOPT-02"
 
 Keep every heading. Write `n/a` when a section does not apply.
 
-- **Status:** draft (awaiting maintainer approval per sub-phase)
+- **Status:** in progress — 8.0 and 8a implemented; 8b–8f pending
 - **Date:** 2026-12-06
 - **Follows:** [Phases 0–7](2026-12-adopt-edsure-pcm.md) (implemented)
 - **Scope:** this `ai-sdlc` repository only. `edsure`, `product-catalog-manager` (PCM), and `home-hub` are read-only references. Any testing against them uses clones in `/tmp`. No edsure or PCM content is committed here; fixtures are synthetic and only modelled on their shapes.
@@ -88,7 +88,7 @@ Phases 0–7 principles still apply: no breaking changes by default, old formats
 | Task reference matching | `task:TASK-X`, `TASK-X`, and `issue:`/`work:` refs equal to a task's `x-sdlc-work` all target that task. A work-wide match keeps today's behaviour. |
 | Proposed decision closure | A later `accepted` or `rejected` decision on the same `topic` closes earlier proposals. A proposal newer than the accepted decision means the decision is reopened. |
 | Spec decision link | An accepted decision whose `topic` equals a `D-*` ID resolves it. The summary-text match stays for back-compat. |
-| Severe closure without fix | `review` or `answer` closing an S1/S2 bug needs `resolution` in `{wont_fix, duplicate, not_reproducible, accepted_risk}` plus `source`. Warning by default; error under `--strict` or Tier L. |
+| Severe closure without fix | `review` closing an S1/S2 bug needs `resolution` in `{wont_fix, duplicate, not_reproducible, accepted_risk}` plus `source`. Warning by default; error under `--strict` or Tier L. |
 | Detail field limit | 1,000 characters each, single line, PII-guarded like `summary` |
 | Readable handle | Display `BUG-`/`ISS-`/`DEC-`/`Q-` + the first 8 hex characters. Accept any unique prefix of 8+ hex characters in CLI arguments and `resolves`. An ambiguous prefix is an error. |
 | New issue categories | `risk`, `doc_gap` (not bugs, not blockers) |
@@ -113,7 +113,7 @@ Exit: baseline outputs exist under `/tmp/ai-sdlc-p8-baseline/`; `test-records-lo
 **8a-1. Task reference matching**
 
 1. Add one shared normaliser (duplicated in `memory.py` and `work_graph.py` so each stays standalone) that maps `task:X` to `X`.
-2. Use it in `work_graph.py` `load_memory_blockers`, `validate` (done gate), `compute_next`, `build_task_packet` landmines, and `compute_status`. Use it in `memory.py` `open_blockers` keys too.
+2. Use it in `work_graph.py` `load_memory_blockers`, `validate` (done gate), `compute_next`, `build_task_packet` landmines, and `compute_status`. `memory.py` keeps reporting `open_blockers` under the reference as recorded.
 3. Make the per-task S1/S2 gate count a bug when its `work`, `blocks`, or `links[].to` names the task.
 4. Tests:
    - A blocker on `task:X` removes `X` from `next`.
@@ -124,15 +124,15 @@ Exit: baseline outputs exist under `/tmp/ai-sdlc-p8-baseline/`; `test-records-lo
 **8a-2. Decisions**
 
 1. `resolution_sets` and `record_entry` close proposals per the Decisions table. Add `rejected` status.
-2. `resume` gains `open_decisions` (proposals with no later accepted or rejected decision) next to `active_decisions` (accepted and not superseded).
-3. `log --kind decisions --open-only` returns open proposals only.
+2. `resume` gains `open_decisions` (proposals with no later accepted or rejected decision). `active_decisions` keeps its meaning (decisions in force plus open proposals) but drops closed and rejected entries.
+3. `log --kind decisions --open-only` keeps listing decisions in force and open proposals, and drops closed and rejected entries.
 4. `compact` may roll up closed proposals.
 5. `work_graph.py`: an accepted decision with `topic == D-*` resolves it. New `doctor.py closeout` note `DECISION_SPEC_DRIFT` fires when a `D-*` is accepted in memory but still open in a spec table (blocking under `--strict`/Tier L).
 6. Update `dashboard.py` counts and the template so they show open versus active.
 
 **8a-3. Severe closure**
 
-1. Add `resolution` to `review` and `answer`, then apply the Decisions-table rule.
+1. Add `resolution` to `review` (only reviews and verified fixes close issues), then apply the Decisions-table rule.
 2. Enforce it identically in `memory.py` (capture warning or error) and `work_graph.py` (an unlabelled closure of an S1/S2 bug does not clear the gate under strict/Tier L).
 
 Exit: `test-records-loop.py` is green. 8.0 baselines are unchanged except for corrected open-decision counts and the newly enforced gates. `check-pack.py` is green.
