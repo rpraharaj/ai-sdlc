@@ -40,9 +40,9 @@ VALID_TYPES = {
     "context", "index", "discover", "qa", "govern", "handoff", "concept", "metric",
     "wiki", "solution",
 }
-VALID_STATUS = {"draft", "review", "stable", "deprecated", "archived"}
+VALID_STATUS = {"outline", "draft", "review", "stable", "deprecated", "archived", "withdrawn"}
 VALID_TASK_STATUS = {
-    "draft", "ready", "in_progress", "in_review", "changes_requested", "blocked", "done",
+    "draft", "ready", "in_progress", "in_review", "changes_requested", "blocked", "done", "withdrawn",
 }
 VALID_PRIORITIES = {"high", "medium", "low"}
 PRIORITY_RANK = {"high": 0, "medium": 1, "low": 2}
@@ -56,13 +56,18 @@ STATUS_STYLE = {
     "changes_requested": "#fbe7e5",
     "blocked": "#fbe7e5",
     "done": "#e4f3e9",
+    "withdrawn": "#eceff1",
 }
 PLACEHOLDER_RE = re.compile(
     r"(?:<(?:title|YYYY-MM-DD|git-sha[^>\n]*|work-or-issue-id|one-sentence[^>\n]*|Task title|TASK-ID|what|short title|failure mode|initiative|system or area)>|\bTBD\b|\(none yet\))"
 )
-REQ_ID_RE = re.compile(r"^ {0,3}\|\s*(R-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)\s*\|", re.M)
-SC_ID_RE = re.compile(r"@(SC-\d+)\b")
-BR_ID_RE = re.compile(r"^ {0,3}\|\s*(BR-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)\s*\|", re.M)
+REQ_ID_RE = re.compile(r"^ {0,3}\|\s*(?:~~)?`?(R-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)`?(?:~~)?\s*\|", re.M)
+SC_ID_RE = re.compile(r"@(SC-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)\b")
+TC_TABLE_ID_RE = re.compile(r"^ {0,3}\|\s*(?:~~)?`?(TC-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)`?(?:~~)?\s*\|", re.M)
+TC_TAG_ID_RE = re.compile(r"@(TC-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)\b")
+BR_ID_RE = re.compile(r"^ {0,3}\|\s*(?:~~)?`?(BR-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)`?(?:~~)?\s*\|", re.M)
+WITHDRAWN_HEADING_RE = re.compile(r"^ {0,3}#{2,4}\s+.*withdrawn\b", re.I)
+OUTLINE_HEADING_RE = re.compile(r"^ {0,3}#{2,4}\s+.*outline\b", re.I)
 ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 LEGACY_DOC_WARNING_LIMIT = 5
 GIT_SHA_RE = re.compile(r"^[0-9a-f]{7,40}$", re.I)
@@ -268,7 +273,94 @@ BATCH_HEADING_RE = re.compile(r"^ {0,3}(#{2,4})[ \t]+(.+?)[ \t]*#*[ \t]*$")
 BATCH_FIELD_RE = re.compile(r"^ {0,3}[-*][ \t]+\*\*(?P<label>[^*\n]+?):\*\*[ \t]*(?P<value>.*?)[ \t]*$")
 BATCH_STATUS_LINE_RE = re.compile(r"^(?P<prefix> {0,3}[-*][ \t]+\*\*Status:\*\*)[ \t]*.*$")
 BATCH_EVIDENCE_LINE_RE = re.compile(r"^(?P<prefix> {0,3}[-*][ \t]+\*\*Evidence:\*\*)[ \t]*(?P<value>.*?)[ \t]*$")
-TRACE_ID_RE = re.compile(r"(?<![A-Za-z0-9_-])((?:R|SC)-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)")
+TRACE_ID_RE = re.compile(r"(?<![A-Za-z0-9_-])((?:R|SC|TC)-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)")
+
+
+def parse_requirement_entries(body: str, doc_status: str = "draft", doc_type: str = "requirements") -> list[dict]:
+    """Extract requirement (R-*), scenario (@SC-*), and test-case (TC-*) entries with lifecycle status.
+
+    Supports both legacy (`R-1`, `@SC-01`) and qualified (`R-AUTH-001`, `@SC-AUTH-01`, `TC-TASK-01-01`) IDs,
+    plus `outline` and `withdrawn` requirement statuses via doc frontmatter, section headings, table cells, or tags.
+    """
+    entries: list[dict] = []
+    in_withdrawn = doc_status == "withdrawn"
+    in_outline = doc_status == "outline"
+    in_fence = False
+    fence_lang = ""
+    fence_char = ""
+    fence_len = 0
+
+    for line in body.splitlines():
+        stripped = line.strip()
+        fm = re.match(r"^(`{3,}|~{3,})(.*)$", stripped)
+        if fm:
+            marker, info = fm.group(1), fm.group(2).strip().lower()
+            if not in_fence:
+                in_fence = True
+                fence_char = marker[0]
+                fence_len = len(marker)
+                fence_lang = info.split()[0] if info else ""
+                continue
+            if marker[0] == fence_char and len(marker) >= fence_len and not info:
+                in_fence = False
+                fence_lang = ""
+                continue
+
+        if not in_fence and re.match(r"^ {0,3}#{1,6}\s+", line):
+            if WITHDRAWN_HEADING_RE.match(line):
+                in_withdrawn = True
+                in_outline = False
+            elif OUTLINE_HEADING_RE.match(line):
+                in_outline = True
+                in_withdrawn = doc_status == "withdrawn"
+            else:
+                in_withdrawn = doc_status == "withdrawn"
+                in_outline = doc_status == "outline"
+            continue
+
+        if not in_fence:
+            if doc_type in {"requirements", "feature-spec", "prd"}:
+                rm = REQ_ID_RE.match(line)
+                if rm:
+                    rid = rm.group(1)
+                    cells = [c.strip().strip("*`").lower() for c in line.split("|")]
+                    struck = f"~~{rid}~~" in line or f"~~`{rid}`~~" in line
+                    if in_withdrawn or struck or any(c in {"withdrawn", "(withdrawn)", "[withdrawn]"} for c in cells):
+                        rstatus = "withdrawn"
+                    elif in_outline or any(c in {"outline", "(outline)", "[outline]"} for c in cells):
+                        rstatus = "outline"
+                    else:
+                        rstatus = "active"
+                    must = any(c == "must" for c in cells)
+                    entries.append({"id": rid, "kind": "R", "status": rstatus, "must": must})
+            if doc_type in {"requirements", "feature-spec", "prd", "qa"}:
+                tm = TC_TABLE_ID_RE.match(line)
+                if tm:
+                    tid = tm.group(1)
+                    cells = [c.strip().strip("*`").lower() for c in line.split("|")]
+                    struck = f"~~{tid}~~" in line or f"~~`{tid}`~~" in line
+                    if in_withdrawn or struck or any(c in {"withdrawn", "(withdrawn)", "[withdrawn]"} for c in cells):
+                        tstatus = "withdrawn"
+                    elif in_outline or any(c in {"outline", "(outline)", "[outline]"} for c in cells):
+                        tstatus = "outline"
+                    else:
+                        tstatus = "active"
+                    entries.append({"id": tid, "kind": "TC", "status": tstatus, "must": False})
+
+        # Parse @SC-* and @TC-* tags outside non-gherkin code fences (or inside gherkin/plain text)
+        if (not in_fence or fence_lang in {"gherkin", "cucumber", ""}) and doc_type in {"requirements", "feature-spec", "prd", "qa"}:
+            low_line = line.lower()
+            tag_status = (
+                "withdrawn" if (in_withdrawn or "@withdrawn" in low_line)
+                else ("outline" if (in_outline or "@outline" in low_line) else "active")
+            )
+            if doc_type in {"requirements", "feature-spec", "prd"}:
+                for sc in SC_ID_RE.findall(line):
+                    entries.append({"id": sc, "kind": "SC", "status": tag_status, "must": False})
+            for tc in TC_TAG_ID_RE.findall(line):
+                entries.append({"id": tc, "kind": "TC", "status": tag_status, "must": False})
+
+    return entries
 TASK_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_-])([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)(?![A-Za-z0-9_-])")
 EMPTY_EVIDENCE_RE = re.compile(r"^(?:|n/?a\b.*|none\b.*|tbd\b.*|pending\b.*|not yet\b.*|<.*>|-+)$", re.I)
 BATCH_COVER_LABELS = ("traces to", "covers", "requirement / defect / shaped acceptance", "requirement")
@@ -347,7 +439,7 @@ def parse_batch_tasks(body: str, body_offset: int) -> list[dict]:
         })
     return out
 
-def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | None = None) -> dict:
+def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | None = None, strict: bool = False) -> dict:
     today = today or datetime.date.today()
     errors: list[str] = []
     warnings: list[str] = []
@@ -576,12 +668,58 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                 "work": meta.get("x-sdlc-work", ""),
             }
 
+    # Validate requirement/scenario/test-case ID uniqueness and withdrawn ID non-reuse
+    active_id_homes: dict[str, list[str]] = defaultdict(list)
+    withdrawn_id_homes: dict[str, list[str]] = defaultdict(list)
+    doc_strict: dict[str, bool] = {}
+    for rel, doc in sorted(docs.items()):
+        meta = doc["meta"]
+        dtype = meta.get("type")
+        doc_strict[rel] = bool(meta.get("x-sdlc-strict") is True)
+        dstatus = str(meta.get("status") or "draft")
+        if dtype in {"requirements", "feature-spec", "prd", "qa"}:
+            seen_in_doc_active: set[str] = set()
+            for ent in parse_requirement_entries(doc["body"], doc_status=dstatus, doc_type=dtype):
+                eid = ent["id"]
+                if ent["status"] == "withdrawn":
+                    withdrawn_id_homes[eid].append(rel)
+                else:
+                    if eid in seen_in_doc_active:
+                        msg = f"{rel}: duplicate requirement/scenario ID {eid} within document"
+                        (errors if (strict or doc_strict[rel]) else warnings).append(msg)
+                    seen_in_doc_active.add(eid)
+                    active_id_homes[eid].append(rel)
+        if dtype in {"wiki", "requirements", "feature-spec"}:
+            seen_br: set[str] = set()
+            for br in BR_ID_RE.findall(strip_code_and_comments(doc["body"])):
+                if br in seen_br:
+                    msg = f"{rel}: duplicate business rule ID {br} within document"
+                    (errors if (strict or doc_strict[rel]) else warnings).append(msg)
+                seen_br.add(br)
+                active_id_homes[br].append(rel)
+
+    for eid, homes in sorted(active_id_homes.items()):
+        uniq = sorted(set(homes))
+        if len(uniq) > 1:
+            is_strict = strict or any(doc_strict.get(h, False) for h in uniq)
+            msg = f"{uniq[0]}: duplicate ID {eid} (also declared in {', '.join(uniq[1:])})"
+            (errors if is_strict else warnings).append(msg)
+        if eid in withdrawn_id_homes:
+            whomes = sorted(set(withdrawn_id_homes[eid]))
+            is_strict = strict or any(doc_strict.get(h, False) for h in uniq + whomes)
+            msg = f"{uniq[0]}: withdrawn ID {eid} is reused (withdrawn IDs must never be reused; withdrawn in {', '.join(whomes)})"
+            (errors if is_strict else warnings).append(msg)
+
     # Validate task DAG edges, cycles, and project-memory blockers
     blocked_by, severe_bugs = load_memory_blockers(root)
     for tid, t in sorted(tasks.items()):
+        t_strict = strict or doc_strict.get(t["path"], False)
         for dep in t["depends_on"]:
             if dep not in tasks:
                 errors.append(f"{t['path']}: task {tid} depends_on unknown task {dep}")
+            elif t["status"] != "withdrawn" and tasks[dep]["status"] == "withdrawn":
+                msg = f"{t['path']}: task {tid} depends_on withdrawn task {dep}"
+                (errors if t_strict else warnings).append(msg)
         if t["status"] == "done":
             if blocked_by.get(tid):
                 errors.append(f"{t['path']}: task {tid} cannot be 'done' while open blockers exist: {blocked_by[tid]}")
@@ -870,7 +1008,7 @@ def compute_next(bundle: dict, track: str | None = None, claims: dict[str, dict]
         if t["status"] in IN_FLIGHT:
             in_flight_by_track[t["track"]].append(tid)
             in_flight_files[tid] = set(t["files_to_touch"])
-        if t["status"] != "done":
+        if t["status"] not in {"done", "withdrawn"}:
             for dep in t["depends_on"]:
                 unblocks_count[dep] += 1
 
@@ -1028,25 +1166,40 @@ def scan_test_references(root: Path, ids: list[str]) -> dict[str, list[str]]:
 
 
 def compute_coverage(bundle: dict, root: Path | None = None) -> dict:
-    reqs: dict[str, str] = {}
-    scenarios: dict[str, str] = {}
+    active_sources: dict[str, str] = {}
+    item_status: dict[str, str] = {}
     must_ids: set[str] = set()
+    withdrawn_ids: set[str] = set()
+    outline_ids: set[str] = set()
     for rel, doc in sorted(bundle["docs"].items()):
         dtype = doc["meta"].get("type")
-        if dtype in {"requirements", "feature-spec", "prd"}:
-            body = doc["body"]
-            for m in REQ_ID_RE.finditer(body):
-                rid = m.group(1)
-                reqs[rid] = rel
-                line_end = body.find("\n", m.start())
-                row = body[m.start(): line_end if line_end != -1 else len(body)]
-                if any(cell.strip().strip("*`").lower() == "must" for cell in row.split("|")):
-                    must_ids.add(rid)
-            for sc in SC_ID_RE.findall(body):
-                scenarios[sc] = rel
+        if dtype in {"requirements", "feature-spec", "prd", "qa"}:
+            dstatus = str(doc["meta"].get("status") or "draft")
+            for ent in parse_requirement_entries(doc["body"], doc_status=dstatus, doc_type=dtype):
+                eid = ent["id"]
+                if ent["status"] == "withdrawn":
+                    withdrawn_ids.add(eid)
+                    continue
+                active_sources[eid] = rel
+                if ent["status"] == "outline":
+                    outline_ids.add(eid)
+                    item_status.setdefault(eid, "outline")
+                else:
+                    item_status[eid] = "active"
+                if ent["must"]:
+                    must_ids.add(eid)
+    # Withdrawn IDs are excluded from active coverage counts and gaps
+    for wid in withdrawn_ids:
+        active_sources.pop(wid, None)
+        item_status.pop(wid, None)
+        must_ids.discard(wid)
+        outline_ids.discard(wid)
+
     covered_by: dict[str, list[str]] = defaultdict(list)
     verified_by: dict[str, list[str]] = defaultdict(list)
     for tid, t in sorted(bundle["tasks"].items()):
+        if t["status"] == "withdrawn":
+            continue
         for item in t["covers"]:
             short = item.rsplit(".", 1)[-1].rsplit("#", 1)[-1]
             for key in {item, short}:
@@ -1054,18 +1207,21 @@ def compute_coverage(bundle: dict, root: Path | None = None) -> dict:
                 if t["status"] == "done" and t["evidence"]:
                     verified_by[key].append(tid)
 
-    all_ids = sorted(set(reqs) | set(scenarios))
+    all_ids = sorted(active_sources)
     tested_in = scan_test_references(root, all_ids) if root is not None else {}
     rows = []
     for item in all_ids:
-        rows.append({
+        row = {
             "id": item,
-            "source": reqs.get(item) or scenarios.get(item),
+            "source": active_sources[item],
             "must": item in must_ids,
             "covered_by": sorted(set(covered_by.get(item, []))),
             "verified_by": sorted(set(verified_by.get(item, []))),
             "tested_in": tested_in.get(item, []),
-        })
+        }
+        if item_status.get(item) == "outline":
+            row["status"] = "outline"
+        rows.append(row)
     return {
         "total_items": len(rows),
         "covered": sum(1 for r in rows if r["covered_by"]),
@@ -1075,6 +1231,8 @@ def compute_coverage(bundle: dict, root: Path | None = None) -> dict:
         "uncovered": [r["id"] for r in rows if not r["covered_by"]],
         "must_uncovered": [r["id"] for r in rows if r["must"] and not r["covered_by"]],
         "must_untested": [r["id"] for r in rows if r["must"] and not r["tested_in"]] if root is not None else [],
+        "outline": sorted(outline_ids),
+        "withdrawn": sorted(withdrawn_ids),
         "items": rows,
     }
 
@@ -1117,6 +1275,8 @@ def compute_impact(bundle: dict, query: str) -> dict:
         body = docs.get(rel, {}).get("body", "")
         matched_req_ids.update(REQ_ID_RE.findall(body))
         matched_req_ids.update(SC_ID_RE.findall(body))
+        matched_req_ids.update(TC_TABLE_ID_RE.findall(body))
+        matched_req_ids.update(TC_TAG_ID_RE.findall(body))
 
     # BFS downstream tasks depending on query, living in matched_docs, or covering matched requirements/scenarios
     seeds = set()
@@ -1216,18 +1376,17 @@ def compute_analyze(root: Path, bundle: dict) -> dict:
     tasks = bundle["tasks"]
     cov = compute_coverage(bundle, root)
 
-    # 1. Duplicate R-* / SC-* / BR-* IDs across distinct docs
+    # 1. Duplicate R-* / SC-* / TC-* / BR-* IDs across distinct docs (excluding withdrawn IDs)
     id_homes: dict[str, list[str]] = defaultdict(list)
     for rel, doc in sorted(docs.items()):
         dtype = doc["meta"].get("type")
-        body = strip_code_and_comments(doc["body"])
-        if dtype in {"requirements", "feature-spec", "prd"}:
-            for rid in set(REQ_ID_RE.findall(body)):
-                id_homes[rid].append(rel)
-            for sc in set(SC_ID_RE.findall(body)):
-                id_homes[sc].append(rel)
-        if dtype == "wiki":
-            for br in set(BR_ID_RE.findall(body)):
+        dstatus = str(doc["meta"].get("status") or "draft")
+        if dtype in {"requirements", "feature-spec", "prd", "qa"}:
+            for ent in parse_requirement_entries(doc["body"], doc_status=dstatus, doc_type=dtype):
+                if ent["status"] != "withdrawn":
+                    id_homes[ent["id"]].append(rel)
+        if dtype in {"wiki", "requirements", "feature-spec"}:
+            for br in set(BR_ID_RE.findall(strip_code_and_comments(doc["body"]))):
                 id_homes[br].append(rel)
     duplicate_ids = [
         {"id": item_id, "docs": sorted(set(homes))}
@@ -1639,6 +1798,8 @@ def compute_status(root: Path, bundle: dict) -> dict:
     blocker_count = sum(len(v) for v in bundle["blocked_by"].values())
     in_flight_count = sum(len(v) for v in nxt["in_flight"].values())
     done_count = sum(1 for t in bundle["tasks"].values() if t["status"] == "done")
+    withdrawn_count = sum(1 for t in bundle["tasks"].values() if t["status"] == "withdrawn")
+    active_task_count = len(bundle["tasks"]) - withdrawn_count
     cov = compute_coverage(bundle, root)
 
     if bundle["errors"]:
@@ -1653,12 +1814,12 @@ def compute_status(root: Path, bundle: dict) -> dict:
         recommendation = f"Start top ready task `{top['id']}` ({top['title']}, priority={top['priority']}){split_note} via `work_graph.py packet {top['id']}`."
     elif in_flight_count:
         recommendation = f"Finish or review {in_flight_count} in-flight task(s) before starting new work."
-    elif bundle["tasks"] and done_count == len(bundle["tasks"]) and cov["must_untested"]:
+    elif active_task_count and done_count == active_task_count and cov["must_untested"]:
         recommendation = (
             f"All tracked tasks are `done`, but {len(cov['must_untested'])} Must requirement(s) have no test that names them "
             "(`work_graph.py coverage`) — tag tests with their R-/SC- IDs, then run `ready-to-merge`."
         )
-    elif bundle["tasks"] and done_count == len(bundle["tasks"]):
+    elif active_task_count and done_count == active_task_count:
         recommendation = "All tracked tasks are `done` — run `ready-to-merge` / release verification."
     else:
         recommendation = "Shape the next slice (`shape-work` or `write-dev-tasks`) to populate ready tasks."
@@ -1669,6 +1830,7 @@ def compute_status(root: Path, bundle: dict) -> dict:
         "docs_count": len(bundle["docs"]),
         "tasks_total": len(bundle["tasks"]),
         "tasks_done": done_count,
+        "tasks_withdrawn": withdrawn_count,
         "tasks_in_flight": in_flight_count,
         "tasks_ready": len(nxt["ready"]),
         "requirements_total": cov["total_items"],
@@ -1722,6 +1884,7 @@ def main() -> int:
         p = sub.add_parser(name)
         p.add_argument("--root", type=Path, default=Path.cwd())
         if name == "validate":
+            p.add_argument("--strict", action="store_true", help="promote strict traceability and ID hygiene warnings to errors")
             p.add_argument("--strict-okf", action="store_true", help="fail if any doc under docs/ or context/ lacks OKF frontmatter")
             p.add_argument("--today", help="override today's ISO date (YYYY-MM-DD) for testing stale_after")
             p.add_argument("--json", action="store_true")
@@ -1774,7 +1937,7 @@ def main() -> int:
     today = datetime.date.fromisoformat(args.today) if getattr(args, "today", None) else None
     compact = getattr(args, "compact", False)
     dump = (lambda obj: json.dumps(obj, separators=(",", ":"))) if compact else (lambda obj: json.dumps(obj, indent=2))
-    bundle = load_bundle(root, strict_okf=getattr(args, "strict_okf", False), today=today)
+    bundle = load_bundle(root, strict_okf=getattr(args, "strict_okf", False), today=today, strict=getattr(args, "strict", False))
 
     if args.cmd == "validate":
         summary = {

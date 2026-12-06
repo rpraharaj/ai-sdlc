@@ -20,7 +20,7 @@ x-sdlc-updates: []
 
 Keep every heading. Write `n/a — <reason>` when a section does not apply. Do not invent users, SLAs, or priority.
 
-- **Status:** draft | review | stable | deprecated
+- **Status:** outline | draft | review | stable | deprecated | withdrawn
 - **Date:** <YYYY-MM-DD>
 - **Source revision / approval evidence:** <revision and reference in the home named by context/decision-rights.md, or unassigned; status stays draft/review until evidenced and recorded in `verified`>
 - **Author:** <names or "this session">
@@ -49,6 +49,8 @@ Keep every heading. Write `n/a — <reason>` when a section does not apply. Do n
 ## Functional requirements
 
 Write each `Statement` using **EARS syntax** (`THE SYSTEM SHALL …` / `WHEN <trigger>, THE SYSTEM SHALL …` / `WHILE <state>, THE SYSTEM SHALL …` / `IF <unwanted>, THE SYSTEM SHALL …`) with concrete thresholds — avoid vague words (`fast`, `gracefully`, `properly`).
+
+Use area-qualified IDs (`R-<AREA>-001`, e.g. `R-AUTH-001`) on multi-module specs or short IDs (`R-1`) on single-slice specs. Mark early rows `outline` and retired rows `withdrawn` (never reuse a withdrawn ID).
 
 | Id | Statement | Priority | Traces to | Acceptance | Accountable |
 | --- | --- | --- | --- | --- | --- |
@@ -84,7 +86,7 @@ Check all **Core 6** categories on every specification; check **Extended** categ
 
 ## Testable scenarios (Given / When / Then)
 
-Expand key requirements into executable scenarios. Reference as `<doc-slug>.SC-01`.
+Expand key requirements into executable scenarios. Use qualified `@SC-<AREA>-01` or short `@SC-01`, and optionally `TC-<TASK-ID>-01` for test cases. Reference as `<doc-slug>.SC-01`.
 
 ```gherkin
 @SC-01 @R-1 @POS

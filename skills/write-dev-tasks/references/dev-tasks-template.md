@@ -49,7 +49,7 @@ Do in this order. Do not start N+1 until N is shippable unless tasks run on inde
 - **Kind:** skeleton | dev | defect | data-change | qa | docs | spike | verify-ui
 - **Track:** backend | web | mobile | data | infra | qa | fullstack
 - **Priority:** high | medium | low
-- **Status:** draft | ready | in_progress | in_review | changes_requested | blocked | done
+- **Status:** draft | ready | in_progress | in_review | changes_requested | blocked | done | withdrawn
 - **Depends on:** none | `TASK-...`
 - **Traces to:** <PRD requirement / design slice / none>
 - **Requirement / defect / shaped acceptance:** <artifact path + id and source revision>

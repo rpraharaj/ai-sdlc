@@ -20,7 +20,7 @@ Every enterprise artifact template starts with OKF-conformant YAML frontmatter:
 type: prd                    # required by OKF: vision | prd | requirements | architecture | design | design-system | data-model | threat-model | guidelines | decision | contract | nfr | task | runbook | rollback | evaluation | context | index | wiki | solution
 title: "Checkout v2"         # human-readable title
 description: "Short abstract for agent relevance filtering."
-status: draft                # draft | review | stable | deprecated | archived
+status: draft                # outline | draft | review | stable | deprecated | archived | withdrawn
 stale_after: "2027-01-01"    # optional ISO 8601 date for freshness checks (recommended for runbooks, context, evaluations, NFRs)
 tags: [checkout, payments]   # optional domain/subsystem labels
 sources:                     # optional upstream provenance
@@ -42,7 +42,8 @@ Per-task spec files (and structured task batches) use OKF's `x-sdlc-*` extension
 - `x-sdlc-id`: unique task ID (e.g. `TASK-CHK-01-01`)
 - `x-sdlc-kind`: `skeleton` | `dev` | `qa` | `gate` | `docs`
 - `x-sdlc-track`: `backend` | `web` | `mobile` | `data` | `infra` | `qa` | `fullstack`
-- `x-sdlc-task-status`: `draft` | `ready` | `in_progress` | `in_review` | `changes_requested` | `blocked` | `done`
+- `x-sdlc-task-status`: `draft` | `ready` | `in_progress` | `in_review` | `changes_requested` | `blocked` | `done` | `withdrawn`
+- `x-sdlc-strict`: optional `true` to promote strict traceability and ID-hygiene warnings in this document to validation errors
 - `x-sdlc-priority`: optional `high` | `medium` | `low` (defaults to `medium`; used by `work_graph.py next` alongside `parallel_safe` and `unblocks_count`)
 - `x-sdlc-depends-on`: list of upstream task IDs (must form an acyclic DAG)
 - `x-sdlc-covers`: list of requirement (`R-`) or scenario (`SC-`) IDs proven by this task
@@ -51,6 +52,16 @@ Per-task spec files (and structured task batches) use OKF's `x-sdlc-*` extension
 - `x-sdlc-updates`: optional list of canonical living doc/wiki paths updated by a brownfield Delta Spec (checked by `work_graph.py validate`)
 - `x-sdlc-applies-to`: optional list of file globs (`"src/payments/**"`, `"**/*.sql"`) on guidelines, specs, contracts, or `type: solution` notes so `work_graph.py context-for <paths...>` attaches them automatically when touching matching code
 - `x-sdlc-evidence`: recorded commit SHAs, captured check commands/outputs, or report paths (required for `done`)
+
+## Requirement, scenario, and test-case ID grammar
+
+Both short legacy IDs and area-qualified IDs are valid across specs, task `covers` lists, and test references:
+
+- **Requirements:** `R-<AREA>-NNN` (preferred for multi-module specs, e.g. `R-AUTH-001`) or legacy `R-1` / `R-001`.
+- **Scenarios:** `@SC-<AREA>-NN` (e.g. `@SC-AUTH-01`) or legacy `@SC-01`.
+- **Test cases:** `TC-<TASK-ID>-NN` (e.g. `TC-TASK-CHK-01-01`) or legacy `TC-01`.
+- **Requirement lifecycle statuses:** active (default), `outline` (early placeholder before full drafting), and `withdrawn` (retired requirement; marked via a `withdrawn` status cell, struck-through ID, `@withdrawn` tag, or `## Withdrawn` section).
+- **Never reuse withdrawn IDs:** Once an ID is withdrawn, it is excluded from coverage gaps and must never be reassigned. Duplicate active IDs and reused withdrawn IDs emit warnings by default, and fail validation under `--strict` or `x-sdlc-strict: true`.
 
 ## Anti-shortcut and trust rules
 

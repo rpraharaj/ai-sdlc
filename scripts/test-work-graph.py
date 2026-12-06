@@ -937,5 +937,173 @@ x-sdlc-evidence: []
             self.assertTrue(any("slice3.md: invalid or missing OKF 'type'" in e for e in errors), errors)
 
 
+    def test_qualified_ids_and_outline_withdrawn_statuses(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "docs/requirements/auth.md", """---
+type: requirements
+title: "Auth requirements"
+description: "Qualified IDs with outline and withdrawn entries."
+status: draft
+---
+
+# Auth requirements
+
+## Functional requirements
+
+| Id | Statement | Priority | Status | Traces to | Acceptance |
+| --- | --- | --- | --- | --- | --- |
+| R-AUTH-001 | WHEN login succeeds, THE SYSTEM SHALL issue a session token | Must | active | G-1 | 200 + token |
+| R-AUTH-002 | WHEN password fails 5 times, THE SYSTEM SHALL lock for 15 min | Must | outline | G-1 | 429 |
+| R-AUTH-003 | Legacy basic auth | Must | withdrawn | G-1 | n/a |
+| R-1 | Legacy short requirement still supported | Must | active | G-1 | passes |
+
+## Withdrawn requirements
+
+| Id | Reason |
+| --- | --- |
+| R-AUTH-004 | Superseded by SSO |
+
+## Testable scenarios
+
+```gherkin
+@SC-AUTH-01 @R-AUTH-001 @POS
+Scenario: Successful login
+  Given a registered user
+  When they submit valid credentials
+  Then a token is returned
+
+@SC-01 @R-1 @POS
+Scenario: Legacy scenario
+  Given a legacy client
+  When it connects
+  Then it succeeds
+
+@SC-AUTH-02 @withdrawn
+Scenario: Removed flow
+  Given removed
+```
+""")
+            write(repo / "docs/qa/auth-cases.md", """---
+type: qa
+title: "Auth test cases"
+status: draft
+---
+| Id | Description |
+| --- | --- |
+| TC-TASK-AUTH-01-01 | Valid login returns JWT |
+""")
+            write(repo / "docs/tasks/TASK-AUTH-01.md", """---
+type: task
+title: "Login endpoint"
+status: draft
+x-sdlc-id: "TASK-AUTH-01"
+x-sdlc-task-status: "done"
+x-sdlc-covers: [R-AUTH-001, SC-AUTH-01, TC-TASK-AUTH-01-01, R-1, SC-01]
+x-sdlc-evidence: ["commit abc1234: pytest pass"]
+---
+# TASK-AUTH-01
+""")
+            write(repo / "docs/tasks/TASK-AUTH-02.md", """---
+type: task
+title: "Retired task"
+status: draft
+x-sdlc-id: "TASK-AUTH-02"
+x-sdlc-task-status: "ready"
+---
+# TASK-AUTH-02
+""")
+            write(repo / "tests/test_auth.py", """
+def test_login():
+    # R-AUTH-001 SC-AUTH-01 TC-TASK-AUTH-01-01 R-1
+    assert True
+""")
+            val = run_wg(repo, "validate", "--json")
+            self.assertEqual(val.returncode, 0, val.stdout)
+            cov = json.loads(run_wg(repo, "coverage", "--compact").stdout)
+            ids = {r["id"]: r for r in cov["items"]}
+            self.assertIn("R-AUTH-001", ids)
+            self.assertIn("R-AUTH-002", ids)
+            self.assertEqual(ids["R-AUTH-002"].get("status"), "outline")
+            self.assertIn("SC-AUTH-01", ids)
+            self.assertIn("TC-TASK-AUTH-01-01", ids)
+            self.assertIn("R-1", ids)
+            self.assertIn("SC-01", ids)
+            # Withdrawn IDs are excluded from active items and coverage gaps
+            self.assertNotIn("R-AUTH-003", ids)
+            self.assertNotIn("R-AUTH-004", ids)
+            self.assertNotIn("SC-AUTH-02", ids)
+            self.assertEqual(cov["withdrawn"], ["R-AUTH-003", "R-AUTH-004", "SC-AUTH-02"])
+            self.assertEqual(cov["outline"], ["R-AUTH-002"])
+            self.assertEqual(cov["must_uncovered"], ["R-AUTH-002"])
+            self.assertEqual(ids["TC-TASK-AUTH-01-01"]["tested_in"], ["tests/test_auth.py"])
+
+            # Withdrawing a task via mark works without requiring evidence
+            wd = run_wg(repo, "mark", "TASK-AUTH-02", "--status", "withdrawn")
+            self.assertEqual(wd.returncode, 0, wd.stderr)
+            st = json.loads(run_wg(repo, "status", "--format", "json").stdout)
+            self.assertEqual(st["tasks_withdrawn"], 1)
+            self.assertEqual(st["tasks_done"], 1)
+
+    def test_duplicate_and_reused_withdrawn_id_warn_by_default_and_fail_in_strict(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "docs/requirements/a.md", """---
+type: requirements
+title: "A"
+status: outline
+---
+| Id | Statement | Priority |
+| --- | --- | --- |
+| R-MOD-001 | First | Must |
+
+## Withdrawn requirements
+| Id | Reason |
+| --- | --- |
+| R-MOD-002 | Retired |
+""")
+            write(repo / "docs/requirements/b.md", """---
+type: requirements
+title: "B"
+status: draft
+---
+| Id | Statement | Priority |
+| --- | --- | --- |
+| R-MOD-001 | Duplicate across docs | Must |
+| R-MOD-002 | Reused withdrawn ID | Must |
+""")
+            # Default: warnings only, exit 0
+            default_res = run_wg(repo, "validate", "--json")
+            self.assertEqual(default_res.returncode, 0, default_res.stdout)
+            ddata = json.loads(default_res.stdout)
+            self.assertEqual(ddata["errors"], [])
+            self.assertTrue(any("duplicate ID R-MOD-001" in w for w in ddata["warnings"]), ddata["warnings"])
+            self.assertTrue(any("withdrawn ID R-MOD-002 is reused" in w for w in ddata["warnings"]), ddata["warnings"])
+
+            # CLI --strict: errors, exit 1
+            strict_res = run_wg(repo, "validate", "--strict", "--json")
+            self.assertEqual(strict_res.returncode, 1)
+            sdata = json.loads(strict_res.stdout)
+            self.assertTrue(any("duplicate ID R-MOD-001" in e for e in sdata["errors"]), sdata["errors"])
+            self.assertTrue(any("withdrawn ID R-MOD-002 is reused" in e for e in sdata["errors"]), sdata["errors"])
+
+            # Frontmatter x-sdlc-strict: true promotes to error even without --strict CLI flag
+            write(repo / "docs/requirements/b.md", """---
+type: requirements
+title: "B"
+status: draft
+x-sdlc-strict: true
+---
+| Id | Statement | Priority |
+| --- | --- | --- |
+| R-MOD-001 | Duplicate across docs | Must |
+| R-MOD-002 | Reused withdrawn ID | Must |
+""")
+            fm_strict = run_wg(repo, "validate", "--json")
+            self.assertEqual(fm_strict.returncode, 1)
+            fmdata = json.loads(fm_strict.stdout)
+            self.assertTrue(any("withdrawn ID R-MOD-002 is reused" in e for e in fmdata["errors"]), fmdata["errors"])
+
+
 if __name__ == "__main__":
     unittest.main()
