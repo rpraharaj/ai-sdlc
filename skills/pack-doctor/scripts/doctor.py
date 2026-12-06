@@ -1399,6 +1399,29 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
             item("NO_READY_EVIDENCE", f"{len(done)} task(s) are done but no `review` or `test-run` record exists for the last {window} commit(s).",
                  "Run `review-change` and `ready-to-merge` for the slice, then record the verdict (`memory.py test ...` or a `review` record).")
 
+    # Review loop limit: count changes_requested review rounds per task since last approved/ready review
+    cr_rounds: dict[str, int] = {}
+    for rec in sorted(records, key=lambda r: r.get("at", "")):
+        rdata = rec.get("data") or {}
+        if rdata.get("kind") != "review":
+            continue
+        rtask = rdata.get("task")
+        rverdict = rdata.get("verdict")
+        if not rtask or not rverdict:
+            continue
+        if rverdict in {"approved", "ready"}:
+            cr_rounds[rtask] = 0
+        elif rverdict == "changes_requested":
+            cr_rounds[rtask] = cr_rounds.get(rtask, 0) + 1
+    exceeded = sorted((tid, cnt) for tid, cnt in cr_rounds.items() if cnt >= 2)
+    if exceeded:
+        summary = "Review loop limit (>=2 `changes_requested` rounds) reached for: " + ", ".join(f"{t} ({c})" for t, c in exceeded[:5]) + "."
+        action = "Mark the task `blocked` and escalate to the owner with root-cause options before another review round."
+        if strict:
+            item("REVIEW_LOOP_LIMIT", summary, action)
+        else:
+            notes.append({"id": "REVIEW_LOOP_LIMIT", "summary": summary})
+
     lessons = [r for r in records if r["data"].get("kind") == "lesson"]
     solutions_dir = root / "docs/solutions"
     if lessons and not (solutions_dir.is_dir() and any(solutions_dir.glob("*.md"))):

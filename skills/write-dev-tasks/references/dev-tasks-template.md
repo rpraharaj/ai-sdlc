@@ -39,6 +39,14 @@ Walk the end-to-end user journey before slicing tasks (mandatory for multi-task 
 
 <env, access, flags, prior deploys — or none>
 
+## Open decisions
+
+Track blocking decisions (`D-<AREA>-N`) here and mirror unresolved items as project-memory `question` records. Tasks referencing an open `D-*` in `- **Blocked by:**` stay blocked in `work_graph.py next` until its Status is flipped to `resolved` or `accepted`.
+
+| Id | Decision / Question | Status (`open` / `resolved`) | Owner | Resolution / ADR |
+| --- | --- | --- | --- | --- |
+| | | | | |
+
 ## Order
 
 Do in this order. Do not start N+1 until N is shippable unless tasks run on independent tracks with disjoint `files_to_touch`.
@@ -49,9 +57,15 @@ Do in this order. Do not start N+1 until N is shippable unless tasks run on inde
 - **Kind:** skeleton | dev | defect | data-change | qa | docs | spike | verify-ui
 - **Track:** backend | web | mobile | data | infra | qa | fullstack
 - **Priority:** high | medium | low
+- **Phase:** <optional phase or release name, or none>
+- **QA required:** yes | no
 - **Status:** draft | ready | in_progress | in_review | changes_requested | blocked | done | withdrawn
+- **Blocked by:** none | `D-<AREA>-1`
 - **Depends on:** none | `TASK-...`
 - **Traces to:** <PRD requirement / design slice / none>
+- **Read first:** `<upstream-spec-or-contract-path>`
+- **Verify:** `<focused test / lint command>`
+- **Landmines:** <known pitfalls or `none`>
 - **Requirement / defect / shaped acceptance:** <artifact path + id and source revision>
 - **In scope:**
 - **Out of scope:**

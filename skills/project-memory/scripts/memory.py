@@ -29,6 +29,7 @@ BUILD_KINDS = {"implementation", "checkpoint", "task", "test-run", "review", "re
 LOG_KINDS = ("all", "build", "decisions", "issues", "bugs", "questions", "lessons")
 ISSUE_CATEGORIES = {"bug", "issue", "blocker", "tech_debt"}
 CHECKPOINT_STATUSES = {"in_progress", "blocked", "ready_for_review", "handoff"}
+REVIEW_VERDICTS = {"approved", "changes_requested", "blocked", "ready", "not_ready"}
 RELATIONS = {"informs", "constrains", "implements", "verifies", "fixes", "depends_on",
              "relates_to", "supersedes", "contains", "produced", "affects", "runs", "checks", "based_on",
              "discovered_from"}
@@ -275,11 +276,12 @@ def capture_payload(raw: object, redact: bool = False) -> dict:
         "work", "kind", "summary", "source", "paths", "artifacts", "links",
         "topic", "status", "supersedes", "severity", "category", "blocks", "resolves",
         "fix_commit", "regression_test", "contradicts", "next_step", "discovered_from", "compacts", "evidence",
+        "verdict", "task",
     }
     restricted = {
         "topic", "status", "supersedes", "severity", "category", "blocks",
         "resolves", "fix_commit", "regression_test", "contradicts", "next_step", "discovered_from", "compacts",
-        "evidence",
+        "evidence", "verdict", "task",
     }
     if not isinstance(raw, dict):
         raise ValueError("expected a JSON object with documented capture fields")
@@ -344,7 +346,21 @@ def capture_payload(raw: object, redact: bool = False) -> dict:
                 if not isinstance(item, str) or not EVENT_ID.fullmatch(item):
                     raise ValueError("resolves must contain event:<sha256> IDs")
             data["resolves"] = sorted(set(raw["resolves"]))
-    elif kind in {"review", "answer"}:
+    elif kind == "review":
+        reject_extra(raw, restricted, {"resolves", "verdict", "task"}, kind)
+        if "resolves" in raw:
+            for item in list_field(raw, "resolves"):
+                if not isinstance(item, str) or not EVENT_ID.fullmatch(item):
+                    raise ValueError("resolves must contain event:<sha256> IDs")
+            data["resolves"] = sorted(set(raw["resolves"]))
+        if "verdict" in raw:
+            verdict = raw["verdict"]
+            if verdict not in REVIEW_VERDICTS:
+                raise ValueError(f"review verdict must be one of {', '.join(sorted(REVIEW_VERDICTS))}")
+            data["verdict"] = verdict
+        if "task" in raw:
+            data["task"] = text(raw["task"], "task", 128)
+    elif kind == "answer":
         reject_extra(raw, restricted, {"resolves"}, kind)
         if "resolves" in raw:
             for item in list_field(raw, "resolves"):

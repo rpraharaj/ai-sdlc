@@ -520,5 +520,25 @@ class ProjectMemoryTests(unittest.TestCase):
         self.assertIn(iss["id"], bug_ids)
 
 
+    def test_review_verdict_and_task_fields(self):
+        ok = json.loads(self.memory("capture", "-", data={
+            "work": "work:rev",
+            "kind": "review",
+            "task": "TASK-AUTH-01",
+            "verdict": "changes_requested",
+            "summary": "Missing rate limit on login",
+        }).stdout)
+        self.assertEqual(ok["data"]["verdict"], "changes_requested")
+        self.assertEqual(ok["data"]["task"], "TASK-AUTH-01")
+
+        bad = self.memory("capture", "-", data={
+            "work": "work:rev",
+            "kind": "review",
+            "verdict": "meh",
+            "summary": "Invalid verdict",
+        }, status=1)
+        self.assertIn("verdict", bad.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
