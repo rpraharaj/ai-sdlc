@@ -1,0 +1,1952 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script>
+try {
+  document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem("ai-sdlc-guide-scheme") ?? "light dark";
+} catch (e) {}
+</script>
+<title>AI SDLC — Interactive Visual Guide</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#faf9f5, #0f141b);
+    --surface: light-dark(#ffffff, #161d27);
+    --surface-2: light-dark(#f2f0e8, #1d2633);
+    --border: light-dark(#dedad0, #2a3647);
+    --ink: light-dark(#1a1d1f, #edf2f7);
+    --muted: light-dark(#525b65, #9aa6b5);
+    --accent: light-dark(#0f766e, #2dd4bf);
+    --accent-soft: light-dark(#e6f4f1, #132e2c);
+    --accent-ink: light-dark(#0c5c56, #5eead4);
+    --warn: light-dark(#b45309, #fbbf24);
+    --warn-soft: light-dark(#fef3c7, #2d2410);
+    --danger: light-dark(#b91c1c, #f87171);
+    --danger-soft: light-dark(#fee2e2, #31171a);
+    --ok: light-dark(#15803d, #4ade80);
+    --ok-soft: light-dark(#dcfce7, #112b1b);
+    --code-bg: light-dark(#18202c, #0a0e14);
+    --code-ink: #e2e8f0;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --shadow: light-dark(0 1px 3px rgb(0 0 0 / 0.05), 0 1px 4px rgb(0 0 0 / 0.35));
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+  :root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.6;
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .skip-link {
+    position: absolute;
+    inset-block-start: -48px;
+    inset-inline-start: 16px;
+    background: var(--accent);
+    color: #fff;
+    padding: 8px 14px;
+    border-radius: 6px;
+    z-index: 100;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .skip-link:focus { inset-block-start: 12px; }
+
+  /* Top header bar */
+  .topbar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 40;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(10px);
+    border-block-end: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 1rem;
+    letter-spacing: -0.01em;
+    text-decoration: none;
+    color: var(--ink);
+  }
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    font-weight: 800;
+  }
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .pill-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .pill-btn:hover { border-color: var(--accent); color: var(--accent-ink); }
+  .pill-btn:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .progress-bar {
+    height: 3px;
+    background: var(--accent);
+    width: 0%;
+    transition: width 0.08s linear;
+  }
+
+  /* Layout shell */
+  .shell {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 28px 20px 80px;
+    display: grid;
+    grid-template-columns: 230px minmax(0, 1fr);
+    gap: 36px;
+    align-items: start;
+  }
+  @media (max-width: 960px) {
+    .shell { grid-template-columns: 1fr; gap: 20px; }
+    .toc { position: static !important; }
+  }
+
+  .toc {
+    position: sticky;
+    inset-block-start: 72px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    box-shadow: var(--shadow);
+  }
+  .toc-title {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin: 0 0 10px;
+  }
+  .toc ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+  }
+  .toc a {
+    display: block;
+    padding: 5px 8px;
+    border-radius: 6px;
+    font-size: 0.88rem;
+    color: var(--muted);
+    text-decoration: none;
+  }
+  .toc a:hover, .toc a[aria-current="true"] {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+
+  main { display: grid; gap: 40px; min-width: 0; }
+  section.card-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px;
+    box-shadow: var(--shadow);
+    scroll-margin-top: 76px;
+  }
+  @media (max-width: 640px) {
+    section.card-section { padding: 20px 16px; }
+  }
+
+  .eyebrow {
+    display: inline-block;
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent-ink);
+    background: var(--accent-soft);
+    padding: 3px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  h1 {
+    font-size: clamp(1.8rem, 3.4vw, 2.55rem);
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+    margin: 0 0 12px;
+  }
+  h2 {
+    font-size: clamp(1.3rem, 2.2vw, 1.65rem);
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+    margin: 0 0 8px;
+  }
+  h3 {
+    font-size: 1.05rem;
+    margin: 18px 0 8px;
+  }
+  p.lead {
+    font-size: 1.06rem;
+    color: var(--muted);
+    margin: 0 0 20px;
+    max-width: 72ch;
+  }
+  .muted { color: var(--muted); }
+
+  /* Stat strip */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 10px;
+    margin: 20px 0;
+  }
+  .stat {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+  }
+  .stat strong {
+    display: block;
+    font-size: 1.35rem;
+    line-height: 1.1;
+    color: var(--accent-ink);
+  }
+  .stat span {
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+
+  /* Callouts */
+  .callout {
+    border-radius: var(--radius-sm);
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    margin: 16px 0;
+    font-size: 0.94rem;
+  }
+  .callout.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+  .callout.ok { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
+  .callout.info { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+  .callout strong { display: block; margin-bottom: 4px; }
+
+  /* Code blocks with copy */
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.87em;
+    background: var(--surface-2);
+    padding: 2px 6px;
+    border-radius: 5px;
+  }
+  .code-block {
+    position: relative;
+    background: var(--code-bg);
+    color: var(--code-ink);
+    border-radius: var(--radius-sm);
+    padding: 14px 16px;
+    margin: 10px 0;
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: 0.86rem;
+    line-height: 1.5;
+  }
+  .code-block pre { margin: 0; white-space: pre-wrap; word-break: break-word; padding-inline-end: 68px; }
+  .copy-btn {
+    position: absolute;
+    inset-block-start: 10px;
+    inset-inline-end: 10px;
+    background: #2b384a;
+    color: #f1f5f9;
+    border: 1px solid #415269;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .copy-btn:hover { background: #3b4c63; }
+
+  /* Two-folder visual diagram */
+  .folder-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+    margin: 18px 0;
+  }
+  .folder-box {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 16px;
+    background: var(--surface-2);
+  }
+  .folder-box.toolbox { border-inline-start: 4px solid var(--warn); }
+  .folder-box.project { border-inline-start: 4px solid var(--ok); }
+  .folder-box h3 { margin-top: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+  }
+  .badge.warn { background: var(--warn-soft); color: var(--warn); }
+  .badge.ok { background: var(--ok-soft); color: var(--ok); }
+  .badge.accent { background: var(--accent-soft); color: var(--accent-ink); }
+  .badge.danger { background: var(--danger-soft); color: var(--danger); }
+  .tree {
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    line-height: 1.55;
+    margin: 8px 0 0;
+    white-space: pre;
+    overflow-x: auto;
+  }
+
+  .pill-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 14px 0;
+  }
+  .choice-pill {
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .choice-pill:hover { border-color: var(--accent); }
+  .choice-pill[aria-pressed="true"] {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  .tier-matrix {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .tier-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px;
+    font-size: 0.88rem;
+  }
+  .tier-item strong { display: block; margin-bottom: 4px; }
+
+  /* Decision wizard */
+  .wizard-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px;
+    margin: 16px 0;
+  }
+  .wizard-btn {
+    text-align: left;
+    padding: 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--ink);
+    cursor: pointer;
+    font: inherit;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .wizard-btn:hover { border-color: var(--accent); }
+  .wizard-btn[aria-pressed="true"] {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .wizard-btn strong { display: block; font-size: 0.95rem; margin-bottom: 4px; }
+  .wizard-btn span { font-size: 0.82rem; color: var(--muted); }
+  .wizard-out {
+    border: 1px solid var(--accent);
+    background: var(--surface-2);
+    border-radius: var(--radius-sm);
+    padding: 18px;
+    margin-top: 12px;
+  }
+  .wizard-meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+    font-size: 0.88rem;
+  }
+
+  /* Tabs (following Modern Web Guidance: aria-selected + border underline + hidden="until-found") */
+  .tablist {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    border-block-end: 1px solid var(--border);
+    margin-bottom: 18px;
+  }
+  .tablist button {
+    flex: none;
+    position: relative;
+    background: transparent;
+    border: 0;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.94rem;
+    font-weight: 600;
+    padding: 10px 16px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .tablist button:hover { color: var(--ink); }
+  .tablist button[aria-selected="true"] { color: var(--accent-ink); }
+  .tablist button[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    border-block-end: 3px solid var(--accent);
+  }
+  .tab-panel-inner { padding-top: 4px; }
+
+  /* Step list */
+  .steps {
+    list-style: none;
+    padding: 0;
+    margin: 14px 0;
+    display: grid;
+    gap: 12px;
+    counter-reset: step;
+  }
+  .steps li {
+    counter-increment: step;
+    display: grid;
+    grid-template-columns: 34px 1fr;
+    gap: 12px;
+    align-items: start;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 14px;
+  }
+  .steps li::before {
+    content: counter(step);
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    font-size: 0.86rem;
+  }
+
+  /* Command Builder */
+  .builder-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin: 14px 0;
+  }
+  .field label {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--muted);
+    margin-bottom: 5px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .field select, .field input[type="search"] {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.9rem;
+  }
+  .check-row {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    margin: 10px 0 14px;
+    font-size: 0.9rem;
+  }
+  .check-row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; accent-color: var(--accent); }
+
+  /* Responsive tables (Modern Web Guidance) */
+  .table-wrapper {
+    overflow: auto;
+    max-inline-size: 100%;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    container-type: inline-size;
+    margin: 14px 0;
+  }
+  table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.9rem;
+  }
+  thead th {
+    position: sticky;
+    inset-block-start: 0;
+    background: var(--surface-2);
+    text-align: left;
+    padding: 10px 12px;
+    border-block-end: 1px solid var(--border);
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    z-index: 1;
+  }
+  tbody td, tbody th {
+    padding: 10px 12px;
+    border-block-end: 1px solid var(--border);
+    vertical-align: top;
+    text-align: left;
+  }
+  tbody tr:last-child td, tbody tr:last-child th { border-block-end: 0; }
+
+  /* Cards grid */
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 14px;
+    margin: 16px 0;
+  }
+  .mini-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 16px;
+  }
+  .mini-card h3 { margin: 0 0 6px; font-size: 0.98rem; }
+  .mini-card p { margin: 0 0 8px; font-size: 0.88rem; color: var(--muted); }
+
+  /* Skill explorer */
+  .filter-bar {
+    display: grid;
+    grid-template-columns: minmax(200px, 1.4fr) repeat(2, minmax(140px, 0.8fr));
+    gap: 10px;
+    margin: 14px 0;
+  }
+  @media (max-width: 680px) { .filter-bar { grid-template-columns: 1fr; } }
+  .skill-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+    gap: 10px;
+    max-block-size: 540px;
+    overflow: auto;
+    padding: 2px;
+  }
+  .skill-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+  }
+  .skill-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .skill-name { font-family: var(--font-mono); font-weight: 700; font-size: 0.88rem; }
+  .skill-desc { font-size: 0.82rem; color: var(--muted); margin: 0; line-height: 1.45; }
+
+  /* Accordions (native <details>, Modern Web Guidance) */
+  .accordion { display: grid; gap: 10px; margin-top: 14px; }
+  .accordion details {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+  }
+  .accordion summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 13px 16px;
+    font-weight: 600;
+    font-size: 0.95rem;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .accordion summary::-webkit-details-marker { display: none; }
+  .accordion summary::before {
+    content: "▸";
+    display: inline-block;
+    color: var(--accent-ink);
+    font-size: 1rem;
+    transition: transform 0.18s ease;
+  }
+  .accordion details[open] > summary::before { transform: rotate(90deg); }
+  @media (prefers-reduced-motion: reduce) { .accordion summary::before { transition: none; } }
+  .accordion .acc-body {
+    padding: 0 16px 14px 36px;
+    font-size: 0.92rem;
+    color: var(--ink);
+  }
+  .accordion .acc-body p { margin: 6px 0; }
+
+  /* SVG architecture diagram */
+  .diagram-wrap {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 16px;
+    overflow-x: auto;
+    margin: 16px 0;
+  }
+  .diagram-wrap svg { width: 100%; min-width: 660px; height: auto; display: block; }
+
+  /* Theme toggle icons controlled by CSS */
+  .theme-label-dark { display: none; }
+  @media (prefers-color-scheme: dark) {
+    :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-label-light { display: none; }
+    :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-label-dark { display: inline; }
+  }
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-label-light { display: none; }
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-label-dark { display: inline; }
+
+  @media print {
+    .topbar, .toc, .copy-btn, .wizard-grid, .filter-bar { display: none !important; }
+    .shell { display: block; padding: 0; }
+    section.card-section { break-inside: avoid; box-shadow: none; border: 1px solid #ccc; margin-bottom: 16px; }
+    .skill-list { max-block-size: none; overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main-content">Skip to guide content</a>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#overview">
+      <span class="brand-mark" aria-hidden="true">AI</span>
+      <span>AI SDLC — Visual Field Guide</span>
+    </a>
+    <div class="topbar-actions">
+      <a class="pill-btn" href="#wizard">Quick Start</a>
+      <a class="pill-btn" href="#skills">77 Skills</a>
+      <a class="pill-btn" href="#troubleshooting">Fix Problems</a>
+      <button type="button" class="pill-btn" id="theme-toggle" aria-label="Toggle light or dark theme">
+        <span class="theme-label-light">🌙 Dark</span>
+        <span class="theme-label-dark">☀️ Light</span>
+      </button>
+    </div>
+  </div>
+  <div class="progress-bar" id="progress-bar" aria-hidden="true"></div>
+</header>
+
+<div class="shell">
+  <nav class="toc" aria-label="Guide sections">
+    <p class="toc-title">On this page</p>
+    <ol>
+      <li><a href="#overview">1. What AI SDLC Is</a></li>
+      <li><a href="#wizard">2. What Do You Need?</a></li>
+      <li><a href="#architecture">3. How It Works</a></li>
+      <li><a href="#tiers">4. Project Depth (S / M / L)</a></li>
+      <li><a href="#journeys">5. New vs. Existing Repo</a></li>
+      <li><a href="#roles">6. Pick Your Role</a></li>
+      <li><a href="#phrasebook">7. Plain-English Phrases</a></li>
+      <li><a href="#examples">8. Real Artifact Examples</a></li>
+      <li><a href="#helpers">9. The 6 Stdlib Helpers</a></li>
+      <li><a href="#skills">10. Skill, Role &amp; Flow Explorer</a></li>
+      <li><a href="#tips">11. Power-User Tips</a></li>
+      <li><a href="#troubleshooting">12. Troubleshooting</a></li>
+      <li><a href="#cheatsheet">13. Command Cheat Sheet</a></li>
+    </ol>
+  </nav>
+
+  <main id="main-content">
+    <!-- SECTION 1: OVERVIEW -->
+    <section class="card-section" id="overview">
+      <span class="eyebrow">Start Here · Zero Dependencies</span>
+      <h1>Talk Naturally. Ship with Engineering Rigor.</h1>
+      <p class="lead">
+        <strong>AI SDLC</strong> is a portable operating system of Markdown procedures, templates, and pure Python standard-library helpers that turns any AI coding assistant (<strong>Antigravity, Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, Kiro</strong>) into a disciplined engineering partner — with zero servers, zero databases, and zero <code>pip</code>/<code>npm</code> installs.
+      </p>
+
+      <div class="stats" aria-label="Framework summary numbers">
+        <div class="stat"><strong>77</strong><span>Modular Skills</span></div>
+        <div class="stat"><strong>65</strong><span>OKF Doc Templates</span></div>
+        <div class="stat"><strong>6</strong><span>Stdlib Helpers</span></div>
+        <div class="stat"><strong>9</strong><span>Agent Profiles</span></div>
+        <div class="stat"><strong>8</strong><span>Gated Workflows</span></div>
+        <div class="stat"><strong>8</strong><span>Client Adapters</span></div>
+      </div>
+
+      <div class="callout warn">
+        <strong>Rule #1 (Read This First): Keep 2 Separate Folders</strong>
+        <code>ai-sdlc</code> is your <em>toolbox</em>, not the folder where you build your app. Install from <code>ai-sdlc</code> into your own product repo, then open your product repo in your AI tool. Never write app code inside <code>ai-sdlc</code>, and never clone <code>ai-sdlc</code> inside your app folder.
+      </div>
+
+      <div class="folder-grid">
+        <div class="folder-box toolbox">
+          <h3>~/tools/ai-sdlc/ <span class="badge warn">TOOLBOX · LEAVE CLEAN</span></h3>
+          <div class="tree">├── AGENTS.md           (protects toolbox)
+├── scripts/            (installer + checks)
+├── skills/             (77 canonical skills)
+├── context/            (blank templates)
+├── templates/          (consuming AGENTS.md)
+└── adapters/           (8 thin client pointers)</div>
+        </div>
+        <div class="folder-box project">
+          <h3>~/projects/my-app/ <span class="badge ok">YOUR REPO · WORK HERE</span></h3>
+          <div class="tree">├── AGENTS.md           (your rules + router)
+├── .agents/skills/     (installed by preset)
+├── .agents/knowledge/  (committed memory logs)
+├── .agents/cache/      (gitignored dashboard/cache)
+├── context/            (your facts + resources.yaml)
+├── docs/               (PRDs, wiki, mockups, tasks)
+└── src/                (your product code)</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: INTERACTIVE DECISION WIZARD -->
+    <section class="card-section" id="wizard">
+      <span class="eyebrow">Interactive Router</span>
+      <h2>What Do You Want To Do Right Now?</h2>
+      <p class="lead">You never need to memorize skill names or CLI flags. Click your situation below to see the exact plain-English prompt to paste into your AI tool and what happens behind the scenes.</p>
+
+      <div class="wizard-grid" id="wizard-grid" role="group" aria-label="Choose your scenario">
+        <button type="button" class="wizard-btn" data-scenario="new-idea" aria-pressed="true">
+          <strong>Brand-new idea</strong>
+          <span>Start from scratch and go Idea → Production</span>
+        </button>
+        <button type="button" class="wizard-btn" data-scenario="existing-repo" aria-pressed="false">
+          <strong>Existing / legacy repo</strong>
+          <span>Map an existing codebase safely before editing</span>
+        </button>
+        <button type="button" class="wizard-btn" data-scenario="mockup" aria-pressed="false">
+          <strong>Design &amp; HTML mockup</strong>
+          <span>Define DESIGN.md and preview interactive HTML</span>
+        </button>
+        <button type="button" class="wizard-btn" data-scenario="build-slice" aria-pressed="false">
+          <strong>Build a feature slice</strong>
+          <span>Shape, test-first implement, review, verify</span>
+        </button>
+        <button type="button" class="wizard-btn" data-scenario="fix-bug" aria-pressed="false">
+          <strong>Fix a bug or failure</strong>
+          <span>Reproduce red first, find root cause, compound</span>
+        </button>
+        <button type="button" class="wizard-btn" data-scenario="resume" aria-pressed="false">
+          <strong>Resume / catch up</strong>
+          <span>See WIP, teammate commits, bugs, next tasks</span>
+        </button>
+      </div>
+
+      <div class="wizard-out" id="wizard-out" aria-live="polite"></div>
+    </section>
+
+    <!-- SECTION 3: ARCHITECTURE -->
+    <section class="card-section" id="architecture">
+      <span class="eyebrow">Mental Model</span>
+      <h2>How the Framework Works Under the Hood</h2>
+      <p class="lead">
+        Instead of dumping giant prompts or running a fragile database, AI SDLC splits knowledge into <strong>4 instruction layers</strong> backed by <strong>Two Deterministic Graphs</strong> — so your agent reads only the tiny slice relevant to the task at hand.
+      </p>
+
+      <div class="diagram-wrap" role="img" aria-label="Architecture diagram showing 4 instruction layers connected to the Codebase Graph, Project Memory, OKF Work Graph, Living Wiki, and Offline Command Center">
+        <svg viewBox="0 0 860 360" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+            </marker>
+          </defs>
+          <!-- Left column: 4 Instruction Layers -->
+          <rect x="14" y="14" width="390" height="332" rx="12" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-dasharray="5 4"/>
+          <text x="30" y="38" font-size="12" font-weight="700" fill="currentColor" opacity="0.7" font-family="system-ui">THE 4 INSTRUCTION LAYERS (WHAT TO FOLLOW)</text>
+
+          <rect x="30" y="52" width="358" height="58" rx="8" fill="#0f766e" fill-opacity="0.12" stroke="#0f766e"/>
+          <text x="44" y="74" font-size="13" font-weight="700" fill="currentColor" font-family="system-ui">1. Context &amp; Connected Resources</text>
+          <text x="44" y="94" font-size="11.5" fill="currentColor" opacity="0.78" font-family="ui-monospace">AGENTS.md · context/*.md · resources.yaml</text>
+
+          <rect x="30" y="122" width="358" height="58" rx="8" fill="#0f766e" fill-opacity="0.12" stroke="#0f766e"/>
+          <text x="44" y="144" font-size="13" font-weight="700" fill="currentColor" font-family="system-ui">2. Modular Agent Skills (Loaded On Demand)</text>
+          <text x="44" y="164" font-size="11.5" fill="currentColor" opacity="0.78" font-family="ui-monospace">.agents/skills/&lt;name&gt;/SKILL.md (21 / 33 / 50 / 77)</text>
+
+          <rect x="30" y="192" width="358" height="58" rx="8" fill="#0f766e" fill-opacity="0.12" stroke="#0f766e"/>
+          <text x="44" y="214" font-size="13" font-weight="700" fill="currentColor" font-family="system-ui">3. Permission Profiles (Not Job-Title Chatbots)</text>
+          <text x="44" y="234" font-size="11.5" fill="currentColor" opacity="0.78" font-family="ui-monospace">explore · planner · implementer · reviewer · verifier …</text>
+
+          <rect x="30" y="262" width="358" height="66" rx="8" fill="#0f766e" fill-opacity="0.12" stroke="#0f766e"/>
+          <text x="44" y="284" font-size="13" font-weight="700" fill="currentColor" font-family="system-ui">4. Gated Workflows &amp; Human Approvals</text>
+          <text x="44" y="304" font-size="11.5" fill="currentColor" opacity="0.78" font-family="ui-monospace">idea-to-production · onboard-repo · deliver-slice …</text>
+          <text x="44" y="320" font-size="11" fill="currentColor" opacity="0.65" font-family="system-ui">Stop gates · Loop caps (2 reviews / 3 fix retries)</text>
+
+          <!-- Arrows -->
+          <line x1="404" y1="95" x2="452" y2="95" stroke="#0f766e" stroke-width="2" marker-end="url(#arr)"/>
+          <line x1="404" y1="185" x2="452" y2="185" stroke="#0f766e" stroke-width="2" marker-end="url(#arr)"/>
+          <line x1="404" y1="280" x2="452" y2="280" stroke="#0f766e" stroke-width="2" marker-end="url(#arr)"/>
+
+          <!-- Right column: Two Graphs + Visibility -->
+          <rect x="456" y="14" width="390" height="332" rx="12" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-dasharray="5 4"/>
+          <text x="472" y="38" font-size="12" font-weight="700" fill="currentColor" opacity="0.7" font-family="system-ui">TWO GRAPHS + VISUAL COCKPIT (ZERO DATABASE)</text>
+
+          <rect x="472" y="52" width="358" height="74" rx="8" fill="#b45309" fill-opacity="0.12" stroke="#b45309"/>
+          <text x="486" y="74" font-size="13" font-weight="700" fill="currentColor" font-family="system-ui">Graph 1: Live Codebase Graph (scan_repo.py)</text>
+          <text x="486" y="93" font-size="11.5" fill="currentColor" opacity="0.8" font-family="system-ui">Imports · PageRank symbol map · God Nodes · CI drift</text>
+          <text x="486" y="111" font-size="11" fill="currentColor" opacity="0.65" font-family="ui-monospace">Respects .gitignore &amp; .agentsignore · Never reads .env</text>
+
+          <rect x="472" y="140" width="358" height="90" rx="8" fill="#15803d" fill-opacity="0.12" stroke="#15803d"/>
+          <text x="486" y="162" font-size="13" font-weight="700" fill="currentColor" font-family="system-ui">Graph 2: Memory &amp; OKF Work Graph</text>
+          <text x="486" y="181" font-size="11.5" fill="currentColor" opacity="0.8" font-family="ui-monospace">memory.py: .agents/knowledge/records/*.json (Git)</text>
+          <text x="486" y="199" font-size="11.5" fill="currentColor" opacity="0.8" font-family="ui-monospace">work_graph.py: validate · analyze · packet · next</text>
+          <text x="486" y="217" font-size="11" fill="currentColor" opacity="0.65" font-family="system-ui">Revision-bound tests · Zero merge conflicts · Claims</text>
+
+          <rect x="472" y="244" width="358" height="84" rx="8" fill="#0f766e" fill-opacity="0.14" stroke="#0f766e"/>
+          <text x="486" y="266" font-size="13" font-weight="700" fill="currentColor" font-family="system-ui">Human Visibility &amp; Guardrails</text>
+          <text x="486" y="285" font-size="11.5" fill="currentColor" opacity="0.8" font-family="system-ui">• Living Project Wiki (docs/wiki/) + BR-* business rules</text>
+          <text x="486" y="302" font-size="11.5" fill="currentColor" opacity="0.8" font-family="system-ui">• Offline Command Center (.agents/cache/command-center.html)</text>
+          <text x="486" y="319" font-size="11.5" fill="currentColor" opacity="0.8" font-family="system-ui">• Pack Doctor (doctor.py) + Acceptance Guard</text>
+        </svg>
+      </div>
+
+      <div class="card-grid">
+        <div class="mini-card">
+          <h3>Why no database or vector store?</h3>
+          <p>Every memory event is an immutable, content-addressed JSON file (<code>event:&lt;sha256&gt;.json</code>) committed with Git. Parallel branches never collide on sequential IDs or append-only log files.</p>
+        </div>
+        <div class="mini-card">
+          <h3>Why OKF v0.3 Markdown frontmatter?</h3>
+          <p>Docs under <code>docs/</code> and <code>context/</code> carry small YAML headers (<code>type</code>, <code>status</code>, <code>sources</code>, <code>verified</code>, <code>x-sdlc-*</code>) so <code>work_graph.py</code> mechanically blocks fake "stable" docs, stale wiki pages, and unverified "done" tasks.</p>
+        </div>
+        <div class="mini-card">
+          <h3>Why 3 Adaptive Depths (Tier S / M / L)?</h3>
+          <p>Solo MVPs skip heavy enterprise ceremony (Tier S: brief → scaffold → slices). Full-stack apps add <code>DESIGN.md</code>, HTML mockups, and data model (Tier M). Enterprise programs enable full governance &amp; threat models (Tier L).</p>
+        </div>
+      </div>
+
+      <h3>How a Single PR Flows Through Trust &amp; Verification Gates</h3>
+      <div class="diagram-wrap" role="img" aria-label="PR trust lifecycle from fresh-context task packet through RED-before-GREEN tests, Two-Stage Review, automated guards, human approval, and wiki/solution compounding">
+        <svg viewBox="0 0 880 185" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+            </marker>
+          </defs>
+          <!-- Row 1: Delivery chain -->
+          <rect x="8" y="16" width="128" height="66" rx="8" fill="#0f766e" fill-opacity="0.12" stroke="#0f766e"/>
+          <text x="18" y="37" font-size="11.5" font-weight="700" fill="currentColor" font-family="system-ui">1. Fresh Packet</text>
+          <text x="18" y="54" font-size="10.5" fill="currentColor" opacity="0.78" font-family="ui-monospace">work_graph packet</text>
+          <text x="18" y="70" font-size="10" fill="currentColor" opacity="0.65" font-family="system-ui">0% context rot</text>
+
+          <line x1="136" y1="49" x2="156" y2="49" stroke="#0f766e" stroke-width="2" marker-end="url(#arr2)"/>
+
+          <rect x="158" y="16" width="132" height="66" rx="8" fill="#0f766e" fill-opacity="0.12" stroke="#0f766e"/>
+          <text x="168" y="37" font-size="11.5" font-weight="700" fill="currentColor" font-family="system-ui">2. RED → GREEN</text>
+          <text x="168" y="54" font-size="10.5" fill="currentColor" opacity="0.78" font-family="ui-monospace">write-tests + code</text>
+          <text x="168" y="70" font-size="10" fill="currentColor" opacity="0.65" font-family="system-ui">Failing proof first</text>
+
+          <line x1="290" y1="49" x2="310" y2="49" stroke="#0f766e" stroke-width="2" marker-end="url(#arr2)"/>
+
+          <rect x="312" y="16" width="146" height="66" rx="8" fill="#b45309" fill-opacity="0.12" stroke="#b45309"/>
+          <text x="322" y="37" font-size="11.5" font-weight="700" fill="currentColor" font-family="system-ui">3. Two-Stage Review</text>
+          <text x="322" y="54" font-size="10.5" fill="currentColor" opacity="0.78" font-family="system-ui">S1: Spec Compliance</text>
+          <text x="322" y="70" font-size="10.5" fill="currentColor" opacity="0.78" font-family="system-ui">S2: Quality &amp; Load</text>
+
+          <line x1="458" y1="49" x2="478" y2="49" stroke="#0f766e" stroke-width="2" marker-end="url(#arr2)"/>
+
+          <rect x="480" y="16" width="174" height="66" rx="8" fill="#b91c1c" fill-opacity="0.1" stroke="#b91c1c"/>
+          <text x="490" y="37" font-size="11.5" font-weight="700" fill="currentColor" font-family="system-ui">4. Mechanical Guards</text>
+          <text x="490" y="54" font-size="10.2" fill="currentColor" opacity="0.82" font-family="ui-monospace">acceptance_guard · analyze</text>
+          <text x="490" y="70" font-size="10" fill="currentColor" opacity="0.7" font-family="system-ui">No stubs · No AI! · Real test cmd</text>
+
+          <line x1="654" y1="49" x2="674" y2="49" stroke="#0f766e" stroke-width="2" marker-end="url(#arr2)"/>
+
+          <rect x="676" y="16" width="194" height="66" rx="8" fill="#15803d" fill-opacity="0.12" stroke="#15803d"/>
+          <text x="686" y="37" font-size="11.5" font-weight="700" fill="currentColor" font-family="system-ui">5. Human Gate &amp; Compound</text>
+          <text x="686" y="54" font-size="10.2" fill="currentColor" opacity="0.82" font-family="system-ui">Revision-bound approval</text>
+          <text x="686" y="70" font-size="10" fill="currentColor" opacity="0.7" font-family="ui-monospace">wiki sync · docs/solutions/</text>
+
+          <!-- Feedback loop arrow -->
+          <path d="M 773 82 L 773 142 L 72 142 L 72 88" fill="none" stroke="#0f766e" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#arr2)"/>
+          <rect x="240" y="126" width="380" height="32" rx="16" fill="#0f766e" fill-opacity="0.1" stroke="#0f766e"/>
+          <text x="430" y="146" text-anchor="middle" font-size="11" font-weight="600" fill="currentColor" font-family="system-ui">Compounding Loop: memory.py records + docs/solutions/ feed the next task packet</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- SECTION 4: INTERACTIVE TIER S / M / L SELECTOR -->
+    <section class="card-section" id="tiers">
+      <span class="eyebrow">Right-Sized Ceremony</span>
+      <h2>Choose Your Project Depth (Tier S · Tier M · Tier L)</h2>
+      <p class="lead">AI SDLC never forces enterprise paperwork onto a weekend MVP — and never lets an enterprise platform skip threat models or approvals. Click a tier to see what is required vs. skipped.</p>
+
+      <div class="pill-group" id="tier-pills" role="group" aria-label="Select project tier">
+        <button type="button" class="choice-pill" data-tier="S" aria-pressed="true">Tier S — Solo MVP / CLI / Prototype</button>
+        <button type="button" class="choice-pill" data-tier="M" aria-pressed="false">Tier M — Full-Stack Web / SaaS App</button>
+        <button type="button" class="choice-pill" data-tier="L" aria-pressed="false">Tier L — Complex / Regulated Enterprise</button>
+      </div>
+      <div class="wizard-out" id="tier-out" aria-live="polite"></div>
+    </section>
+
+    <!-- SECTION 4: NEW VS EXISTING REPO + COMMAND BUILDER -->
+    <section class="card-section" id="journeys">
+      <span class="eyebrow">Step-by-Step Walkthroughs</span>
+      <h2>Using AI SDLC for New &amp; Existing Projects</h2>
+      <p class="lead">Choose your path below, or use the interactive Command Builder to generate the exact install and update commands for your OS, client, and preset.</p>
+
+      <div class="tablist" role="tablist" aria-label="Adoption journeys">
+        <button type="button" role="tab" id="tab-new" aria-selected="true">Brand-New Project</button>
+        <button type="button" role="tab" id="tab-existing" aria-selected="false">Existing / Legacy Repo</button>
+        <button type="button" role="tab" id="tab-builder" aria-selected="false">Install Command Builder</button>
+      </div>
+
+      <div role="tabpanel" aria-labelledby="tab-new" data-panel="tab-new">
+        <div class="tab-panel-inner">
+          <ol class="steps">
+            <li><div><strong>Create an empty repo &amp; install <code>starter</code></strong><br>Create a separate folder (e.g. <code>../my-app</code>), run <code>git init</code>, and install with <code>--preset starter --navigation --adapter &lt;client&gt;</code> (preview first, then <code>--apply</code>). Commit the install on its own.</div></li>
+            <li><div><strong>Shape your idea one question at a time</strong><br>Open <code>../my-app</code> in your AI tool and describe your idea in one sentence. The agent runs <code>shape-idea</code>, offering recommendations with trade-offs — never dumping a 20-question wall.</div></li>
+            <li><div><strong>Certify lightweight context (<code>setup-context</code>)</strong><br>Pick <code>solo-small-team</code> or <code>enterprise-multi-role</code> and your doc depth (Tier S / M / L). The agent fills <code>context/*.md</code> and <code>context/resources.yaml</code> for you — you never hand-edit YAML.</div></li>
+            <li><div><strong>Align on PRD, <code>DESIGN.md</code>, HTML mockups &amp; data model</strong><br>Approve the PRD, set your visual direction in <code>DESIGN.md</code>, preview interactive zero-CDN HTML mockups under <code>docs/mockups/</code> (<code>create-mockup</code>), and model entities in <code>docs/data/logical-model.md</code>.</div></li>
+            <li><div><strong>Scaffold with secure, open-source-first stack choices</strong><br><code>start-project</code> compares top 3 open-source, low-CVE candidates (pros/cons + 1 recommendation), scaffolds the runnable app, records real Test/Lint/Build commands in <code>AGENTS.md</code>, and runs a smoke test.</div></li>
+            <li><div><strong>Deliver slices with Two-Stage Review &amp; RED-before-GREEN</strong><br><code>write-dev-tasks</code> runs Journey Gap Triage + <code>work_graph.py analyze</code>. Then each slice flows through <code>deliver-slice</code>: fresh-context <code>work_graph.py packet</code> → failing RED test → minimal code → Stage 1 Spec Compliance → Stage 2 Code Quality → <code>ready-to-merge</code>.</div></li>
+            <li><div><strong>Wire CI/CD &amp; ship safely</strong><br><code>setup-ci-cd</code> adds minimal CI + release path with a planted-failure gate self-test. Before shipping, <code>plan-rollback</code> + <code>cut-release</code> require real check output and your explicit go/no-go.</div></li>
+          </ol>
+        </div>
+      </div>
+
+      <div role="tabpanel" aria-labelledby="tab-existing" data-panel="tab-existing" hidden="until-found">
+        <div class="tab-panel-inner">
+          <ol class="steps">
+            <li><div><strong>Install non-overwriting (<code>--preset engineering</code> or <code>starter</code>)</strong><br><code>install-pack.py</code> never overwrites existing code, <code>docs/</code>, or <code>AGENTS.md</code>. If you already have custom skills under <code>.agents/skills/</code>, pass <code>--skip-existing-skills</code>. Merge AI SDLC routing from <code>.agents/ai-sdlc/consuming-AGENTS.md</code> into your existing <code>AGENTS.md</code>.</div></li>
+            <li><div><strong>Map the codebase read-only first (<code>onboard-codebase</code>)</strong><br>Do <em>not</em> start editing blindly. Ask your agent to evaluate the repo read-only. It runs <code>scan_repo.py report</code> (respecting <code>.gitignore</code> &amp; optional <code>.agentsignore</code>) to uncover God Nodes, clusters, CI-vs-README drift, key configs, and git churn hotspots — tagging every claim <code>EXTRACTED</code>, <code>INFERRED</code>, or <code>AMBIGUOUS</code>.</div></li>
+            <li><div><strong>Certify only human-only facts (<code>setup-context</code>)</strong><br>The agent pre-fills <code>context/*.md</code> and <code>context/resources.yaml</code> from observed clues and asks you <em>only</em> for facts code can't prove (owners, approval home, glossary disambiguations, resolving CI drift).</div></li>
+            <li><div><strong>Bootstrap Day-1 Wiki Spine &amp; Visual Command Center</strong><br>Seeds <code>docs/wiki/index.md</code> + top 1–3 critical capabilities (untouched legacy modules are documented lazily on first touch — "Touch-to-Document") and builds <code>.agents/cache/command-center.html</code>.</div></li>
+            <li><div><strong>Iterate cleanly with Brownfield Delta Specs</strong><br>For changes to existing behavior, <code>shape-work</code> / <code>write-requirements</code> record only <code>ADDED</code> / <code>MODIFIED</code> / <code>REMOVED</code> deltas linked via <code>x-sdlc-updates</code>, keeping living wiki/specs synced automatically when the PR ships.</div></li>
+          </ol>
+        </div>
+      </div>
+
+      <div role="tabpanel" aria-labelledby="tab-builder" data-panel="tab-builder" hidden="until-found">
+        <div class="tab-panel-inner">
+          <div class="builder-controls">
+            <div class="field">
+              <label for="b-preset">Skill Preset</label>
+              <select id="b-preset">
+                <option value="starter" selected>starter — 33 skills (recommended)</option>
+                <option value="minimal">minimal — 21 skills (leanest tokens)</option>
+                <option value="engineering">engineering — 50 skills (full eng/QA/ops)</option>
+                <option value="full">full — 77 skills (enterprise multi-role)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="b-client">AI Coding Tool</label>
+              <select id="b-client">
+                <option value="antigravity">Antigravity (native)</option>
+                <option value="claude" selected>Claude Code</option>
+                <option value="cursor">Cursor</option>
+                <option value="copilot">GitHub Copilot / VS Code</option>
+                <option value="codex">Codex (native)</option>
+                <option value="gemini">Gemini CLI</option>
+                <option value="kiro">Kiro</option>
+                <option value="none">Generic / Other</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="b-os">Operating System</label>
+              <select id="b-os">
+                <option value="unix" selected>macOS / Linux</option>
+                <option value="win">Windows (py -3)</option>
+              </select>
+            </div>
+          </div>
+          <div class="check-row">
+            <label><input type="checkbox" id="b-nav" checked> Include navigation (<code>--navigation</code>: agents, playbooks, workflows)</label>
+            <label><input type="checkbox" id="b-hooks"> Opt-in thin hooks (<code>--with-hooks</code>)</label>
+            <label><input type="checkbox" id="b-skip"> Keep my existing skills (<code>--skip-existing-skills</code>)</label>
+          </div>
+          <div class="code-block">
+            <button type="button" class="copy-btn" data-copy-target="builder-cmd">Copy</button>
+            <pre id="builder-cmd"></pre>
+          </div>
+          <p class="muted" id="builder-note" style="font-size:0.86rem;margin:6px 0 0;"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6: PICK YOUR ROLE ("PICK YOUR HAT") -->
+    <section class="card-section" id="roles">
+      <span class="eyebrow">Role-Based View</span>
+      <h2>Pick Your Hat: How Each Role Uses AI SDLC</h2>
+      <p class="lead">You don't need to learn all 77 skills. Click the role closest to your day-to-day job to see your playbook, top 5 skills, and starter prompt.</p>
+
+      <div class="pill-group" id="role-pills" role="group" aria-label="Select your role">
+        <button type="button" class="choice-pill" data-role="solo" aria-pressed="true">Solo Builder</button>
+        <button type="button" class="choice-pill" data-role="ui" aria-pressed="false">Frontend / UI Dev</button>
+        <button type="button" class="choice-pill" data-role="backend" aria-pressed="false">Backend / Data Dev</button>
+        <button type="button" class="choice-pill" data-role="qa" aria-pressed="false">QA / Test Engineer</button>
+        <button type="button" class="choice-pill" data-role="pm" aria-pressed="false">PM / Business Analyst</button>
+        <button type="button" class="choice-pill" data-role="devops" aria-pressed="false">Architect / DevOps</button>
+      </div>
+      <div class="wizard-out" id="role-out" aria-live="polite"></div>
+    </section>
+
+    <!-- SECTION 7: NATURAL-CONVERSATION PHRASEBOOK -->
+    <section class="card-section" id="phrasebook">
+      <span class="eyebrow">Everyday Usage</span>
+      <h2>Plain-English Phrasebook (No Commands To Memorize)</h2>
+      <p class="lead">Just talk naturally inside your product repo. Your <code>AGENTS.md</code> auto-router matches your intent to the right skill and runs helpers silently.</p>
+
+      <div tabindex="0" role="region" aria-labelledby="phrasebook-cap" class="table-wrapper">
+        <table>
+          <caption id="phrasebook-cap" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Plain-English phrases mapped to skills and outputs</caption>
+          <thead>
+            <tr>
+              <th>What you say in chat</th>
+              <th>Skill / Helper triggered</th>
+              <th>What you get back</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>"I have an idea for an app that…"</td><td><code>shape-idea</code> → <code>setup-context</code> → <code>write-prd</code></td><td>Focused 1-question-at-a-time trade-offs, certified context, and an approved PRD.</td></tr>
+            <tr><td>"Understand this existing repo first"</td><td><code>onboard-codebase</code> (<code>scan_repo.py</code>)</td><td>God Nodes, clusters, CI drift, key configs, and a draft baseline evaluation.</td></tr>
+            <tr><td>"Create an HTML mockup for checkout"</td><td><code>create-mockup</code> + <code>DESIGN.md</code></td><td>Design Guide or Full-App clickable zero-CDN HTML preview under <code>docs/mockups/</code>.</td></tr>
+            <tr><td>"Break this design into tasks"</td><td><code>write-dev-tasks</code> + <code>work_graph.py analyze</code></td><td>Journey Gap Triage + priority-ranked DAG tasks checked for orphans and vague wording.</td></tr>
+            <tr><td>"Build the next ready feature"</td><td><code>work_graph.py next</code> + <code>packet</code> → <code>implement-change</code></td><td>Fresh-context task packet, RED-before-GREEN tests, and scoped diff.</td></tr>
+            <tr><td>"Address my <code>AI:</code> / <code>AI!</code> comments"</td><td><code>implement-change</code></td><td>Finds inline <code>// AI:</code> / <code># AI!</code> markers, applies each fix, and deletes the markers cleanly.</td></tr>
+            <tr><td>"Review this branch without editing"</td><td><code>review-change</code></td><td>Stage 1 Spec Compliance verdict first, then Stage 2 numbered findings with concrete cases.</td></tr>
+            <tr><td>"Is this ready to merge?"</td><td><code>ready-to-merge</code> + <code>acceptance_guard.py</code></td><td>Real check output, secret &amp; stub scan, goal-backward wiring audit, and honest verdict.</td></tr>
+            <tr><td>"Where did we leave off? / What's next?"</td><td><code>work_graph.py status</code> + <code>memory.py resume</code></td><td>Branch/sync status, dirty WIP, teammate commits, open bugs, decisions, and top ready tasks.</td></tr>
+            <tr><td>"Open my Command Center dashboard"</td><td><code>command-center</code> (<code>dashboard.py build</code>)</td><td>Offline single-file HTML cockpit at <code>.agents/cache/command-center.html</code>.</td></tr>
+            <tr><td>"Document how billing works"</td><td><code>project-wiki</code></td><td>Living capability page under <code>docs/wiki/capabilities/</code> with <code>BR-*</code> rules &amp; Mermaid flow.</td></tr>
+            <tr><td>"Something broke — find the root cause"</td><td><code>debug</code> → <code>docs/solutions/</code></td><td>Minimal RED repro, falsifiable hypotheses, shared-cause fix, and reusable solution note.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 8: REAL ANNOTATED ARTIFACT EXAMPLES -->
+    <section class="card-section" id="examples">
+      <span class="eyebrow">See Real Files</span>
+      <h2>What Good AI SDLC Artifacts Look Like</h2>
+      <p class="lead">Browse real, compact examples of the 5 key files your agent creates and validates inside your product repo.</p>
+
+      <div class="tablist" role="tablist" aria-label="Artifact examples">
+        <button type="button" role="tab" id="ex-task" aria-selected="true" data-tabgroup="examples">OKF Task File</button>
+        <button type="button" role="tab" id="ex-delta" aria-selected="false" data-tabgroup="examples">Brownfield Delta Spec</button>
+        <button type="button" role="tab" id="ex-design" aria-selected="false" data-tabgroup="examples">DESIGN.md Snippet</button>
+        <button type="button" role="tab" id="ex-resources" aria-selected="false" data-tabgroup="examples">resources.yaml</button>
+        <button type="button" role="tab" id="ex-solution" aria-selected="false" data-tabgroup="examples">Compound Solution Note</button>
+      </div>
+
+      <div role="tabpanel" aria-labelledby="ex-task" data-panel="ex-task" data-tabgroup="examples">
+        <div class="tab-panel-inner">
+          <p class="muted" style="margin:0 0 8px;"><code>docs/tasks/billing/TASK-BILL-02.md</code> — parsed by <code>work_graph.py next</code>, <code>analyze</code>, and <code>packet</code>.</p>
+          <div class="code-block"><button type="button" class="copy-btn" data-copy-target="code-ex-task">Copy</button><pre id="code-ex-task">---
+type: task
+title: "Add prorated refund endpoint"
+description: "Expose POST /api/refunds with idempotency and negative-amount validation."
+status: draft
+sources:
+  - path: "docs/requirements/2026-10-05-billing.md"
+    revision: "a1b2c3d"
+x-sdlc-id: "TASK-BILL-02"
+x-sdlc-work: "issue:BILL-42"
+x-sdlc-kind: "dev"
+x-sdlc-track: "backend"
+x-sdlc-priority: "high"
+x-sdlc-task-status: "ready"
+x-sdlc-depends-on: ["TASK-BILL-01"]
+x-sdlc-covers: ["R-BILL-04", "SC-03"]
+x-sdlc-files-to-touch: ["src/api/router.py", "src/billing/refunds.py", "tests/test_refunds.py"]
+x-sdlc-key-links: ["src/api/router.py -> src/billing/refunds.py"]
+x-sdlc-updates: ["docs/wiki/capabilities/billing.md"]
+x-sdlc-evidence: []
+---
+
+## 3.1 Goal-backward verification (must-haves)
+- Observable truths: POST /api/refunds rejects negative cents with HTTP 400 and deduplicates retries via Idempotency-Key.
+- Required artifacts (non-stub): src/billing/refunds.py, tests/test_refunds.py
+- Key wiring links: src/api/router.py -> src/billing/refunds.py</pre></div>
+        </div>
+      </div>
+
+      <div role="tabpanel" aria-labelledby="ex-delta" data-panel="ex-delta" data-tabgroup="examples" hidden="until-found">
+        <div class="tab-panel-inner">
+          <p class="muted" style="margin:0 0 8px;">Brownfield change spec — describes <em>only</em> what changes and forces <code>x-sdlc-updates</code> to sync when shipped.</p>
+          <div class="code-block"><button type="button" class="copy-btn" data-copy-target="code-ex-delta">Copy</button><pre id="code-ex-delta">---
+type: requirements
+title: "Delta: Shorten refund window from 30d to 14d"
+status: draft
+x-sdlc-id: "REQ-BILL-09"
+x-sdlc-updates: ["docs/wiki/capabilities/billing.md"]
+---
+
+## Functional requirements (EARS syntax)
+| Id | Statement | Priority | Traces to | Acceptance | Accountable |
+| --- | --- | --- | --- | --- | --- |
+| R-BILL-09 | WHEN a refund is requested >14 days after capture, THE SYSTEM SHALL reject it with HTTP 422 and code REFUND_WINDOW_EXPIRED | Must | G-2 | API returns 422 on day 15 | Billing PM |
+
+## Delta specification (brownfield changes only)
+- ADDED: Error code REFUND_WINDOW_EXPIRED (HTTP 422)
+- MODIFIED: Refund eligibility window: Before 30 calendar days -> After 14 calendar days
+- REMOVED: Legacy grace_period_days query parameter (deprecated in v2.4)</pre></div>
+        </div>
+      </div>
+
+      <div role="tabpanel" aria-labelledby="ex-design" data-panel="ex-design" data-tabgroup="examples" hidden="until-found">
+        <div class="tab-panel-inner">
+          <p class="muted" style="margin:0 0 8px;"><code>DESIGN.md</code> — shared visual source of truth consumed by <code>create-mockup</code>, <code>write-ui-spec</code>, and <code>verify-ui</code>.</p>
+          <div class="code-block"><button type="button" class="copy-btn" data-copy-target="code-ex-design">Copy</button><pre id="code-ex-design">---
+type: design-system
+title: "Acme Billing Visual Design System"
+status: draft
+x-sdlc-applies-to: ["src/web/**", "docs/mockups/**"]
+---
+## Visual Theme &amp; Direction
+Calm editorial finance workspace — high-contrast tabular numbers, warm paper canvas (#faf9f5), deep teal action accent (#0f766e), zero neon gradients.
+
+## Color Tokens
+- --bg-canvas: #faf9f5 (dark: #0f141b)
+- --bg-surface: #ffffff (dark: #161d27)
+- --ink-primary: #1a1d1f (WCAG AAA on canvas)
+- --accent-primary: #0f766e (hover: #0c5c56)
+
+## Component Primitives
+- Primary button, Data table (sticky headers, tabular-nums), Status badge, Confirmation dialog</pre></div>
+        </div>
+      </div>
+
+      <div role="tabpanel" aria-labelledby="ex-resources" data-panel="ex-resources" data-tabgroup="examples" hidden="until-found">
+        <div class="tab-panel-inner">
+          <p class="muted" style="margin:0 0 8px;"><code>context/resources.yaml</code> — agent-maintained non-secret pointer registry (validated by <code>doctor.py</code>).</p>
+          <div class="code-block"><button type="button" class="copy-btn" data-copy-target="code-ex-resources">Copy</button><pre id="code-ex-resources">package_registries:
+  - ecosystem: npm
+    scope: "@acme"
+    url: "https://artifacts.internal.example/npm/"
+    public_allowed: no
+
+stack_boundaries:
+  - component: node
+    policy: latest-lts
+    pinned_version: "22.x"
+    license_policy: open-source-first
+
+datastores:
+  - name: postgres-local
+    kind: postgres
+    env: dev
+    mode: read-only
+    prod_rule: human-only
+    schema_path: "db/schema.sql"</pre></div>
+        </div>
+      </div>
+
+      <div role="tabpanel" aria-labelledby="ex-solution" data-panel="ex-solution" data-tabgroup="examples" hidden="until-found">
+        <div class="tab-panel-inner">
+          <p class="muted" style="margin:0 0 8px;"><code>docs/solutions/payment-retry-dup.md</code> — automatically pulled into future <code>packet</code> &amp; <code>context-for</code> queries whenever touching <code>src/billing/**</code>.</p>
+          <div class="code-block"><button type="button" class="copy-btn" data-copy-target="code-ex-solution">Copy</button><pre id="code-ex-solution">---
+type: solution
+title: "Solution: Duplicate charge on gateway 504 retry"
+description: "Missing Idempotency-Key caused double charges during upstream timeouts."
+status: draft
+tags: [solution, billing, retries]
+x-sdlc-applies-to: ["src/billing/**", "src/integrations/payments/**"]
+---
+## Symptom
+Gateway 504 timeouts retried POST /charges and billed customers twice.
+
+## Root cause
+HTTP client retried POST without forwarding a deterministic Idempotency-Key.
+
+## Verified fix
+- Change: Pass order_id-scoped Idempotency-Key header in src/integrations/payments/client.py (commit 8f12c9a)
+- Regression test: tests/test_payment_retries.py::test_timeout_retry_reuses_idempotency_key
+
+## Prevention rule (for future sessions)
+- Any outbound mutating payment call MUST include an Idempotency-Key and a retry regression test.</pre></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 9: THE 6 BUNDLED HELPERS -->
+    <section class="card-section" id="helpers">
+      <span class="eyebrow">Zero-Dependency Engine</span>
+      <h2>The 6 Bundled Python Standard-Library Helpers</h2>
+      <p class="lead">Every preset ships all 6 helpers under <code>.agents/skills/</code>. They require only Python 3.9+ and Git, work on macOS/Linux/Windows, support <code>--compact</code> token-lean JSON, and never read secrets.</p>
+
+      <div class="card-grid">
+        <div class="mini-card">
+          <h3>1. Codebase Grapher <span class="badge accent">scan_repo.py</span></h3>
+          <p>Deterministic AST &amp; multi-language import graph (Python, JS/TS + <code>@/*</code> &amp; workspaces, Go, Rust, Java, Kotlin, C#, Ruby, PHP).</p>
+          <p><strong>Key commands:</strong> <code>report</code>, <code>map --focus &lt;files&gt; --budget 2048</code> (Personalized PageRank symbol outlines), <code>impact &lt;file&gt;</code>, <code>path A B</code>, <code>mermaid</code>. Respects <code>.gitignore</code> &amp; optional <code>.agentsignore</code>.</p>
+        </div>
+        <div class="mini-card">
+          <h3>2. Project Memory <span class="badge accent">memory.py</span></h3>
+          <p>Conflict-free, content-addressed Git event store (<code>.agents/knowledge/records/*.json</code>) fused with live Git history so non-AI teammates stay visible.</p>
+          <p><strong>Key commands:</strong> <code>resume</code>, <code>log --kind build|bugs|decisions|lessons</code>, <code>context WORK --active-only</code>, <code>test</code> (revision-bound), <code>compact --before YYYY-MM-DD</code>, <code>lessons --promotable</code>.</p>
+        </div>
+        <div class="mini-card">
+          <h3>3. OKF &amp; Task DAG Engine <span class="badge accent">work_graph.py</span></h3>
+          <p>Validates OKF docs, task DAGs, wiki drift, delta sync, and builds fresh-context task packets.</p>
+          <p><strong>Key commands:</strong> <code>status</code>, <code>validate</code>, <code>analyze</code> (orphans, duplicates, weasel words, <code>key_links</code>, stubs), <code>next [--claim --owner ID]</code>, <code>context-for &lt;paths&gt;</code>, <code>packet &lt;TASK&gt;</code>, <code>coverage</code>, <code>impact</code>.</p>
+        </div>
+        <div class="mini-card">
+          <h3>4. Acceptance Test Guard <span class="badge accent">acceptance_guard.py</span></h3>
+          <p>Blocks deleting, renaming, skipping, or weakening guarded acceptance/QA tests (pytest, unittest, Playwright, Vitest, Jest, Kotest, Go, Rust) unless explicitly waived.</p>
+          <p><strong>Key command:</strong> <code>check --base main</code> (configured via <code>Guarded acceptance tests:</code> in <code>AGENTS.md</code>).</p>
+        </div>
+        <div class="mini-card">
+          <h3>5. Pack Doctor <span class="badge accent">doctor.py</span></h3>
+          <p>Automatic self-healing diagnostic engine triggered when helpers fail, files drift, or loops stall.</p>
+          <p><strong>3 Safety Tiers:</strong> Tier 0 silently heals ephemeral caches; Tier 1 asks yes/no before touching tracked files; Tier 2 hard-stops on secrets, prod writes, or repo traps (<code>git config</code> hooks, IDE auto-exec, invisible Unicode).</p>
+        </div>
+        <div class="mini-card">
+          <h3>6. Command Center UI <span class="badge accent">dashboard.py</span></h3>
+          <p>Generates an offline, zero-CDN HTML cockpit at <code>.agents/cache/command-center.html</code> (gitignored) with 9 interactive views: Pipeline, Project Wiki + <code>BR-*</code> Explorer, Kanban/DAG, Build Log, Bugs, Decisions, Quality Gates, Codebase Map, and Docs Vault.</p>
+          <p><strong>Key commands:</strong> <code>build --open</code>, <code>build --no-docs</code>, loopback <code>serve</code>.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 7: INTERACTIVE 77-SKILL, ROLE & WORKFLOW EXPLORER -->
+    <section class="card-section" id="skills">
+      <span class="eyebrow">Full Catalog</span>
+      <h2>Interactive Explorer: All 77 Skills, 9 Profiles &amp; 8 Workflows</h2>
+      <p class="lead">Filter the full catalog by SDLC stage, minimum preset, or keyword. Remember: agents discover skills automatically — this browser is for your understanding.</p>
+
+      <div class="filter-bar">
+        <div class="field">
+          <label for="skill-search">Search skills</label>
+          <input type="search" id="skill-search" placeholder="Try: mockup, security, wiki, debug, rollback, data...">
+        </div>
+        <div class="field">
+          <label for="skill-stage">SDLC Stage</label>
+          <select id="skill-stage">
+            <option value="all">All 7 stages (77)</option>
+            <option value="10-discover">10-discover (6)</option>
+            <option value="20-shape">20-shape (5)</option>
+            <option value="30-design">30-design (13)</option>
+            <option value="40-build">40-build (14)</option>
+            <option value="50-verify">50-verify (15)</option>
+            <option value="60-release">60-release (11)</option>
+            <option value="70-govern">70-govern (13)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="skill-preset">Included in Preset</label>
+          <select id="skill-preset">
+            <option value="all">Any preset (77)</option>
+            <option value="minimal">minimal (21)</option>
+            <option value="starter">starter (33)</option>
+            <option value="engineering">engineering (50)</option>
+            <option value="full">full only (+27)</option>
+          </select>
+        </div>
+      </div>
+      <p class="muted" id="skill-count" style="font-size:0.86rem;margin:0 0 10px;"></p>
+      <div class="skill-list" id="skill-list" aria-live="polite"></div>
+
+      <h3>9 Permission Profiles (<code>agents/</code>)</h3>
+      <div class="card-grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));">
+        <div class="mini-card"><h3><code>explore</code></h3><p>Read-only codebase mapping &amp; graph scanning. Never edits files or runs tests.</p></div>
+        <div class="mini-card"><h3><code>shaper</code> &amp; <code>planner</code></h3><p>Docs-only writing: PRDs, requirements, designs, ADRs, tasks, mockups, context.</p></div>
+        <div class="mini-card"><h3><code>implementer</code></h3><p>Edits product code &amp; authors tests. Never merges or deploys to production.</p></div>
+        <div class="mini-card"><h3><code>reviewer</code></h3><p>Read-only Two-Stage diff review &amp; a11y audit. Never silently edits the author's code.</p></div>
+        <div class="mini-card"><h3><code>verifier</code></h3><p>Runs checks &amp; <code>ready-to-merge</code> on clean checkouts. Never weakens or authors tests.</p></div>
+        <div class="mini-card"><h3><code>releaser</code> / <code>coordinator</code> / <code>incident-lead</code></h3><p>Human-gated release cuts, program governance, and live incident triage.</p></div>
+      </div>
+
+      <h3>8 Gated Workflows (<code>workflows/</code>)</h3>
+      <div tabindex="0" role="region" aria-labelledby="wf-cap" class="table-wrapper">
+        <table>
+          <caption id="wf-cap" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Eight gated workflows</caption>
+          <thead><tr><th>Workflow</th><th>Preset</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>idea-to-production</code></td><td>minimal+</td><td>End-to-end brand-new product journey (adaptive Tier S / M / L).</td></tr>
+            <tr><td><code>onboard-repo</code></td><td>minimal+</td><td>Brownfield evaluation, human-certified context, Day-1 Wiki &amp; Command Center.</td></tr>
+            <tr><td><code>deliver-slice</code></td><td>minimal+</td><td>Take one shaped task/slice from packet → TDD → Two-Stage Review → Ready.</td></tr>
+            <tr><td><code>release-train</code></td><td>engineering+</td><td>Regression pack, ship notes, rollback plan, clean candidate verification, human go/no-go.</td></tr>
+            <tr><td><code>incident</code></td><td>engineering+</td><td>Production stabilization, root-cause triage, post-incident follow-up.</td></tr>
+            <tr><td><code>shape-initiative</code></td><td>full</td><td>Opportunity → Discovery → PRD → Requirements for large multi-team initiatives.</td></tr>
+            <tr><td><code>design-initiative</code></td><td>full</td><td>Architecture → NFRs → Contracts → Design → Tasks before coding begins.</td></tr>
+            <tr><td><code>weekly-program</code></td><td>full</td><td>Evidence-backed RAID, blockers, dependencies, and status reporting.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 8: PRO TIPS -->
+    <section class="card-section" id="tips">
+      <span class="eyebrow">Best Practices</span>
+      <h2>10 Power-User Tips to Get the Most Out of AI SDLC</h2>
+      <p class="lead">Small habits that keep token usage low, code quality high, and long-running projects clean on month 6.</p>
+
+      <div class="card-grid">
+        <div class="mini-card">
+          <h3>1. Beat context rot with <code>work_graph.py packet</code></h3>
+          <p>After 1–2 medium tasks (or a long debugging session), checkpoint to <code>project-memory</code> and start a fresh chat using <code>work_graph.py packet TASK-ID</code>. Use normal Git branches for sequential work; save Git worktrees strictly for simultaneous parallel agents.</p>
+        </div>
+        <div class="mini-card">
+          <h3>2. Leave inline <code>AI:</code> / <code>AI!</code> notes while reading code</h3>
+          <p>Drop short comments like <code>// AI! validate non-negative amount</code> while reviewing files in your IDE, then tell your agent: <em>"Address my AI comments."</em> It applies each fix and deletes the markers cleanly.</p>
+        </div>
+        <div class="mini-card">
+          <h3>3. Add a <code>.agentsignore</code> on noisy repos</h3>
+          <p>Put huge test fixtures, generated snapshots, or vendor dumps in a repo-root <code>.agentsignore</code> (same syntax as <code>.gitignore</code>). <code>scan_repo.py</code> automatically skips them so maps stay crisp.</p>
+        </div>
+        <div class="mini-card">
+          <h3>4. Start lean with <code>--preset starter</code></h3>
+          <p>Avoid paying per-turn prompt overhead for enterprise PMO skills you don't use yet. Grow anytime with zero overwrite risk: <code>install-pack.py &lt;repo&gt; --plan-update --preset engineering --apply</code>.</p>
+        </div>
+        <div class="mini-card">
+          <h3>5. Let the agent maintain <code>context/resources.yaml</code></h3>
+          <p>Mention your MCP servers, dev database, Jira/Linear project, or internal npm registry in chat. When the agent asks to remember it in <code>context/resources.yaml</code>, say yes — it strips credentials and validates automatically.</p>
+        </div>
+        <div class="mini-card">
+          <h3>6. Mock up in HTML before coding UI frameworks</h3>
+          <p>Ask for a <code>create-mockup</code> (either a 2–3 screen Design Guide or Full-App clickable flow). Iterating on self-contained HTML backed by <code>DESIGN.md</code> tokens is 10× faster than refactoring React/Angular components later.</p>
+        </div>
+        <div class="mini-card">
+          <h3>7. Run <code>work_graph.py analyze</code> before coding an epic</h3>
+          <p>Catches uncovered requirements, orphan tasks, duplicate IDs, and vague acceptance criteria (<em>"fast"</em>, <em>"gracefully"</em>) mechanically before a single line of code is written.</p>
+        </div>
+        <div class="mini-card">
+          <h3>8. Compound hard bug fixes into <code>docs/solutions/</code></h3>
+          <p>When a tricky bug takes multiple hypotheses, accept <code>debug</code>'s offer to save a 40-line <code>type: solution</code> note with <code>x-sdlc-applies-to</code> globs. Future <code>packet</code> and <code>context-for</code> runs pull it in automatically.</p>
+        </div>
+        <div class="mini-card">
+          <h3>9. Protect critical tests with <code>acceptance_guard.py</code></h3>
+          <p>List your core E2E/acceptance globs in <code>AGENTS.md</code> under <code>Guarded acceptance tests:</code>. Agents can never silently weaken or delete those tests to get a green run without a human waiver.</p>
+        </div>
+        <div class="mini-card">
+          <h3>10. Stage memory records &amp; compact old history</h3>
+          <p>Commit <code>.agents/knowledge/records/*.json</code> alongside your PRs so teammates share decisions and lessons. On long-running repos, run <code>memory.py compact --before YYYY-MM-DD --apply</code> to roll up ancient closed events.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 9: TROUBLESHOOTING ACCORDION -->
+    <section class="card-section" id="troubleshooting">
+      <span class="eyebrow">Recovery Playbook</span>
+      <h2>What To Do When Problems Happen</h2>
+      <p class="lead">Open any symptom below for the exact cause and safest fix. Most pack issues can also be diagnosed automatically by telling your agent: <em>"Run pack doctor."</em></p>
+
+      <div class="accordion">
+        <details open>
+          <summary>A pack helper failed, context looks broken, or files drifted</summary>
+          <div class="acc-body">
+            <p>Run <code>python3 .agents/skills/pack-doctor/scripts/doctor.py check --compact</code> (or tell your agent <em>"something feels broken with the pack"</em>).</p>
+            <p><strong>How recovery stays safe:</strong> <strong>Tier 0</strong> silently fixes ephemeral caches (<code>.agents/cache/</code>); <strong>Tier 1</strong> asks one yes/no question before repairing tracked pack wiring; <strong>Tier 2</strong> hard-stops on secrets, production targets, or repo traps (suspicious <code>git config</code> hooks, IDE auto-exec, invisible Unicode).</p>
+          </div>
+        </details>
+
+        <details>
+          <summary>The agent is stuck repeating the same fix or failing test</summary>
+          <div class="acc-body">
+            <p>AI SDLC enforces a hard circuit breaker: <strong>2 failed review rounds</strong> or <strong>3 failed fix retries</strong> → stop and escalate. Tell your agent: <em>"Stop retrying, save a checkpoint to project-memory, and switch to debug with a minimal reproduction."</em> Then start the fix in a fresh chat with <code>work_graph.py packet</code>.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary>Installer refuses: "source is dirty", "no Git history (ZIP)", or "collision"</summary>
+          <div class="acc-body">
+            <p><strong>Dirty source / ZIP download:</strong> Initial installs require a clean Git commit for SHA-256 provenance. Commit/stash edits in <code>ai-sdlc</code>, or clone <code>ai-sdlc</code> with Git into a sibling folder instead of downloading a ZIP.</p>
+            <p><strong>Collision on existing skills:</strong> Re-run with <code>--skip-existing-skills</code> to keep your team's existing skills untouched and install the rest (avoid skipping helper-bearing skills like <code>project-memory</code> or <code>pack-doctor</code>).</p>
+            <p><strong>Already installed:</strong> Never re-run initial install — use <code>--plan-update</code> (and <code>--apply</code> after previewing).</p>
+          </div>
+        </details>
+
+        <details>
+          <summary>I accidentally opened the <code>ai-sdlc</code> toolbox folder and started describing my app</summary>
+          <div class="acc-body">
+            <p>Leave <code>ai-sdlc</code> clean (revert any accidental edits inside it). Create a sibling folder like <code>../my-app</code>, run <code>git init</code> there, run <code>install-pack.py ../my-app --preset starter --navigation --apply</code>, and open <code>../my-app</code> in your AI tool.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><code>work_graph.py validate</code> or <code>analyze</code> fails before merge</summary>
+          <div class="acc-body">
+            <p><strong><code>status: stable</code> rejected:</strong> Keep drafts at <code>draft</code> or <code>review</code> until a human entry is added to <code>verified:</code> and all <code>TBD</code> / <code>&lt;placeholder&gt;</code> markers are gone.</p>
+            <p><strong><code>stale_sources</code> or <code>x-sdlc-updates</code> warning/error:</strong> Update the downstream wiki/capability doc in the same PR and refresh <code>sources[].revision</code>.</p>
+            <p><strong><code>broken_key_links</code> or <code>stub_markers</code>:</strong> Wire the declared module import/route or replace unfinished <code>NotImplementedError</code>/<code>TODO: implement</code> stubs (or document a deliberate ceiling with a <code>shortcut: &lt;ceiling&gt;, &lt;trigger&gt;</code> comment).</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><code>acceptance_guard.py</code> blocks a PR after editing a test</summary>
+          <div class="acc-body">
+            <p>A file matching <code>Guarded acceptance tests:</code> in <code>AGENTS.md</code> had a test deleted, skipped, renamed, or weakened. Restore the assertion, or — if the product requirement legitimately changed — record an explicit human waiver per <code>context/decision-rights.md</code> (<code>--waived-by</code>).</p>
+          </div>
+        </details>
+
+        <details>
+          <summary>My AI tool doesn't seem to see the skills or rules</summary>
+          <div class="acc-body">
+            <p>Confirm <code>.agents/skills/&lt;name&gt;/SKILL.md</code> exists and run <code>check-pack.py --installed &lt;repo&gt;</code>. If your tool needs a pointer file (Claude Code <code>CLAUDE.md</code> + <code>.claude/skills/</code> stubs, Cursor <code>.cursor/rules/aisdlc.mdc</code>, Copilot <code>.github/copilot-instructions.md</code>, Gemini <code>.gemini/settings.json</code>, Kiro <code>.kiro/steering/aisdlc.md</code>), re-run with <code>--plan-update --adapter &lt;client&gt; --apply</code>.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary>Windows: <code>python3</code> not found or garbled console characters</summary>
+          <div class="acc-body">
+            <p>Use <code>py -3</code> (or <code>python</code> for Python 3.9+) wherever guides show <code>python3</code>, and quote paths with spaces. All bundled helpers force UTF-8 stdout/stderr automatically.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary>How do I safely upgrade or remove AI SDLC later?</summary>
+          <div class="acc-body">
+            <p><strong>Upgrade:</strong> From the updated <code>ai-sdlc</code> checkout, run <code>install-pack.py &lt;repo&gt; --plan-update</code> to inspect every file (already current, safe to update, new, or locally modified), then <code>--plan-update --apply</code>. After resolving any manual 3-way merge, run <code>--plan-update --accept-local &lt;path&gt; --apply</code>.</p>
+            <p><strong>Remove:</strong> Revert the initial pack install commit, or delete only unchanged pack-owned files listed in <code>.agents/ai-sdlc-install.json</code> — keeping your <code>context/</code>, <code>docs/</code>, and code intact.</p>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- SECTION 10: CHEAT SHEET -->
+    <section class="card-section" id="cheatsheet">
+      <span class="eyebrow">Quick Reference</span>
+      <h2>Cheat Sheet (Everyday Commands)</h2>
+      <p class="lead">Your AI agent runs these behind the scenes, and you can also run any of them directly from your product repository root.</p>
+
+      <div class="code-block">
+        <button type="button" class="copy-btn" data-copy-target="cheat-cmd">Copy</button>
+        <pre id="cheat-cmd"># 1. Where am I &amp; what's next? (unified status + resume)
+python3 .agents/skills/project-memory/scripts/work_graph.py status
+python3 .agents/skills/project-memory/scripts/memory.py resume --since 7d --format markdown
+
+# 2. Understand code structure or get a token-budgeted PageRank symbol map
+python3 .agents/skills/onboard-codebase/scripts/scan_repo.py report
+python3 .agents/skills/onboard-codebase/scripts/scan_repo.py map --focus src/app.py --budget 2048
+python3 .agents/skills/onboard-codebase/scripts/scan_repo.py impact src/core/db.py --compact
+
+# 3. Validate docs, lint specs/wiring, pick next task, build fresh-context packet
+python3 .agents/skills/project-memory/scripts/work_graph.py validate
+python3 .agents/skills/project-memory/scripts/work_graph.py analyze --compact
+python3 .agents/skills/project-memory/scripts/work_graph.py next --compact
+python3 .agents/skills/project-memory/scripts/work_graph.py packet TASK-01 --budget 2048
+
+# 4. Open offline visual Command Center &amp; run self-healing diagnostics
+python3 .agents/skills/command-center/scripts/dashboard.py build --open
+python3 .agents/skills/pack-doctor/scripts/doctor.py check --compact</pre>
+      </div>
+
+      <div class="callout ok">
+        <strong>Offline &amp; Printable</strong>
+        This guide is 100% self-contained (zero external fonts, scripts, or CDN requests). Bookmark it locally, share it with teammates onboarding onto your repo, or press <code>Cmd/Ctrl + P</code> to save a clean PDF.
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+(() => {
+  // 1. Dark/Light theme toggle (Modern Web Guidance two-state pattern returning cleanly to system default)
+  const metaScheme = document.querySelector('meta[name="color-scheme"]');
+  const toggleBtn = document.getElementById("theme-toggle");
+  const systemDark = () => window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const currentRendered = () => {
+    const c = metaScheme.content;
+    if (c === "dark" || c === "light") return c;
+    return systemDark() ? "dark" : "light";
+  };
+  toggleBtn?.addEventListener("click", () => {
+    const target = currentRendered() === "dark" ? "light" : "dark";
+    const sys = systemDark() ? "dark" : "light";
+    try {
+      if (target === sys) {
+        localStorage.removeItem("ai-sdlc-guide-scheme");
+        metaScheme.content = "light dark";
+      } else {
+        localStorage.setItem("ai-sdlc-guide-scheme", target);
+        metaScheme.content = target;
+      }
+    } catch (e) {
+      metaScheme.content = target === sys ? "light dark" : target;
+    }
+  });
+  window.addEventListener("storage", (e) => {
+    if (e.key === "ai-sdlc-guide-scheme") metaScheme.content = e.newValue ?? "light dark";
+  });
+
+  // 2. Scroll progress bar + active TOC highlight
+  const bar = document.getElementById("progress-bar");
+  const tocLinks = Array.from(document.querySelectorAll(".toc a"));
+  const sections = tocLinks.map((a) => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+  const onScroll = () => {
+    const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    if (bar) bar.style.width = Math.min(100, (window.scrollY / max) * 100).toFixed(1) + "%";
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  if ("IntersectionObserver" in window && sections.length) {
+    const io = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          const id = "#" + entry.target.id;
+          for (const link of tocLinks) link.setAttribute("aria-current", link.getAttribute("href") === id ? "true" : "false");
+        }
+      }
+    }, { rootMargin: "-20% 0px -65% 0px" });
+    sections.forEach((s) => io.observe(s));
+  }
+
+  // 3. Copy helper
+  function attachCopy(btn, textFn) {
+    btn.addEventListener("click", async () => {
+      const txt = textFn();
+      try {
+        await navigator.clipboard.writeText(txt);
+        const orig = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => (btn.textContent = orig), 1400);
+      } catch (e) {
+        btn.textContent = "Select & Copy";
+        setTimeout(() => (btn.textContent = "Copy"), 1500);
+      }
+    });
+  }
+  document.querySelectorAll("[data-copy-target]").forEach((btn) => {
+    const target = document.getElementById(btn.getAttribute("data-copy-target"));
+    if (target) attachCopy(btn, () => target.textContent || "");
+  });
+
+  // 4. Interactive Decision Wizard
+  const SCENARIOS = {
+    "new-idea": {
+      title: "Brand-New Idea → Production",
+      prompt: "Install https://github.com/rpraharaj/ai-sdlc into this repository following its README agent instructions (use --preset starter --navigation), then help me take my idea from scratch to production. My idea: [describe in 1 sentence].",
+      behind: "Installs 33 starter skills without touching the toolbox, runs shape-idea (1 question at a time), sets up context/ + Tier S/M/L depth, then guides PRD → DESIGN.md / mockups → scaffold → slices → CI/CD → release.",
+      files: "AGENTS.md, context/*.md, context/resources.yaml, docs/prd/, DESIGN.md, docs/mockups/, docs/tasks/",
+      gate: "Human approves scope/PRD, visual direction, stack choice, and production go/no-go."
+    },
+    "existing-repo": {
+      title: "Adopt in an Existing or Legacy Codebase",
+      prompt: "Install https://github.com/rpraharaj/ai-sdlc into this repository without overwriting any existing files (use --preset engineering --navigation). Once installed, evaluate this codebase read-only first and help me set up project context before making changes.",
+      behind: "Runs scan_repo.py read-only (respecting .gitignore/.agentsignore) to map God Nodes, clusters, CI drift, and key configs. Pre-fills context drafts and asks ONLY for human-only facts.",
+      files: "docs/architecture/baseline-evaluation.md, context/*.md, docs/wiki/index.md, .agents/cache/command-center.html",
+      gate: "Human confirms scope (full vs. --scope subdir), resolves AMBIGUOUS CI drift, and certifies context."
+    },
+    "mockup": {
+      title: "Visual Design System & Interactive HTML Mockups",
+      prompt: "Define our visual design system in DESIGN.md first, then create an interactive HTML mockup for [describe app or screen]. Ask me whether I want a 2-3 screen Design Guide mockup or a Full-App clickable mockup.",
+      behind: "Runs write-design-system (semantic tokens, typography, WCAG contrast, anti-slop direction) then create-mockup to produce self-contained zero-CDN HTML under docs/mockups/ using realistic data.",
+      files: "DESIGN.md, docs/mockups/tokens.css, docs/mockups/index.html, docs/mockups/<screen>.html",
+      gate: "Human reviews and approves the live HTML mockup in a browser before framework implementation."
+    },
+    "build-slice": {
+      title: "Build & Verify One Feature Slice",
+      prompt: "Check work_graph.py status, pick the next ready task (or help me shape a slice for [feature]), build it with RED-before-GREEN tests, run a Two-Stage Review, and tell me if it's ready to merge.",
+      behind: "Loads a token-lean fresh-context packet (work_graph.py packet), checks path-scoped guides & past solutions (context-for), runs RED test → minimal fix → Stage 1 Spec Compliance → Stage 2 Quality → acceptance_guard.py + ready-to-merge.",
+      files: "Your source & test files, docs/wiki/capabilities/<slug>.md (auto-synced if behavior changed), .agents/knowledge/records/*.json",
+      gate: "Human approves the reviewed diff (Stage 1 must pass first) and any waivers."
+    },
+    "fix-bug": {
+      title: "Diagnose & Fix a Bug (and Compound the Lesson)",
+      prompt: "Something is broken: [expected vs actual + command/steps]. Reproduce it RED first, find the shared root cause, add a regression test, and save a solution note if it was a tricky trap.",
+      behind: "Checks docs/solutions/ and open bugs first, builds a minimal RED repro, tests 1 falsifiable hypothesis at a time (stops at 3 failed retries), fixes all sibling callers, and optionally saves docs/solutions/<slug>.md.",
+      files: "Fixed source + regression test, docs/solutions/<slug>.md (optional), verified fix record in .agents/knowledge/records/",
+      gate: "Human approves destructive data repairs or escalations if loop limit (3 retries) is hit."
+    },
+    "resume": {
+      title: "Return After Days Away / Team Catch-Up",
+      prompt: "Catch me up: where did we leave off, what did teammates commit, what bugs or decisions are open, and open my Command Center dashboard.",
+      behind: "Runs work_graph.py status + memory.py resume (fusing Git commits including non-AI teammates, upstream sync warnings, checkpoints, open S1-S4 bugs, active decisions) and refreshes .agents/cache/command-center.html.",
+      files: "Read-only summary + refreshed gitignored .agents/cache/command-center.html",
+      gate: "If sync_warning shows branch behind upstream, pull/rebase before starting new edits."
+    }
+  };
+
+  const wizardOut = document.getElementById("wizard-out");
+  const wizardBtns = Array.from(document.querySelectorAll(".wizard-btn"));
+
+  function renderScenario(key) {
+    const s = SCENARIOS[key];
+    if (!s || !wizardOut) return;
+    wizardBtns.forEach((b) => b.setAttribute("aria-pressed", b.dataset.scenario === key ? "true" : "false"));
+    wizardOut.textContent = "";
+
+    const h = document.createElement("h3");
+    h.style.marginTop = "0";
+    h.textContent = s.title;
+    wizardOut.appendChild(h);
+
+    const lbl = document.createElement("div");
+    lbl.className = "muted";
+    lbl.style.fontSize = "0.82rem";
+    lbl.style.fontWeight = "700";
+    lbl.textContent = "PASTE THIS IN YOUR AI TOOL:";
+    wizardOut.appendChild(lbl);
+
+    const cb = document.createElement("div");
+    cb.className = "code-block";
+    const cbtn = document.createElement("button");
+    cbtn.type = "button";
+    cbtn.className = "copy-btn";
+    cbtn.textContent = "Copy";
+    const pre = document.createElement("pre");
+    pre.textContent = s.prompt;
+    attachCopy(cbtn, () => s.prompt);
+    cb.append(cbtn, pre);
+    wizardOut.appendChild(cb);
+
+    const meta = document.createElement("div");
+    meta.className = "wizard-meta";
+    for (const [label, val] of [
+      ["Behind the scenes", s.behind],
+      ["Key files touched", s.files],
+      ["Human gate", s.gate],
+    ]) {
+      const box = document.createElement("div");
+      const st = document.createElement("strong");
+      st.style.display = "block";
+      st.textContent = label;
+      const p = document.createElement("span");
+      p.className = "muted";
+      p.textContent = val;
+      box.append(st, p);
+      meta.appendChild(box);
+    }
+    wizardOut.appendChild(meta);
+  }
+
+  wizardBtns.forEach((b) => b.addEventListener("click", () => renderScenario(b.dataset.scenario)));
+  renderScenario("new-idea");
+
+  // 5. Accessible Tabs (supports multiple independent tablists via data-tabgroup)
+  document.querySelectorAll('[role="tablist"]').forEach((tablist) => {
+    const tList = Array.from(tablist.querySelectorAll('[role="tab"]'));
+    const group = tList[0]?.dataset.tabgroup || "";
+    const pList = Array.from(document.querySelectorAll('[role="tabpanel"]')).filter((p) => (p.dataset.tabgroup || "") === group);
+    function activate(tab) {
+      tList.forEach((t) => {
+        const sel = t === tab;
+        t.setAttribute("aria-selected", sel ? "true" : "false");
+        t.tabIndex = sel ? 0 : -1;
+      });
+      pList.forEach((p) => {
+        if (p.dataset.panel === tab.id) p.removeAttribute("hidden");
+        else p.setAttribute("hidden", "until-found");
+      });
+    }
+    tList.forEach((t, idx) => {
+      t.tabIndex = t.getAttribute("aria-selected") === "true" ? 0 : -1;
+      t.addEventListener("click", () => activate(t));
+      t.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight") { e.preventDefault(); const n = tList[(idx + 1) % tList.length]; activate(n); n.focus(); }
+        if (e.key === "ArrowLeft") { e.preventDefault(); const p = tList[(idx - 1 + tList.length) % tList.length]; activate(p); p.focus(); }
+        if (e.key === "Home") { e.preventDefault(); activate(tList[0]); tList[0].focus(); }
+        if (e.key === "End") { e.preventDefault(); activate(tList[tList.length - 1]); tList[tList.length - 1].focus(); }
+      });
+    });
+    pList.forEach((p) => {
+      p.addEventListener("beforematch", () => {
+        const tab = document.getElementById(p.dataset.panel);
+        if (tab) activate(tab);
+      });
+    });
+  });
+
+  // 5b. Interactive Tier S / M / L Selector
+  const TIERS = {
+    S: {
+      title: "Tier S — Solo MVP, CLI, or Small Prototype",
+      preset: "Recommended preset: --preset minimal (21 skills) or starter (33 skills)",
+      summary: "Fastest path from idea to working, tested code — skips multi-team bureaucracy while keeping TDD, secret scans, and real test verification.",
+      items: [
+        ["Context & Rules", "Required", "ok", "AGENTS.md + solo-small-team governance in context/decision-rights.md."],
+        ["PRD / Spec", "Lightweight", "accent", "Short 1-page shape-idea brief or shape-work slice."],
+        ["DESIGN.md & Mockups", "Optional", "warn", "Add only if building a user-facing UI."],
+        ["Data Model & Threat Model", "Skipped", "warn", "Mark n/a — small single-user tool unless handling auth/PII."],
+        ["Testing & Ready Gate", "Required", "ok", "RED-before-GREEN tests + Two-Stage Review + ready-to-merge."],
+        ["Release & Wiki", "Lightweight", "accent", "Minimal CI + short README/wiki spine."]
+      ]
+    },
+    M: {
+      title: "Tier M — Full-Stack Web App, SaaS, or Small Team",
+      preset: "Recommended preset: --preset starter (33 skills) or engineering (50 skills)",
+      summary: "The sweet spot for real multi-screen apps with databases, auth, and ongoing teammates — prevents UI/API/DB drift without enterprise theater.",
+      items: [
+        ["Context & resources.yaml", "Required", "ok", "Certified glossary, systems-of-record, environments, and dev datastores."],
+        ["PRD + EARS Requirements", "Required", "ok", "Approved PRD + testable EARS requirements (or brownfield Delta Specs)."],
+        ["DESIGN.md & HTML Mockups", "Required", "ok", "Visual tokens + Design Guide or Full-App HTML mockup under docs/mockups/."],
+        ["Logical Data Model", "Required", "ok", "docs/data/logical-model.md (Mermaid ERD, tenancy, indexes, retention)."],
+        ["Task DAG & Analyze Gate", "Required", "ok", "Journey Gap Triage + work_graph.py analyze + fresh-context packets."],
+        ["Living Wiki & Command Center", "Required", "ok", "Auto-synced docs/wiki/ capabilities + offline HTML Command Center."]
+      ]
+    },
+    L: {
+      title: "Tier L — Complex, Multi-Team, or Regulated Enterprise",
+      preset: "Recommended preset: --preset engineering (50 skills) or full (77 skills)",
+      summary: "Full traceability, multi-role governance, security/NFR/rollback rigor, and strict enterprise registry/version boundaries.",
+      items: [
+        ["Governance & Decision Rights", "Required", "ok", "enterprise-multi-role signers, revision-bound approval evidence, RAID."],
+        ["Vision, PRD, NFRs & Contracts", "Required", "ok", "docs/discover/vision.md, EARS requirements, NFR budgets, API contracts."],
+        ["Architecture, ADRs & Threat Model", "Required", "ok", "STRIDE threat model (docs/security/threat-model.md) + architecture review."],
+        ["Stack & Registry Boundaries", "Required", "ok", "Enforced via context/resources.yaml (public_allowed: no, pinned LTS)."],
+        ["Acceptance Guard & Release Train", "Required", "ok", "acceptance_guard.py + regression pack + runbook + spoken rollback + go/no-go."],
+        ["Compounding & Program Pulse", "Required", "ok", "docs/solutions/, memory.py compact, weekly-program status & SteerCo."]
+      ]
+    }
+  };
+  const tierOut = document.getElementById("tier-out");
+  const tierPills = Array.from(document.querySelectorAll("#tier-pills .choice-pill"));
+  function renderTier(key) {
+    const t = TIERS[key];
+    if (!t || !tierOut) return;
+    tierPills.forEach((p) => p.setAttribute("aria-pressed", p.dataset.tier === key ? "true" : "false"));
+    tierOut.textContent = "";
+    const h = document.createElement("h3"); h.style.marginTop = "0"; h.textContent = t.title;
+    const pre = document.createElement("p"); pre.style.margin = "0 0 6px"; pre.innerHTML = "";
+    const bdg = document.createElement("span"); bdg.className = "badge accent"; bdg.textContent = t.preset;
+    pre.appendChild(bdg);
+    const sum = document.createElement("p"); sum.className = "muted"; sum.style.margin = "6px 0 0"; sum.textContent = t.summary;
+    const grid = document.createElement("div"); grid.className = "tier-matrix";
+    for (const [area, status, tone, desc] of t.items) {
+      const card = document.createElement("div"); card.className = "tier-item";
+      const top = document.createElement("div"); top.style.display = "flex"; top.style.justifyContent = "space-between"; top.style.gap = "6px"; top.style.marginBottom = "4px";
+      const st = document.createElement("strong"); st.style.margin = "0"; st.textContent = area;
+      const pill = document.createElement("span"); pill.className = "badge " + tone; pill.textContent = status;
+      top.append(st, pill);
+      const d = document.createElement("span"); d.className = "muted"; d.textContent = desc;
+      card.append(top, d);
+      grid.appendChild(card);
+    }
+    tierOut.append(h, pre, sum, grid);
+  }
+  tierPills.forEach((p) => p.addEventListener("click", () => renderTier(p.dataset.tier)));
+  renderTier("S");
+
+  // 5c. Interactive "Pick Your Hat" Role View
+  const ROLES = {
+    solo: {
+      title: "Solo Builder / Indie Founder",
+      playbook: "workflows/idea-to-production.md (Tier S/M)",
+      skills: ["shape-idea", "create-mockup", "implement-change", "write-tests", "ready-to-merge"],
+      loop: "Talk naturally to shape → preview HTML mockup → build slice with RED/GREEN tests → ready-to-merge → ship.",
+      prompt: "Run work_graph.py status and tell me the single highest-impact slice I should build next."
+    },
+    ui: {
+      title: "Frontend / UI Developer",
+      playbook: "playbooks/ui-developer.md",
+      skills: ["write-design-system", "create-mockup", "write-ui-spec", "verify-ui", "a11y-pass"],
+      loop: "Lock tokens in DESIGN.md → review interactive HTML mockup → implement using house components → verify in live browser + a11y pass.",
+      prompt: "Check DESIGN.md and create a Design Guide HTML mockup for our new dashboard filters under docs/mockups/."
+    },
+    backend: {
+      title: "Backend / Data Engineer",
+      playbook: "playbooks/backend-developer.md",
+      skills: ["write-data-model", "write-integration-contract", "implement-change", "data-change", "performance"],
+      loop: "Load work_graph.py packet + scan_repo.py impact → write failing seam test → implement without N+1 or expand+contract bugs → Two-Stage Review.",
+      prompt: "Generate a fresh-context packet for TASK-BILL-02 and check scan_repo.py impact on src/billing/ before editing."
+    },
+    qa: {
+      title: "QA / Test Engineer",
+      playbook: "playbooks/qa.md",
+      skills: ["write-test-strategy", "write-test-plan", "build-regression-pack", "triage-defect", "ready-to-merge"],
+      loop: "Pin Core-6 + Extended risk scenarios → protect E2E paths with acceptance_guard.py → run clean-checkout verification and gate release readiness.",
+      prompt: "Run work_graph.py coverage and acceptance_guard.py check --base main, then list any uncovered Must requirements."
+    },
+    pm: {
+      title: "Product Manager / Business Analyst",
+      playbook: "playbooks/product-manager.md & playbooks/business-analyst.md",
+      skills: ["shape-idea", "write-prd", "write-requirements", "project-wiki", "command-center"],
+      loop: "Write approved PRD & EARS requirements (or brownfield Delta Specs) → browse live progress & BR-* business rules in the offline Command Center.",
+      prompt: "Open our Command Center dashboard and summarize open Must requirements, risks, and capability wiki status."
+    },
+    devops: {
+      title: "Solution Architect / DevOps / Tech Lead",
+      playbook: "playbooks/solution-architect.md & playbooks/devops.md",
+      skills: ["onboard-codebase", "write-architecture", "record-decision", "setup-ci-cd", "cut-release"],
+      loop: "Map God Nodes & stack boundaries → record sticky ADRs → enforce CI/CD gate self-tests → verify clean release candidate + spoken rollback.",
+      prompt: "Run scan_repo.py report and work_graph.py analyze --compact to highlight architectural risks and cross-boundary leaks."
+    }
+  };
+  const roleOut = document.getElementById("role-out");
+  const rolePills = Array.from(document.querySelectorAll("#role-pills .choice-pill"));
+  function renderRole(key) {
+    const r = ROLES[key];
+    if (!r || !roleOut) return;
+    rolePills.forEach((p) => p.setAttribute("aria-pressed", p.dataset.role === key ? "true" : "false"));
+    roleOut.textContent = "";
+    const h = document.createElement("h3"); h.style.marginTop = "0"; h.textContent = r.title;
+    const pb = document.createElement("p"); pb.style.margin = "0 0 8px"; pb.className = "muted";
+    pb.textContent = "Playbook: " + r.playbook;
+    const chips = document.createElement("div"); chips.style.display = "flex"; chips.style.flexWrap = "wrap"; chips.style.gap = "6px"; chips.style.marginBottom = "10px";
+    for (const sk of r.skills) {
+      const sp = document.createElement("span"); sp.className = "badge accent"; sp.textContent = sk;
+      chips.appendChild(sp);
+    }
+    const lp = document.createElement("p"); lp.style.margin = "0 0 10px"; lp.textContent = "Daily loop: " + r.loop;
+    const cb = document.createElement("div"); cb.className = "code-block";
+    const cbtn = document.createElement("button"); cbtn.type = "button"; cbtn.className = "copy-btn"; cbtn.textContent = "Copy";
+    const pre = document.createElement("pre"); pre.textContent = r.prompt;
+    attachCopy(cbtn, () => r.prompt);
+    cb.append(cbtn, pre);
+    roleOut.append(h, pb, chips, lp, cb);
+  }
+  rolePills.forEach((p) => p.addEventListener("click", () => renderRole(p.dataset.role)));
+  renderRole("solo");
+
+  // 6. Interactive Install Command Builder
+  const bPreset = document.getElementById("b-preset");
+  const bClient = document.getElementById("b-client");
+  const bOs = document.getElementById("b-os");
+  const bNav = document.getElementById("b-nav");
+  const bHooks = document.getElementById("b-hooks");
+  const bSkip = document.getElementById("b-skip");
+  const bCmd = document.getElementById("builder-cmd");
+  const bNote = document.getElementById("builder-note");
+
+  function updateBuilder() {
+    const py = bOs.value === "win" ? "py -3" : "python3";
+    const target = bOs.value === "win" ? '"C:\projects\my-app"' : '"/path/to/my-app"';
+    const script = bOs.value === "win" ? "scripts\\install-pack.py" : "scripts/install-pack.py";
+    const check = bOs.value === "win" ? "scripts\\check-pack.py" : "scripts/check-pack.py";
+    const flags = [`--preset ${bPreset.value}`];
+    if (bNav.checked) flags.push("--navigation");
+    if (bClient.value !== "none") flags.push(`--adapter ${bClient.value}`);
+    if (bHooks.checked) flags.push("--with-hooks");
+    if (bSkip.checked) flags.push("--skip-existing-skills");
+    const fl = flags.join(" ");
+    const verifyNav = bNav.checked ? " --expect-navigation" : "";
+    const lines = [
+      "# Run from a clean clone of the ai-sdlc toolbox folder:",
+      `# 1. Preview first (dry run — writes nothing):`,
+      `${py} ${script} ${target} ${fl}`,
+      "",
+      "# 2. Apply after reviewing the preview:",
+      `${py} ${script} ${target} ${fl} --apply`,
+      "",
+      "# 3. Verify the installed product repo:",
+      `${py} ${check} --installed ${target}${verifyNav}`,
+    ];
+    if (bHooks.checked) {
+      lines.push("", "# 4. Optional: explicitly enable the installed Git pre-commit hook inside your app repo:", "git config core.hooksPath .githooks");
+    }
+    bCmd.textContent = lines.join("\n");
+    const adapterNotes = {
+      antigravity: "Antigravity discovers AGENTS.md and .agents/skills/ natively.",
+      claude: "Creates CLAUDE.md (@AGENTS.md) and cross-platform plain-text stubs under .claude/skills/.",
+      cursor: "Creates .cursor/rules/aisdlc.mdc pointing to AGENTS.md.",
+      copilot: "Creates .github/copilot-instructions.md pointing to AGENTS.md.",
+      codex: "Codex discovers AGENTS.md and .agents/skills/ natively.",
+      gemini: "Creates .gemini/settings.json pointing context.fileName to AGENTS.md.",
+      kiro: "Creates .kiro/steering/aisdlc.md pointing to AGENTS.md (coexists with .kiro/specs/).",
+      none: "Uses standard AGENTS.md and .agents/skills/ with no extra adapter files."
+    };
+    bNote.textContent = adapterNotes[bClient.value] || "";
+  }
+  [bPreset, bClient, bOs, bNav, bHooks, bSkip].forEach((el) => el?.addEventListener("change", updateBuilder));
+  updateBuilder();
+
+  // 7. Interactive 77-Skill Explorer (safe DOM textContent construction)
+  const SKILLS = [{"name":"a11y-pass","stage":"50-verify","preset":"engineering","desc":"Check keyboard access, accessible names, and contrast on the current UI diff only. Use when the user asks for an accessibility pass or a11y review. Do not score the whole app. Do not invent WCAG certificates."},{"name":"assess-change","stage":"70-govern","preset":"full","desc":"Assess impact of a scope, date, or design change against current artifacts. Use when the user asks for a change request, impact assessment, or re-plan. Do not accept the change. Do not invent capacity or dates."},{"name":"build-regression-pack","stage":"50-verify","preset":"engineering","desc":"Name the tests that must run for this release train, from evidence. Use when the user asks for a regression pack or release test set. Do not invent tests that do not exist. Do not claim they passed unless this session ran them."},{"name":"charter-exploratory","stage":"50-verify","preset":"full","desc":"Write time-boxed exploratory test charters from named risks. Use when the user asks for exploratory testing, charters, or session-based test management. Do not invent risks. Do not declare pass without a charter log."},{"name":"classify-data","stage":"30-design","preset":"full","desc":"Classify data a change touches — PII, retention, residency — without inventing legal rules. Use when the user asks to classify data, mark PII, or data handling. Do not write product code."},{"name":"command-center","stage":"70-govern","preset":"minimal","desc":"Generate and open an interactive Software Factory Command Center dashboard (.agents/cache/command-center.html) visualizing SDLC stage progress, tasks, requirement coverage, build logs, open bugs/issues/questions, decisions, lessons, codebase topology, stack boundaries, and formatted project documents. Use when the user asks for a visual dashboard, command center, project overview UI, or wants to see what is happening in the repository without reading raw Markdown files."},{"name":"commit","stage":"40-build","preset":"minimal","desc":"Create a git commit from the real working tree diff. Match this repository's commit-message style. Use when the user wants to commit or check in changes. Do not push unless asked. Do not commit secrets or unrelated files."},{"name":"create-mockup","stage":"30-design","preset":"starter","desc":"Create offline, zero-CDN interactive HTML mockups (docs/mockups/*.html) backed by DESIGN.md tokens across the entire project lifecycle — from a Design Guide with a few sample screens or a Full-App clickable prototype, to incremental new screens, component/element variants, brownfield feature previews, and redesign comparisons. Use when the user asks for HTML mockups, UI prototypes, visual previews, clickable screens, or layout options. Do not edit application source code under src/."},{"name":"cut-release","stage":"60-release","preset":"minimal","desc":"Cut a version and run this repository's existing release or deploy path. Use when the user asks to release, deploy, tag, publish, or ship to production. Do not invent a pipeline. Do not publish unless asked. Do not spend money or change cloud accounts."},{"name":"data-change","stage":"40-build","preset":"engineering","desc":"Plan and apply a schema, API, or data migration using expand-then-contract. Use when adding or changing columns, indexes, events, protobuf or OpenAPI shapes, or backfills. Do not expand and contract in the same change."},{"name":"debug","stage":"40-build","preset":"minimal","desc":"Diagnose a failure with a tight red loop first, then hypothesise, fix the shared cause, and prove it. Use when something is broken, a test fails, a bug is reported, or the user asks to debug or find the root cause. Do not shotgun-edit."},{"name":"design-experiment","stage":"10-discover","preset":"full","desc":"Design an experiment with a hypothesis, an existing product metric, and a stop rule. Use when the user asks for an A/B test, experiment design, or hypothesis. Do not invent metrics or baselines. Do not write product code."},{"name":"diff-environments","stage":"60-release","preset":"full","desc":"Diff declared environments against what you can observe. Use when the user asks for environment drift, env diff, or config drift. Do not invent production values. Do not change any environment."},{"name":"draft-steerco","stage":"70-govern","preset":"full","desc":"Draft a steerco pack from status, RAID, and change assessments only. Use when the user asks for a steerco deck or steering brief. Do not add facts that are not in those files. Do not invent RAG."},{"name":"engineering-bar","stage":"50-verify","preset":"minimal","desc":"Shared engineering quality bar for any change — correctness, hygiene, structure, failure, data, security, performance guards, operability, and UI. Use when another skill says to apply the engineering bar, when asked if work meets engineering standards, or before calling a change done."},{"name":"explain-code","stage":"40-build","preset":"starter","desc":"Teach a feature or path from the code that exists — entry points, data flow, and what to change. Use when the user asks how X works, explain this, walk me through, or is onboarding onto a feature. Do not implement. Do not invent architecture the tree does not have."},{"name":"explore-codebase","stage":"40-build","preset":"minimal","desc":"Map an unfamiliar repository — stack, install/run/test/lint commands, layout, entry points, and conventions. Report a map and proposed AGENTS.md updates from evidence without writing files. Use when starting in a new repo, onboarding, or before changing code you have not read. Do not invent commands."},{"name":"fix-ci","stage":"60-release","preset":"engineering","desc":"Make a failing pipeline check green by reproducing it locally and fixing the cause. Use when CI failed, a required check is red, or the user pastes a failing job log. Do not skip, delete, or weaken the failing test to get green."},{"name":"handoff","stage":"70-govern","preset":"starter","desc":"Write a continuation brief so another person or session can pick up the work — what changed, what is left, how to verify, landmines. Use when stopping mid-task, switching agents, ending a session, or the user says handoff, wrap up, or continue later."},{"name":"implement-change","stage":"40-build","preset":"minimal","desc":"Implement a scoped change in this repository using existing patterns. Use when the user wants a feature, bug fix, or code change applied and the ask is already shaped or is a clear small change. Do not claim done without command output."},{"name":"incident-triage","stage":"60-release","preset":"engineering","desc":"First response for a production or customer-facing incident — blast radius, stabilize vs fix, evidence to gather. Use when production is down, data is wrong in prod, users are impacted, or the user says incident, outage, sev, or page."},{"name":"lean-review","stage":"50-verify","preset":"engineering","desc":"Review a diff or repo for unnecessary complexity and shortcut debt — delete-list of reinvented stdlib, duplicated helpers, unneeded deps, speculative abstractions, mixed-job functions, and `shortcut:` debt markers. Use when the user asks what to delete, whether this is over-engineered, a simplify review, a bloat audit, or a shortcut debt ledger. Do not edit product code."},{"name":"map-dependencies","stage":"70-govern","preset":"full","desc":"Map team × system × date dependencies from process, contracts, and RAID. Use when the user asks for a dependency map or cross-team dependencies. Do not invent dates or teams."},{"name":"map-design-handoff","stage":"30-design","preset":"full","desc":"Map design frames to existing UI components and list gaps only. Use when the user asks for a design handoff, component map, Figma-to-code map. Do not invent components. Do not implement."},{"name":"map-process","stage":"20-shape","preset":"full","desc":"Map current and future business process — steps, owners, and systems. Use when the user asks for a process map, as-is/to-be flow, or journey across teams. Do not write architecture or product code."},{"name":"onboard-codebase","stage":"40-build","preset":"minimal","desc":"Evaluate an existing codebase with a deterministic structural and dependency graph, identify God Nodes, clusters, cross-boundary edges, CI drift, and risks, and draft evidence-backed context and package AGENTS.md proposals. Use when adopting this pack in an existing or complex repository, or when the user says evaluate this project, understand this codebase, map this existing repo, or set up context on an existing app. Do not edit product code or invent facts."},{"name":"open-pr","stage":"40-build","preset":"starter","desc":"Open a pull request for the current branch with summary, risk, and test plan. Use when the user wants a PR, merge request, or to send work for review. Use the host CLI if authenticated; otherwise print the body and push instructions."},{"name":"pack-doctor","stage":"70-govern","preset":"minimal","desc":"Diagnose and recover unexpected AI SDLC pack, context, OKF work-graph, project-memory, cache, adapter, or workflow deadlock failures automatically. Use when a pack helper fails unexpectedly, a workflow hits a retry/review loop cap, context or docs look broken or drifted, or the user says something broke or feels stuck. Do not replace product debugging or bypass human gates."},{"name":"performance","stage":"50-verify","preset":"engineering","desc":"Investigate slowness with measure-first profiling, or guard a diff for regressions (N+1, unbounded work, heavy imports). Use when something is slow, the user asks to profile, or ready-to-merge asks for a performance guard."},{"name":"plan-data-migration","stage":"40-build","preset":"full","desc":"Plan expand-then-contract data migration slices. Use when the user asks for a migration plan, expand/contract, or dual-write plan. Do not expand and contract in the same change. Do not run the migration."},{"name":"plan-increment","stage":"70-govern","preset":"full","desc":"Plan an increment from stated capacity, dependencies, and existing artifacts. Use when the user asks for a sprint plan, increment plan, or iteration plan. Do not invent headcount or dates that are not on the baseline."},{"name":"plan-rollback","stage":"60-release","preset":"minimal","desc":"Write a rollback plan that starts with one spoken sentence plus steps. Use when the user asks for a rollback plan or backout. Do not invent environments. Do not perform the rollback."},{"name":"plan-uat","stage":"50-verify","preset":"full","desc":"Plan user acceptance testing — scope, data, scripts, and exit criteria. Use when the user asks for a UAT plan, acceptance scripts, or business test pack. Do not invent sign-off. Do not write product code."},{"name":"prioritize-backlog","stage":"10-discover","preset":"full","desc":"Rank backlog items from written evidence only, and list what you rejected. Use when the user asks to prioritize, rank a backlog, apply RICE or WSJF. Do not invent scores. Do not write product code."},{"name":"production-pass","stage":"50-verify","preset":"engineering","desc":"Check whether this change is safe to run in production — timeouts, retries and idempotency, visibility, rollback, and compatibility. Use when the change adds I/O, jobs, queues, webhooks, flags, or public contracts, or when ready-to-merge dispatches it."},{"name":"project-memory","stage":"70-govern","preset":"minimal","desc":"Capture and recall project answers, decisions, build checkpoints, bugs, issues, artifacts, changes, and revision-bound test evidence. Use at session start to resume or catch up, when asked for build/decision/bug/issue logs, before and after substantive project work, and on handoff or review."},{"name":"project-wiki","stage":"70-govern","preset":"minimal","desc":"Create and automatically keep up to date a living, visual Project Wiki under docs/wiki/ covering high-level overview, per-capability functional guides, durable business rules (BR-*), Mermaid diagrams, and persona reading guides (Product/Business, Engineering, QA/Support, End User). Use on onboarding existing repos, seeding new repos, syncing after feature or business-rule changes, flag rollouts, reverts, deprecations, releases, or when asked to document how the product works."},{"name":"ready-to-merge","stage":"50-verify","preset":"minimal","desc":"Decide if the current change is ready to merge. Run this repo's checks; secret-scan; apply engineering-bar; dispatch security, performance, production, data-change, or verify-ui when the diff matches. Use when the user says ready to merge, are we done, definition of done, ship check, or verify this release candidate."},{"name":"record-decision","stage":"30-design","preset":"starter","desc":"Capture a sticky technical decision as a one-page ADR — context, options, choice, consequences. Use when the user asks to record a decision, write an ADR, or lock a library, shape, or approach. Do not start a full design document."},{"name":"refactor-safely","stage":"40-build","preset":"engineering","desc":"Behavior-preserving cleanup — lock behavior with tests, refactor mechanically, re-run the same tests. Use when the user asks to refactor, clean up, simplify, or restructure without changing behavior."},{"name":"revert-change","stage":"60-release","preset":"engineering","desc":"Safely undo a commit, merge, PR, or deploy without rewriting shared history. Use when the user asks to revert, roll back, undo a merge, or back out a change. Do not reset shared branches."},{"name":"review-architecture","stage":"30-design","preset":"full","desc":"Adversarially review an architecture document; fail closed without evidence. Use when the user asks to review architecture or challenge a system shape. Do not edit the architecture file. Do not implement."},{"name":"review-change","stage":"50-verify","preset":"minimal","desc":"Review a local or branch diff for bugs and engineering-bar failures. Use when the user wants a code review, review of uncommitted work, or a second look at a branch. Write structured findings. Do not edit product code."},{"name":"review-pipeline","stage":"60-release","preset":"engineering","desc":"Review CI pipeline config for missing gates, secrets, and flakes — from files you can read. Use when the user asks to review CI or review the pipeline. Do not invent jobs. Do not add YAML unless asked to implement."},{"name":"security-pass","stage":"50-verify","preset":"engineering","desc":"Threat-model a code diff OR create/update the living system threat model (docs/security/threat-model.md) covering trust boundaries, STRIDE threats, authorization, injection, secrets, PII, supply chain, and AI/LLM risks. Use when a change touches auth, input, files, HTML, URLs, or secrets, when ready-to-merge dispatches it, or when establishing/updating a system threat model."},{"name":"setup-ci-cd","stage":"60-release","preset":"minimal","desc":"Set up minimal CI verification gates and a repeatable release or deployment path for a repository using the CI provider and hosting target the human chose. Use when a new or legacy repo has no CI pipeline or release path yet, or when the user says set up CI/CD, how do I deploy this, add deployment, or take this project to production. Do not invent vendors, spend money, or deploy unattended."},{"name":"setup-context","stage":"70-govern","preset":"minimal","desc":"Bootstrap and human-certify a repository's program context files and governance mode for either a brand-new project or an existing codebase. Use when the user says set up this project, let's get started, configure this framework, initialize project rules, or when context templates are blank or certifying drafts from onboard-codebase. Do not invent owners, SLOs, or production credentials."},{"name":"shape-idea","stage":"10-discover","preset":"minimal","desc":"Turn an early product idea into a short brief and a concrete next step. Use when someone says I have an idea, help me think this through, pressure-test my product idea, or find the smallest useful version. Start in conversation, even if there is no project yet."},{"name":"shape-work","stage":"20-shape","preset":"minimal","desc":"Turn a rough change or feature into a scoped task with in/out of scope and yes/no acceptance. Use when the user asks to shape a slice, scope a change, or stress-test a plan for one feature. Do not write product code. Do not start the first slice unless they asked to implement too."},{"name":"ship-notes","stage":"60-release","preset":"starter","desc":"Write changelog or release notes from the real commit range. Use when the user asks for a changelog, release notes, version summary, or what shipped. Do not invent commits or claims the diff does not support."},{"name":"spec-analytics","stage":"10-discover","preset":"full","desc":"Specify analytics events, properties, and privacy notes without inventing baselines. Use when the user asks for event specs, instrumentation, or tracking plan. Do not write product code."},{"name":"spec-observability","stage":"60-release","preset":"engineering","desc":"Specify logs, metrics, or traces for a named failure mode using systems this program already has. Use when the user asks for an observability spec or instrumentation for ops. Do not invent dashboards or SLOs."},{"name":"start-project","stage":"40-build","preset":"minimal","desc":"Start a new project from an empty or near-empty directory using the stack the user named. Use when there is no existing app, or the user says new project, scaffold, greenfield, or from scratch. Do not invent a stack they did not choose."},{"name":"synthesize-discovery","stage":"10-discover","preset":"full","desc":"Distill interview notes, tickets, and research into insights with citations. Use when the user asks to synthesize discovery, cluster interviews, or turn research into insights. Do not invent personas, quotes, or a PRD."},{"name":"triage-blockers","stage":"70-govern","preset":"full","desc":"Cluster blockers, name an owner, and escalate per decision-rights. Use when the user asks to triage blockers or stand-up blockers. Do not invent owners. Update RAID rather than a second list."},{"name":"triage-defect","stage":"50-verify","preset":"engineering","desc":"Triage a defect — severity, repro, blast radius, likely layer — without assigning blame. Use when the user asks to triage a bug, severity, or defect quality. Do not invent repro. Do not implement the fix unless asked."},{"name":"update-raid","stage":"70-govern","preset":"full","desc":"Update the RAID log — risks, assumptions, issues, dependencies — from evidence. Use when the user asks to update RAID, add a risk, or refresh assumptions. Do not invent severity or green status."},{"name":"verify-ui","stage":"50-verify","preset":"starter","desc":"Exercise a UI change the way a user would — the changed flow, shared routes that read the same state, empty/error/loading, and desktop plus narrow viewports. Use when the change touches UI, when ready-to-merge dispatches it, or the user asks to verify the UI. Do not stop at a screenshot."},{"name":"write-api-examples","stage":"40-build","preset":"full","desc":"Write request and response examples from an existing integration contract. Use when the user asks for API examples or sample payloads. Do not create a second contract. Do not implement."},{"name":"write-architecture","stage":"30-design","preset":"engineering","desc":"Write a system architecture document — boundaries, data, control flow, and quality attributes. Use when the user asks for architecture or system design of the durable shape. Do not write product code. Do not architecture a local rename."},{"name":"write-data-model","stage":"30-design","preset":"starter","desc":"Create or update the living logical data model (docs/data/logical-model.md) defining domain entities, ERD relationships, primary and tenant isolation keys, state machines, indexes, caching/TTL rules, and PII/retention metadata before writing migrations or APIs. Use when designing database schemas, domain models, or data boundaries on a new or complex project. Do not run destructive schema changes or invent compliance rules."},{"name":"write-design","stage":"30-design","preset":"starter","desc":"Write a technical design for one initiative — approach, contracts, failure, security, and delivery slices. Use when the user asks for a technical design, tech spec, or how we will build this. Do not write product code. Do not design a one-line bug."},{"name":"write-design-system","stage":"30-design","preset":"starter","desc":"Create or update a product-wide visual design system and wireframe specification (DESIGN.md or docs/ui/design-system.md) with design tokens, typography, color palette, component primitives, layout shell, accessibility baseline, and low-fi screen wireframes so AI agents build consistent, non-generic UI across features. Use when starting a UI-heavy product or standardizing frontend look-and-feel before writing per-feature UI specs or code. Do not write application code."},{"name":"write-dev-tasks","stage":"20-shape","preset":"starter","desc":"Break a PRD or technical design into ordered tasks with yes/no acceptance. Use when the user asks for tickets, a task breakdown, detailed dev tasks, or a work plan. Do not write product code. Do not invent a backlog for a one-file change."},{"name":"write-docs","stage":"40-build","preset":"engineering","desc":"Write or update documentation that matches this repository — README, API docs, or runbooks — from the code that exists. Use when the user asks for docs, README, API reference, or a runbook. Do not invent features the code does not have."},{"name":"write-integration-contract","stage":"30-design","preset":"full","desc":"Write an API, event, or file contract with compatibility rules. Use when the user asks for an integration contract, API contract, event schema, or interface agreement. Do not implement. Do not break compatibility in the same change that adds a field."},{"name":"write-nfr","stage":"30-design","preset":"full","desc":"Write measurable non-functional requirements or mark them unknown. Use when the user asks for NFRs, SLOs, quality attributes, performance or security targets. Do not invent numbers. Do not write product code."},{"name":"write-opportunity","stage":"10-discover","preset":"full","desc":"Write a 1-2 page opportunity brief (for a single initiative) OR a product vision document (docs/discover/vision.md, for a multi-PRD product) covering problem, evidence, principles, bets, non-goals, and the ask. Use when the user wants a vision doc, opportunity brief, pitch, or problem statement. Do not write a PRD, requirements, or product code."},{"name":"write-prd","stage":"20-shape","preset":"minimal","desc":"Write a product requirements document — problem, audience, goals, non-goals, and testable success. Use when the user asks for a PRD, product spec, or requirements of what to build. Do not write product code. Do not PRD a one-line bug."},{"name":"write-requirements","stage":"20-shape","preset":"starter","desc":"Turn an approved PRD into testable functional requirements with traces and acceptance. Use when the user asks for requirements, a BRD, or a functional spec. Do not write product code. Do not invent Must vs Should."},{"name":"write-runbook","stage":"60-release","preset":"engineering","desc":"Write an operational runbook — diagnose, mitigate, escalate. Use when the user asks for a runbook, ops guide, or incident playbook. Do not invent dashboards or on-call. Do not perform production changes."},{"name":"write-spike","stage":"30-design","preset":"full","desc":"Time-box a technical question and state what will be thrown away. Use when the user asks for a spike, spike brief, or research ticket. Do not implement the production design. Do not invent the time box."},{"name":"write-status","stage":"70-govern","preset":"full","desc":"Write a one-page program or project status from RAID, git, and CI. Use when the user asks for a status report, RAG, or weekly update. Do not invent progress or a green rating."},{"name":"write-test-plan","stage":"50-verify","preset":"full","desc":"Write test cases from requirements and contracts, each with data and expected result. Use when the user asks for a test plan, test cases, or QA cases. Do not invent requirements. Do not implement product code."},{"name":"write-test-strategy","stage":"50-verify","preset":"full","desc":"Write a test strategy — risks, layers, and what will not be automated. Use when the user asks for a test strategy, test approach, or QA strategy. Do not write the full case list (that is write-test-plan). Do not implement product code."},{"name":"write-tests","stage":"40-build","preset":"minimal","desc":"Add tests for a change using this repository's runner and style, at public seams, with independent expected values. Use when the user asks for tests or coverage, after an implementation, for a regression check, or for a red-green loop."},{"name":"write-ui-spec","stage":"30-design","preset":"full","desc":"Specify UI states — happy, empty, error, loading — and accessibility notes that trace to requirements. Use when the user asks for a UI spec, screen states, or interaction spec. Do not implement. Do not invent journeys the PRD does not have."}];
+  const PRESET_ORDER = { minimal: 1, starter: 2, engineering: 3, full: 4 };
+  const sSearch = document.getElementById("skill-search");
+  const sStage = document.getElementById("skill-stage");
+  const sPreset = document.getElementById("skill-preset");
+  const sList = document.getElementById("skill-list");
+  const sCount = document.getElementById("skill-count");
+
+  function renderSkills() {
+    const q = (sSearch.value || "").trim().toLowerCase();
+    const stage = sStage.value;
+    const preset = sPreset.value;
+    const filtered = SKILLS.filter((sk) => {
+      if (stage !== "all" && sk.stage !== stage) return false;
+      if (preset === "full" && sk.preset !== "full") return false;
+      if (preset !== "all" && preset !== "full" && PRESET_ORDER[sk.preset] > PRESET_ORDER[preset]) return false;
+      if (q && !(sk.name.toLowerCase().includes(q) || sk.desc.toLowerCase().includes(q) || sk.stage.toLowerCase().includes(q))) return false;
+      return true;
+    });
+    sCount.textContent = `Showing ${filtered.length} of ${SKILLS.length} skills`;
+    sList.textContent = "";
+    const frag = document.createDocumentFragment();
+    for (const sk of filtered) {
+      const card = document.createElement("article");
+      card.className = "skill-card";
+      const head = document.createElement("div");
+      head.className = "skill-head";
+      const nm = document.createElement("span");
+      nm.className = "skill-name";
+      nm.textContent = sk.name;
+      const bdg = document.createElement("span");
+      bdg.className = "badge accent";
+      bdg.textContent = `${sk.stage} · ${sk.preset}`;
+      head.append(nm, bdg);
+      const p = document.createElement("p");
+      p.className = "skill-desc";
+      p.textContent = sk.desc;
+      card.append(head, p);
+      frag.appendChild(card);
+    }
+    sList.appendChild(frag);
+  }
+  sSearch?.addEventListener("input", renderSkills);
+  sStage?.addEventListener("change", renderSkills);
+  sPreset?.addEventListener("change", renderSkills);
+  renderSkills();
+})();
+</script>
+</body>
+</html>

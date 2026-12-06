@@ -4,10 +4,11 @@ Wave 0–3 (pack files) are in the tree: context, skills, agents, playbooks, wor
 
 ## Start here
 
-1. [How to use this pack](how-to-use.md) — install, fill context, run a skill, open your playbook. External changes: [CONTRIBUTING.md](../CONTRIBUTING.md).
-2. [PRD](prd/2026-08-18-ai-sdlc-pack.md) — why this pack exists and what success is.
-3. [Architecture](architecture/operating-system.md) — four layers, no hosted runtime.
-4. [Design](design/2026-08-18-portable-pack.md) — source tree, `.agents/skills/` install, adapter policy.
+1. [Interactive Visual Guide](guide.html) — offline single-file HTML walkthrough (decision wizard, interactive install command builder, 4-layer + Two-Graph architecture, searchable 77-skill catalog, power-user tips, and troubleshooting).
+2. [How to use this pack](how-to-use.md) — install, fill context, run a skill, open your playbook. External changes: [CONTRIBUTING.md](../CONTRIBUTING.md).
+3. [PRD](prd/2026-08-18-ai-sdlc-pack.md) — why this pack exists and what success is.
+4. [Architecture](architecture/operating-system.md) — four layers, no hosted runtime.
+5. [Design](design/2026-08-18-portable-pack.md) — source tree, `.agents/skills/` install, adapter policy.
 
 ## Reference (one home per topic)
 

@@ -6,7 +6,7 @@
 
 Zero hosted runtime. Zero database. Zero `pip install`. 100% Git-native Markdown + Python standard library.
 
-[Start in 60 seconds](#start-in-60-seconds-just-talk-to-your-ai-tool) · [Instructions for AI agents](#instructions-for-ai-agents-adopting-ai-sdlc) · [New project vs existing codebase](#how-both-journeys-work) · [Manual install & presets](#manual-installation-and-presets) · [Architecture & helpers](#architecture-and-bundled-helpers) · [Troubleshooting](#troubleshooting)
+[Interactive Visual Guide](docs/guide.html) · [Start in 60 seconds](#start-in-60-seconds-just-talk-to-your-ai-tool) · [Instructions for AI agents](#instructions-for-ai-agents-adopting-ai-sdlc) · [New project vs existing codebase](#how-both-journeys-work) · [Manual install & presets](#manual-installation-and-presets) · [Architecture & helpers](#architecture-and-bundled-helpers) · [Troubleshooting](#troubleshooting)
 
 ---
 
