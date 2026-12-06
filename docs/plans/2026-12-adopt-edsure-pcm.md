@@ -150,6 +150,10 @@ Exit: `check-pack.py` green; no count drift.
 
 Exit: all ten checks pass and results are recorded in the CHANGELOG entry.
 
+### Phase 8 — Records and Tier L
+
+Follow-up plan: [Phase 8: reliable records and a Tier L delivery profile](2026-12-records-and-tier-l.md).
+
 ## Not adopted
 
 Practices from the review that stay out: project-specific folder names, hand-maintained summary totals, vendor-specific tooling, and any JSON-schema dependency.
