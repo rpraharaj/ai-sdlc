@@ -415,6 +415,24 @@ class ProjectMemoryTests(unittest.TestCase):
         self.assertEqual(brief["workspace"]["behind"], 1)
         self.assertIn("behind origin/main", brief["workspace"]["sync_warning"])
 
+    def test_sanitizes_untrusted_commits_and_rejects_invisible_unicode_capture(self):
+        self.write("note.txt", "ok\n")
+        self.git("add", "note.txt")
+        self.git("commit", "-qm", "Clean \x1b[31mred\x1b[0m \u202eoverride\U000e0041 subject")
+        brief = json.loads(self.memory("resume", "--compact").stdout)
+        subject = brief["recent_commits"][0]["subject"]
+        self.assertEqual(subject, "Clean red override subject")
+        self.assertNotIn("\x1b", subject)
+        self.assertNotIn("\u202e", subject)
+        self.assertNotIn("\U000e0041", subject)
+
+        bad = self.memory(
+            "capture", "-",
+            data={"work": "work:sec", "kind": "lesson", "topic": "sec", "summary": "Sneaky \U000e0041 text"},
+            status=1,
+        )
+        self.assertIn("invisible Unicode", bad.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -52,3 +52,7 @@ in progress | blocked | ready for review | done pending merge
 ## Next skills
 
 - `<skill-name>` —
+
+## Decisions for you
+
+- `(none)` — or numbered tradeoffs with a recommended default

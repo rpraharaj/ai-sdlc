@@ -562,7 +562,11 @@ def print_update_summary(summary: dict, target: Path) -> None:
             for item in items:
                 print(f"    - {item}")
     if summary["locally_modified_needs_merge"]:
-        print("  After merging a file by hand, record it with --accept-local <path> so later checks pass.")
+        missing = [rel for rel in summary["locally_modified_needs_merge"] if not (target / rel).is_file()]
+        if len(missing) < len(summary["locally_modified_needs_merge"]):
+            print("  After merging a file by hand, record it with --accept-local <path> so later checks pass.")
+        if missing:
+            print("  Deleted pack files are not restored automatically; restore them from git or the pinned source checkout.")
     # Program-owned files are never updated; their pack-owned reference copies show what changed upstream.
     for rel in summary["unchanged_safe_to_update"]:
         owner = "AGENTS.md" if rel == AGENTS_TEMPLATE_COPY else (
@@ -654,7 +658,9 @@ def main() -> int:
         for git_note in target_git_notes(target):
             print(f"  {git_note}")
         for name in skipped:
-            print(f"  skip: {SKILLS_DIR}{name}/ already exists; keeping yours, the pack's `{name}` skill is not installed")
+            has_scripts = any(path.startswith(f"skills/{name}/scripts/") for path in tracked)
+            extra = " (note: this pack skill bundles helper scripts that AGENTS.md may invoke)" if has_scripts else ""
+            print(f"  skip: {SKILLS_DIR}{name}/ already exists; keeping yours, the pack's `{name}` skill is not installed{extra}")
         for item in preserved:
             print(f"  preserve: {item}; merge missing program-context and gate rules manually before the pilot")
         if "AGENTS.md" in preserved:

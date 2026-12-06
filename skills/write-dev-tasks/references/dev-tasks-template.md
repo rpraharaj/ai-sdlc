@@ -48,6 +48,7 @@ Do in this order. Do not start N+1 until N is shippable unless tasks run on inde
 - **Id:** `TASK-<AREA>-01`
 - **Kind:** skeleton | dev | defect | data-change | qa | docs | spike | verify-ui
 - **Track:** backend | web | mobile | data | infra | qa | fullstack
+- **Priority:** high | medium | low
 - **Status:** draft | ready | in_progress | in_review | changes_requested | blocked | done
 - **Depends on:** none | `TASK-...`
 - **Traces to:** <PRD requirement / design slice / none>
@@ -69,6 +70,7 @@ Do in this order. Do not start N+1 until N is shippable unless tasks run on inde
 - **Id:** `TASK-<AREA>-02`
 - **Kind:**
 - **Track:**
+- **Priority:** medium
 - **Status:** draft
 - **Depends on:**
 - **Traces to:**

@@ -32,14 +32,14 @@ Wave 0–3 (pack files) are in the tree: context, skills, agents, playbooks, wor
 ## Implemented in this repo
 
 - `context/` — Wave 0 templates (5 OKF `type: context` docs + `resources.yaml` registry for MCPs, CLIs, `package_registries`, `stack_boundaries`, datastores, contracts, design systems, observability/flags, sibling repos, and reference artifacts)
-- `skills/` — full standalone catalog (76 skills: onboarding, design system, data modeling, living `project-wiki`, visual `command-center`, program, recovery, and core engineering) plus 6 stdlib helpers (`scan_repo.py`, `memory.py`, `work_graph.py`, `acceptance_guard.py`, `doctor.py`, `dashboard.py`)
+- `skills/` — full standalone catalog (77 skills: onboarding, design system, HTML mockups, data modeling, living `project-wiki`, visual `command-center`, program, recovery, and core engineering) plus 6 stdlib helpers (`scan_repo.py`, `memory.py`, `work_graph.py`, `acceptance_guard.py`, `doctor.py`, `dashboard.py`)
 - `agents/` — nine permission profiles + six optional personas
 - `playbooks/` — nine role cards
 - `workflows/` — eight Markdown workflows (including `idea-to-production` and `onboard-repo`)
 - `adapters/` — eight pointer adapters (Antigravity, Claude, Codex, Copilot, Cursor, Gemini, Kiro, generic)
 - `evals/` — fixtures + `cases.json` (47 static eval cases)
 - `templates/consuming-AGENTS.md`, `templates/docs-index.md`, `INSTALL.md`, `scripts/pack_files.py`, and non-overwriting `scripts/install-pack.py` (`--preset`, `--adapter`, `--skip-existing-skills`, `--plan-update`, `--accept-local`)
-- `scripts/test-check-pack.py`, `scripts/test-project-memory.py`, `scripts/test-scan-repo.py`, `scripts/test-work-graph.py`, `scripts/test-acceptance-guard.py`, `scripts/test-doctor.py`, and `scripts/test-command-center.py` — automated validator, installer, and helper test suites (130 tests)
+- `scripts/test-check-pack.py`, `scripts/test-project-memory.py`, `scripts/test-scan-repo.py`, `scripts/test-work-graph.py`, `scripts/test-acceptance-guard.py`, `scripts/test-doctor.py`, and `scripts/test-command-center.py` — automated validator, installer, and helper test suites (137 tests)
 
 ## Not in this tree yet
 

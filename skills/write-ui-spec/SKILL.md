@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.2.0"
+  version: "0.2.1"
   stage: "30-design"
 ---
 
@@ -22,6 +22,8 @@ Do not implement. Do not invent journeys.
 
 | Signal | Do this instead |
 | --- | --- |
+| Product-wide visual tokens and design system (`DESIGN.md`) | `write-design-system` |
+| Interactive HTML mockups or layout/component variants | `create-mockup` |
 | Frames → existing components | `map-design-handoff` |
 | Exercise a built screen | `verify-ui` / `a11y-pass` |
 | Functional contract | `write-requirements` |
@@ -43,7 +45,7 @@ If there is no journey in a spec, **stop**. Do not spec a screen from a vibe.
 
 Use [project memory](../project-memory/SKILL.md) to recall the work ID and upstream requirements, and capture the saved UI spec linked to those requirements.
 
-1. Read `AGENTS.md` if present. Read the PRD/requirements journeys (happy, empty, error).
+1. Read `AGENTS.md` if present. Read the PRD/requirements journeys (happy, empty, error) plus `DESIGN.md` and any approved `docs/mockups/` screens when present so component names and semantic tokens match the product's visual language.
 2. Find the home: first existing `docs/ui/`, or offer to create it. Name: `docs/ui/<slug>.md`.
 3. Open [references/ui-spec-template.md](references/ui-spec-template.md). Copy every heading. Write `n/a` when unused.
 4. Each view: purpose, entry, happy / empty / error / loading / pending (double-submit & optimistic rollback if applicable), input forgiveness (validation timing, preserved input on failure, undo vs. irreversible confirmation), layout stability (reserved space), verb-first action labels, keyboard, and accessible name notes.
@@ -66,4 +68,4 @@ Use [project memory](../project-memory/SKILL.md) to recall the work ID and upstr
 
 1. Path
 2. View count
-3. Next skill: `map-design-handoff`, `shape-work`, or `implement-change`
+3. Next skill: `create-mockup`, `map-design-handoff`, `shape-work`, or `implement-change`

@@ -36,6 +36,15 @@ COMMIT_SHA = re.compile(r"[0-9a-f]{7,64}")
 SEVERITIES = {"S1", "S2", "S3", "S4"}
 SINCE_REL = re.compile(r"^(\d+)([hdw])$")
 PII_RE = re.compile(r"[\w.+-]+@[\w-]+\.[a-z]{2,}|\+\d[\d ()-]{8,}\d|\b\d{3}[ -]\d{3}[ -]\d{4}\b")
+ANSI_ESC_RE = re.compile(
+    r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"
+    r"|\x1b[PX^_][^\x1b\x07]*(?:\x07|\x1b\\)"
+    r"|\x9b[0-?]*[ -/]*[@-~]"
+    r"|\x1b\[[0-?]*[ -/]*[@-~]"
+    r"|\x1b(?:[ -/]+[@-~]|[@-Z\\-_]|.)?"
+)
+CTRL_CHARS_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+BIDI_AND_TAG_RE = re.compile(r"[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]")
 REF = re.compile(r"[a-z][a-z0-9-]*:[^\s\x00-\x1f]+")
 REQUIREMENT_ID = re.compile(r"R-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*")
 REQUIREMENT_TABLE = re.compile(r"^ {0,3}\|\s*id\s*\|\s*statement\s*\|", re.IGNORECASE)
@@ -59,11 +68,21 @@ def digest(value: object) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def sanitize_untrusted_text(value: str) -> str:
+    """Strip ANSI escapes, control chars, bidi overrides, and invisible Unicode tags from external text."""
+    cleaned = ANSI_ESC_RE.sub("", value)
+    cleaned = cleaned.replace("\r\n", " ").replace("\r", " ")
+    cleaned = CTRL_CHARS_RE.sub("", cleaned)
+    return BIDI_AND_TAG_RE.sub("", cleaned)
+
+
 def text(value: object, field: str, limit: int = 500) -> str:
     if not isinstance(value, str) or not value.strip() or len(value) > limit:
         raise ValueError(f"{field} must be a nonempty string of up to {limit} characters")
     if any(ord(char) < 32 for char in value):
         raise ValueError(f"{field} must fit on one line")
+    if BIDI_AND_TAG_RE.search(value):
+        raise ValueError(f"{field} must not contain invisible Unicode tags or bidi overrides")
     return value.strip()
 
 
@@ -838,7 +857,7 @@ def recent_git_commits(
             "sha": sha[:12],
             "full_sha": sha,
             "at": committed_at,
-            "subject": subject.strip(),
+            "subject": sanitize_untrusted_text(subject).strip(),
             "captured": captured,
         })
     return commits

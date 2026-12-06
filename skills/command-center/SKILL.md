@@ -11,7 +11,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.1.0"
+  version: "0.1.1"
   stage: "70-govern"
 ---
 

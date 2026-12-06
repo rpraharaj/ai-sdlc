@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -25,6 +26,12 @@ if sys.version_info < (3, 9):
 
 
 DEFAULT_OUTPUT = ".agents/cache/command-center.html"
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self' 'unsafe-inline' data: blob:; "
+    "connect-src 'self'; "
+    "frame-ancestors 'none'"
+)
 MAX_DOCS = 120
 MAX_DOC_BYTES = 64 * 1024
 MAX_SHORTCUT_FILES = 600
@@ -839,19 +846,79 @@ def collect_payload(root: Path, since: str = "14d", include_docs: bool = True, m
     }
 
 
+def is_allowed_loopback_host(host_header: str) -> bool:
+    """Return True only when an HTTP Host header names a loopback host (blocking DNS rebinding)."""
+    raw = str(host_header or "").strip()
+    if not raw or any(ch.isspace() for ch in raw) or "@" in raw or "/" in raw:
+        return False
+    port_str: str | None = None
+    if raw.startswith("["):
+        end = raw.find("]")
+        if end == -1:
+            return False
+        hostname = raw[1:end]
+        if hostname != "::1":
+            return False
+        rest = raw[end + 1:]
+        if rest:
+            if not rest.startswith(":") or not rest[1:]:
+                return False
+            port_str = rest[1:]
+    elif raw.lower() == "::1":
+        hostname = "::1"
+    else:
+        if raw.count(":") > 1:
+            return False
+        if ":" in raw:
+            hostname, port_str = raw.split(":", 1)
+            if not port_str:
+                return False
+        else:
+            hostname = raw
+    if port_str is not None:
+        if not port_str.isdigit() or not (1 <= int(port_str) <= 65535):
+            return False
+    return hostname.lower() in LOOPBACK_HOSTS
+
+
+def _atomic_write_text(dest: Path, text: str) -> None:
+    """Write via a same-directory temp file + fsync + os.replace so interrupted builds never truncate HTML."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".tmp", dir=dest.parent)
+    tmp_path = Path(tmp)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(text)
+            stream.flush()
+            try:
+                os.fsync(stream.fileno())
+            except OSError:
+                pass
+        os.replace(tmp_path, dest)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
 def render_html(payload: dict) -> str:
     template_path = Path(__file__).resolve().parents[1] / "assets/template.html"
     template = template_path.read_text(encoding="utf-8")
-    # Escape closing script tags safely so no untrusted repo string can break out of <script type="application/json">
-    safe_json = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
+    # Escape HTML-sensitive characters and JS line separators so no untrusted string can break out of <script>
+    safe_json = (
+        json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
     return template.replace("__CC_DATA_JSON__", safe_json, 1)
 
 
 def write_dashboard(root: Path, output_path: Path, since: str, include_docs: bool) -> dict:
     payload = collect_payload(root, since=since, include_docs=include_docs, mode="snapshot")
     html = render_html(payload)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(html, encoding="utf-8")
+    _atomic_write_text(output_path, html)
     return {
         "output": str(output_path),
         "repo": payload["meta"]["repo_name"],
@@ -869,13 +936,30 @@ def write_dashboard(root: Path, output_path: Path, since: str, include_docs: boo
 
 def serve_dashboard(root: Path, since: str, port: int, include_docs: bool, open_browser: bool) -> int:
     class Handler(BaseHTTPRequestHandler):
+        def _send_security_headers(self) -> None:
+            self.send_header("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+
+        def _reject_mutating(self) -> None:
+            self.send_error(HTTPStatus.METHOD_NOT_ALLOWED, "Command Center server is read-only")
+
+        do_POST = _reject_mutating
+        do_PUT = _reject_mutating
+        do_DELETE = _reject_mutating
+        do_PATCH = _reject_mutating
+
         def do_GET(self):
+            if not is_allowed_loopback_host(self.headers.get("Host", "")):
+                self.send_error(HTTPStatus.FORBIDDEN, "Loopback Host header required")
+                return
             if self.path in {"/", "/index.html"}:
                 payload = collect_payload(root, since=since, include_docs=include_docs, mode="live")
                 body = render_html(payload).encode("utf-8")
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
+                self._send_security_headers()
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
@@ -885,6 +969,7 @@ def serve_dashboard(root: Path, since: str, port: int, include_docs: bool, open_
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
+                self._send_security_headers()
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)

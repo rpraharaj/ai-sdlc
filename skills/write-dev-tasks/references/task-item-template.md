@@ -15,6 +15,7 @@ x-sdlc-id: "TASK-<AREA>-01"
 x-sdlc-work: "<work-or-issue-id>"
 x-sdlc-kind: "dev"
 x-sdlc-track: "backend"
+x-sdlc-priority: "medium"
 x-sdlc-task-status: "draft"
 x-sdlc-depends-on: []
 x-sdlc-covers: []

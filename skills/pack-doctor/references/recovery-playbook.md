@@ -18,7 +18,7 @@ Open this file only when `doctor.py check --compact` returns a non-`ok` status o
 | `MEMORY_DIR_MISSING` | Tier 0 | Run `doctor.py heal --apply` to recreate `.agents/knowledge/records/`. |
 | `ADAPTER_BROKEN_SYMLINK_EPHEMERAL` | Tier 0 | Run `doctor.py heal --apply` to repoint the untracked symlink to `../../.agents/skills/<name>`. |
 | `CACHE_NOT_GITIGNORED` | Tier 1 | Ask the user to append `.agents/cache/` to `.gitignore` (new installs add it automatically). |
-| `INSTALL_MANIFEST_CORRUPT` / `INSTALL_SKILL_MISSING` / `INSTALL_SKILL_DRIFT` | Tier 1 | Inspect git diff/log or run `install-pack.py --plan-update` from the pinned `ai-sdlc` source checkout; never overwrite local edits without confirmation. |
+| `INSTALL_MANIFEST_CORRUPT` / `INSTALL_SKILL_MISSING` / `INSTALL_SKILL_DRIFT` | Tier 1 | Inspect git diff/log: restore accidentally missing or modified files from git or the pinned `ai-sdlc` source, or record an intentional reviewed edit with `install-pack.py --plan-update --accept-local <path> --apply`; never overwrite local edits without confirmation. |
 | `WRONG_AGENTS_MD` | Tier 1 | The `ai-sdlc` source-toolbox `AGENTS.md` was accidentally copied into a product repo. Offer to replace it with the consuming template (`.agents/ai-sdlc/consuming-AGENTS.md` in the product repo) while preserving any product-specific commands. |
 | `AGENTS_MISSING_PACK_WIRING` | Tier 1 | Pre-existing `AGENTS.md` was preserved on install; offer to safely append/merge the AI SDLC routing, `context/`, `resources.yaml`, and `pack-doctor` sections from `.agents/ai-sdlc/consuming-AGENTS.md` without changing existing team rules. |
 | `NESTED_PACK_CLONE` | Tier 1 | Recommend moving the nested `ai-sdlc/` clone outside the product repo (e.g., `~/tools/ai-sdlc`) so two `AGENTS.md` files never collide. |
@@ -38,6 +38,7 @@ Open this file only when `doctor.py check --compact` returns a non-`ok` status o
 | `GIT_IN_PROGRESS` / `GIT_CONFLICT_MARKERS` | Tier 2 | Hard stop; route to `resolve-conflicts`. |
 | `GIT_DETACHED_HEAD` | Tier 2 | Hard stop; ask the user which branch to check out before committing. |
 | `SECRET_FILE_DETECTED` | Tier 2 | Hard stop; instruct the user to unstage/remove and ignore the secret file immediately. |
+| `REPO_GIT_CONFIG_TRAP` / `REPO_IDE_AUTOEXEC_TRAP` / `REPO_INVISIBLE_UNICODE` | Tier 2 | Hard stop; show the flagged `.git/config` hook, `.vscode/tasks.json` `folderOpen` task, or instruction file containing invisible Unicode/bidi characters and ask the user to inspect/remove it before trusting the repo. |
 | `MEMORY_OPEN_SEVERE_BUGS` | Tier 2 | Hard stop for merge/release; require a `verified` fix or review record resolving each S1/S2 issue. |
 
 ## 4-point Forensic Snapshot (for "unknown unknowns")

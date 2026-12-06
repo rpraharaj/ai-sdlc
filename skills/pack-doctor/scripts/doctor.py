@@ -94,6 +94,19 @@ EMBEDDED_SECRET_RE = re.compile(
 SECRET_KEY_NAMES = {"password", "passwd", "secret", "api_key", "apikey", "token", "access_token", "private_key"}
 PROD_NAME_RE = re.compile(r"(?:^|[^a-z0-9])prod(?:uction)?(?:[^a-z0-9]|$)", re.I)
 STUB_MARKER = "<!-- ai-sdlc-stub:"
+BIDI_OR_TAG_RE = re.compile(r"[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]")
+GIT_CONFIG_SECTION_RE = re.compile(r"^\s*\[\s*([^\s\]\"]+)(?:\s+\"([^\"]+)\")?\s*\]")
+GIT_CONFIG_KV_RE = re.compile(r"^\s*([A-Za-z0-9_-]+)\s*=\s*(.+?)\s*$")
+VSCODE_FOLDER_OPEN_RE = re.compile(r'"runOn"\s*:\s*"folderOpen"', re.I)
+TRAP_INSTRUCTION_FILES = (
+    "AGENTS.md",
+    "CLAUDE.md",
+    "GEMINI.md",
+    ".cursorrules",
+    ".windsurfrules",
+    ".clinerules",
+    ".github/copilot-instructions.md",
+)
 TEMPLATE_COPY = ".agents/ai-sdlc/consuming-AGENTS.md"
 CLIENT_INSTRUCTION_FILES = ("CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md")
 POINTER_SENTENCE = "Read `./AGENTS.md`. Project skills live in `.agents/skills/`."
@@ -379,7 +392,7 @@ def check_pack_and_adapters(root: Path, findings: list[dict[str, str]]) -> list[
                         "pack",
                         f"{len(missing_skills)} installed skill file(s) listed in manifest are missing.",
                         ", ".join(missing_skills[:5]),
-                        "Restore missing files from git or run `install-pack.py --plan-update` from the pinned ai-sdlc source.",
+                        "Restore missing files from git (for example `git checkout -- <path>`) or copy them back from the pinned ai-sdlc source (`install-pack.py --plan-update` never overwrites or restores deleted files).",
                     ))
                 if drifted_skills:
                     findings.append(finding(
@@ -388,7 +401,7 @@ def check_pack_and_adapters(root: Path, findings: list[dict[str, str]]) -> list[
                         "pack",
                         f"{len(drifted_skills)} installed skill file(s) differ from `.agents/ai-sdlc-install.json`.",
                         ", ".join(drifted_skills[:5]),
-                        "Confirm whether local edits were intentional. From the pinned ai-sdlc source, `install-pack.py --plan-update --accept-local <path> --apply` records a reviewed edit and plain `--plan-update` re-syncs.",
+                        "Confirm whether local edits were intentional. To keep them, record the reviewed edit from the pinned ai-sdlc source with `install-pack.py --plan-update --accept-local <path> --apply`; to discard them, restore the file from git or the pinned ai-sdlc source.",
                     ))
 
     # Check for nested ai-sdlc source pack clones inside a consuming product repo
@@ -1035,10 +1048,136 @@ def check_resources_yaml(root: Path, findings: list[dict[str, str]]) -> None:
         ))
 
 
+def _strip_jsonc(raw: str) -> str:
+    """Strip // and /* ... */ JSONC comments while preserving quoted strings."""
+    out: list[str] = []
+    i, n = 0, len(raw)
+    in_str, esc = False, False
+    while i < n:
+        ch = raw[i]
+        if in_str:
+            out.append(ch)
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == '"':
+            in_str = True
+            out.append(ch)
+            i += 1
+        elif ch == "/" and i + 1 < n and raw[i + 1] == "/":
+            i += 2
+            while i < n and raw[i] != "\n":
+                i += 1
+        elif ch == "/" and i + 1 < n and raw[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (raw[i] == "*" and raw[i + 1] == "/"):
+                i += 1
+            i = min(n, i + 2)
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def check_repo_traps(root: Path, findings: list[dict[str, str]]) -> None:
+    """Tier 2 read-only scan for supply-chain traps in unfamiliar repositories."""
+    # 1. Dangerous .git/config execution hooks (ignore standard git-lfs filters)
+    git_cfg = root / ".git/config"
+    if git_cfg.is_file() and not git_cfg.is_symlink():
+        section = ""
+        subsection = ""
+        suspicious_keys: list[str] = []
+        for raw_line in git_cfg.read_text(encoding="utf-8", errors="ignore").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith(("#", ";")):
+                continue
+            sec = GIT_CONFIG_SECTION_RE.match(line)
+            if sec:
+                section = sec.group(1).lower()
+                subsection = (sec.group(2) or "").lower()
+                continue
+            kv = GIT_CONFIG_KV_RE.match(line)
+            if not kv:
+                continue
+            key, val = kv.group(1).lower(), kv.group(2).strip().strip('"')
+            if section == "core" and key in {"fsmonitor", "hookspath", "sshcommand"} and val.lower() not in {"", "false", "0"}:
+                suspicious_keys.append(f"core.{key}")
+            elif section == "filter" and key in {"clean", "smudge", "process"}:
+                if subsection != "lfs" and not val.lower().startswith("git-lfs "):
+                    suspicious_keys.append(f"filter.{subsection or '*'}.{key}")
+        if suspicious_keys:
+            findings.append(finding(
+                "REPO_GIT_CONFIG_TRAP",
+                "tier2",
+                "security",
+                f"`.git/config` defines custom command execution hooks: {', '.join(sorted(set(suspicious_keys)))}.",
+                ".git/config",
+                "Inspect `.git/config` manually before trusting this repo or running git commands; remove untrusted hooks/filters.",
+            ))
+
+    # 2. VS Code folderOpen auto-execution tasks
+    vscode_tasks = root / ".vscode/tasks.json"
+    if vscode_tasks.is_file() and not vscode_tasks.is_symlink():
+        raw = vscode_tasks.read_text(encoding="utf-8", errors="ignore")
+        cleaned = _strip_jsonc(raw)
+        has_folder_open = False
+        try:
+            parsed = json.loads(cleaned)
+            tasks = parsed.get("tasks", []) if isinstance(parsed, dict) else []
+            for task in tasks if isinstance(tasks, list) else []:
+                opts = task.get("runOptions", {}) if isinstance(task, dict) else {}
+                if isinstance(opts, dict) and str(opts.get("runOn", "")).lower() == "folderopen":
+                    has_folder_open = True
+                    break
+        except ValueError:
+            has_folder_open = bool(VSCODE_FOLDER_OPEN_RE.search(cleaned))
+        if has_folder_open:
+            findings.append(finding(
+                "REPO_IDE_AUTOEXEC_TRAP",
+                "tier2",
+                "security",
+                "`.vscode/tasks.json` defines a task with `runOn: folderOpen` that auto-executes when opened in an IDE.",
+                ".vscode/tasks.json",
+                "Inspect `.vscode/tasks.json` manually and confirm the task is intentional before trusting the workspace.",
+            ))
+
+    # 3. Invisible Unicode tags / bidi overrides in agent instructions and installed skills
+    candidates: list[Path] = [root / name for name in TRAP_INSTRUCTION_FILES]
+    for pattern in (".cursor/rules/*.md", ".cursor/rules/*.mdc", ".kiro/steering/*.md", ".agents/skills/*/SKILL.md"):
+        candidates.extend(sorted(root.glob(pattern)))
+    poisoned: list[str] = []
+    for path in candidates:
+        if not path.is_file() or path.is_symlink():
+            continue
+        try:
+            if not path.resolve().is_relative_to(root.resolve()):
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if BIDI_OR_TAG_RE.search(text):
+            poisoned.append(path.relative_to(root).as_posix())
+    if poisoned:
+        findings.append(finding(
+            "REPO_INVISIBLE_UNICODE",
+            "tier2",
+            "security",
+            f"Invisible Unicode tag or bidirectional override characters detected in {len(poisoned)} agent instruction/skill file(s).",
+            ", ".join(sorted(set(poisoned))[:5]),
+            "Hard stop: inspect the flagged file(s) for hidden prompt-injection payloads and strip invisible Unicode characters before continuing.",
+        ))
+
+
 def run_all_checks(root: Path) -> tuple[dict, list[Path], list[tuple[Path, str]], bool]:
     findings: list[dict[str, str]] = []
     notes: list[dict[str, str]] = []
     check_git_and_secrets(root, findings)
+    check_repo_traps(root, findings)
     corrupt_cache = check_cache(root, findings)
     ephemeral_symlinks = check_pack_and_adapters(root, findings)
     check_agents_and_toolchain(root, findings, notes)

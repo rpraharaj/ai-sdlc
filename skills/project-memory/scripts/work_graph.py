@@ -36,6 +36,9 @@ VALID_STATUS = {"draft", "review", "stable", "deprecated"}
 VALID_TASK_STATUS = {
     "draft", "ready", "in_progress", "in_review", "changes_requested", "blocked", "done",
 }
+VALID_PRIORITIES = {"high", "medium", "low"}
+PRIORITY_RANK = {"high": 0, "medium": 1, "low": 2}
+SPLIT_FILES_THRESHOLD = 6
 IN_FLIGHT = {"in_progress", "in_review", "changes_requested"}
 STATUS_STYLE = {
     "draft": "#f0f3f4",
@@ -286,6 +289,12 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
             continue
 
         doc_type = meta.get("type")
+        if rel == "DESIGN.md" and doc_type is None and any(k in meta for k in ("colors", "typography", "components", "spacing")):
+            # External DESIGN.md token spec (for example, Stitch or awesome-design-md format) without OKF type:.
+            meta = {**meta, "type": "design-system", "status": meta.get("status") if meta.get("status") in VALID_STATUS else "draft"}
+            doc_type = "design-system"
+            msg = f"{rel}: external DESIGN.md token frontmatter detected (treated as type 'design-system'; add OKF 'type: design-system' to certify)"
+            (errors if strict_okf else warnings).append(msg)
         if not isinstance(doc_type, str) or doc_type not in VALID_TYPES:
             errors.append(f"{rel}: invalid or missing OKF 'type' ({doc_type!r})")
         status = meta.get("status", "draft")
@@ -380,6 +389,9 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
             tstatus = meta.get("x-sdlc-task-status", "draft")
             if tstatus not in VALID_TASK_STATUS:
                 errors.append(f"{rel}: invalid x-sdlc-task-status {tstatus!r}")
+            tpriority = str(meta.get("x-sdlc-priority") or "medium").lower()
+            if tpriority not in VALID_PRIORITIES:
+                errors.append(f"{rel}: invalid x-sdlc-priority {tpriority!r}; expected one of {sorted(VALID_PRIORITIES)}")
             evidence = meta.get("x-sdlc-evidence") or []
             if tstatus == "done" and (not isinstance(evidence, list) or not evidence):
                 errors.append(f"{rel}: task {tid} marked 'done' without x-sdlc-evidence")
@@ -389,6 +401,7 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                 "title": meta.get("title", tid),
                 "kind": meta.get("x-sdlc-kind", "dev"),
                 "track": meta.get("x-sdlc-track", "fullstack"),
+                "priority": tpriority,
                 "status": tstatus,
                 "depends_on": list(meta.get("x-sdlc-depends-on") or []),
                 "covers": list(meta.get("x-sdlc-covers") or []),
@@ -461,10 +474,14 @@ def compute_next(bundle: dict, track: str | None = None) -> dict:
     blocked_by = bundle["blocked_by"]
     in_flight_by_track: dict[str, list[str]] = defaultdict(list)
     in_flight_files: dict[str, set[str]] = {}
+    unblocks_count: dict[str, int] = defaultdict(int)
     for tid, t in sorted(tasks.items()):
         if t["status"] in IN_FLIGHT:
             in_flight_by_track[t["track"]].append(tid)
             in_flight_files[tid] = set(t["files_to_touch"])
+        if t["status"] != "done":
+            for dep in t["depends_on"]:
+                unblocks_count[dep] += 1
 
     candidates = []
     for tid, t in sorted(tasks.items()):
@@ -481,16 +498,25 @@ def compute_next(bundle: dict, track: str | None = None) -> dict:
             other for other, files in in_flight_files.items() if t_files and (t_files & files)
         )
         track_busy = bool(in_flight_by_track.get(t["track"]))
+        files_count = len(t_files)
         candidates.append({
             "id": tid,
             "title": t["title"],
             "track": t["track"],
             "kind": t["kind"],
+            "priority": t["priority"],
+            "unblocks_count": unblocks_count.get(tid, 0),
+            "files_count": files_count,
+            "split_recommended": files_count >= SPLIT_FILES_THRESHOLD,
             "path": t["path"],
             "parallel_safe": not track_busy and not overlaps,
             "busy_track_tasks": in_flight_by_track.get(t["track"], []),
             "file_overlaps_with_in_flight": overlaps,
         })
+
+    candidates.sort(
+        key=lambda c: (not c["parallel_safe"], PRIORITY_RANK.get(c["priority"], 1), -c["unblocks_count"], c["id"])
+    )
 
     return {
         "in_flight": dict(in_flight_by_track),

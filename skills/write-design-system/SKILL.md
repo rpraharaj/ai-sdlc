@@ -10,7 +10,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.1.0"
+  version: "0.2.0"
   stage: "30-design"
 ---
 
@@ -24,6 +24,7 @@ Do not invent brand guidelines that already exist in Figma, Storybook, or CSS va
 
 | Signal | Do this instead |
 | --- | --- |
+| Clickable HTML mockups, visual specimen preview, or screen/component variants | `create-mockup` |
 | Detailed screen states and API bindings for one specific feature | `write-ui-spec` |
 | Translating an existing Figma file into developer handoff notes | `map-design-handoff` |
 | Auditing keyboard/contrast/semantics on an existing code diff | `a11y-pass` |
@@ -49,17 +50,18 @@ If the product's audience and core journeys are still unknown, **stop** and name
 
 Use [project memory](../project-memory/SKILL.md) to check existing UI/design decisions and link the resulting design system under the active work ID. Work in `planner` or `shaper` mode.
 
-1. Check `context/resources.yaml` (`design_and_ui`) and scan existing CSS/Tailwind/token files in the repo so existing brand tokens or component libraries are preserved, never duplicated.
-2. If no visual direction is decided yet, propose a concrete recommendation (with 1–2 alternatives and trade-offs covering layout density, color mood, typography pairing, and component library) and get human confirmation.
-3. Open [references/design-system-template.md](references/design-system-template.md). Fill every section cleanly (write `n/a — <reason>` if truly inapplicable):
+1. Check `context/resources.yaml` (`design_and_ui`), any existing `DESIGN.md`, and CSS/Tailwind/token files in the repo so existing brand tokens or component libraries are preserved, never duplicated.
+2. If the user provides an **external `DESIGN.md` reference** (for example, an inspiration spec or exported design-system file): adapt its structural rigor (surface ladder, spacing rhythm, typography hierarchy, component anatomy, and Do/Don't discipline) to this product's own identity — **strip any third-party brand names/trademarks**, replace proprietary fonts with approved open-source or system font substitutes, verify WCAG 2.1 AA contrast ratios, and add OKF v0.3 frontmatter plus app-shell wireframes and interactive states.
+3. Otherwise, if no visual direction is decided yet, propose a concrete recommendation (with 1–2 alternatives and trade-offs covering layout density, color mood, surface/elevation style, typography pairing, and component library) and get human confirmation.
+4. Open [references/design-system-template.md](references/design-system-template.md). Fill every section cleanly (write `n/a — <reason>` if truly inapplicable):
    - OKF v0.3 frontmatter (`type: design-system`, `x-sdlc-id: DESIGN-SYS-01`, `sources` pointing to the PRD/brief)
-   - Aesthetic direction, do/don't rules (anti-slop constraints), and light/dark mode policy
-   - Design tokens (semantic colors, typography scale, spacing/radius/elevation, breakpoints)
+   - Aesthetic direction, accent-scarcity & token-grounded Do/Don't rules (anti-slop constraints), and light/dark mode policy
+   - Semantic design tokens (colors, surface ladder & elevation levels 0–4, typography scale with letter-spacing/`tabular-nums`/font substitutes, spacing, radius, and breakpoints with collapsing strategy & touch targets)
    - Application shell & navigation layout + low-fi ASCII or Mermaid wireframes for primary views
-   - Core component primitives & interactive patterns (buttons, forms, tables, modals/drawers, feedback/toasts, empty/error states)
-   - Accessibility (WCAG), responsive rules, motion/reduced-motion, and copy/i18n conventions
-4. Save to `DESIGN.md` (repo root) or `docs/ui/design-system.md` (matching the repo's existing docs home), link it in `docs/index.md`, and offer in one line to register it in `context/resources.yaml` (`design_and_ui`) followed by `doctor.py check --compact`.
-5. Validate OKF frontmatter with `work_graph.py validate` and capture the artifact link in `project-memory`.
+   - Core component primitives with concrete token/sizing recipes & interactive states (buttons, forms, tables, modals/drawers, feedback/toasts, empty/error states)
+   - Accessibility (WCAG), responsive collapsing rules, motion/reduced-motion, copy/i18n conventions, plus an Iteration Guide and Known Gaps
+5. Save to `DESIGN.md` (repo root) or `docs/ui/design-system.md` (matching the repo's existing docs home), link it in `docs/index.md`, and offer in one line to register it in `context/resources.yaml` (`design_and_ui`) followed by `doctor.py check --compact`.
+6. Validate OKF frontmatter with `work_graph.py validate` and capture the artifact link in `project-memory`. If the user wants to visually inspect or validate the look-and-feel in a browser before coding, offer `create-mockup`.
 
 ## Output
 
@@ -70,13 +72,13 @@ Use [project memory](../project-memory/SKILL.md) to check existing UI/design dec
 ## Quality bar
 
 - [ ] Aesthetic direction, palette/mode, and component-library choices were confirmed by a human or extracted from existing repo/Figma tokens
-- [ ] Semantic design tokens (colors, typography, spacing, radius, breakpoints) are concrete enough that two engineers produce matching UI
+- [ ] Semantic design tokens (colors, surface ladder/elevation, typography with letter-spacing & font substitutes, spacing, radius, breakpoints & collapsing strategy) are concrete enough that two engineers produce matching UI
 - [ ] Primary application shell and core views include clear low-fi wireframes (ASCII or Mermaid)
-- [ ] Accessibility baseline (keyboard, focus, contrast, reduced motion) and anti-patterns ("do not") are explicit
+- [ ] Accessibility baseline (keyboard, focus, contrast, touch targets, reduced motion) and token-grounded Do/Don't rules (including accent scarcity) are explicit
 - [ ] Registered in `docs/index.md` and `context/resources.yaml` (`design_and_ui`) when confirmed
 
 ## Done
 
 1. Path to `DESIGN.md` / `docs/ui/design-system.md`
 2. One-line summary of the chosen aesthetic direction, token system, and component primitives
-3. Next skill: `write-ui-spec` (per-feature screens), `write-design`, or `start-project`
+3. Next skill: `create-mockup` (interactive HTML token specimen & sample/full-app mockups), `write-ui-spec` (per-feature screens), `write-design`, or `start-project`

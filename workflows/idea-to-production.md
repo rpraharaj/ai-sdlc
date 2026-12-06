@@ -30,7 +30,7 @@ Infer the right depth from the user's scope and confirm in one plain-English lin
 | Tier | Best for | Recommended artifact chain | Smallest preset with every skill |
 | --- | --- | --- | --- |
 | **Tier S — Solo / Quick MVP** | Single-purpose CLI, script, or tiny MVP | `shape-idea` → `setup-context` → `write-prd` → `write-design-system` *(if UI)* → `start-project` → `shape-work` → `deliver-slice` → `setup-ci-cd` → `plan-rollback` | `minimal` (`starter` when the product has a UI) |
-| **Tier M — Full-Stack App** | Frontend + backend + API + database | Adds `write-requirements`, `write-design-system` (`DESIGN.md`), `write-data-model` (`docs/data/logical-model.md`), `write-design`, `docs/engineering/dev-guidelines.md`, and `write-dev-tasks` | `starter` |
+| **Tier M — Full-Stack App** | Frontend + backend + API + database | Adds `write-requirements`, `write-design-system` (`DESIGN.md`), optional `create-mockup` (`docs/mockups/*.html`), `write-data-model` (`docs/data/logical-model.md`), `write-design`, `docs/engineering/dev-guidelines.md`, and `write-dev-tasks` | `starter` |
 | **Tier L — Complex / Regulated Enterprise** | Multi-service, multi-PRD, external integrations, compliance | Full OKF bundle: adds `docs/discover/vision.md`, `write-architecture`, living `docs/security/threat-model.md`, `write-nfr` (Web/API perf budgets), integration contracts, `classify-data`, ADRs, `write-test-plan`, observability, and runbooks | `full` |
 
 If the chosen tier needs a skill that the installed preset leaves out, say so before starting and offer the preset upgrade described in `AGENTS.md`; never improvise the missing skill.
@@ -53,33 +53,36 @@ If the chosen tier needs a skill that the installed preset leaves out, say so be
 6. Skill: `write-design-system` (when the product has a web/mobile/desktop UI — produces `DESIGN.md` / `docs/ui/design-system.md` with tokens, primitives, and low-fi wireframes; skip for headless APIs/CLIs)
    Agent profile: `planner`
    Stop if: aesthetic direction or component library was invented without human confirmation
-7. Skill: `write-data-model` (when the product persists domain entities — produces `docs/data/logical-model.md` with ERD, tenancy, state machines, indexes, and caching; skip for stateless tools)
+7. Skill: `create-mockup` (optional when the product has a UI and the owner wants clickable HTML mockups in `docs/mockups/` — ask whether to build a Design Guide mockup with 2–3 sample screens or a Full-App clickable mockup before coding)
+   Agent profile: `planner`
+   Stop if: mockup scope was guessed without asking the owner
+8. Skill: `write-data-model` (when the product persists domain entities — produces `docs/data/logical-model.md` with ERD, tenancy, state machines, indexes, and caching; skip for stateless tools)
    Agent profile: `planner`
    Stop if: multi-tenancy or owning datastore is undecided
-8. Skill: `write-design` (plus `write-architecture`, `record-decision`, integration contracts, living `docs/security/threat-model.md`, and `write-nfr` performance budgets for Tier L; optional for a single-slice Tier S MVP)
+9. Skill: `write-design` (plus `write-architecture`, `record-decision`, integration contracts, living `docs/security/threat-model.md`, and `write-nfr` performance budgets for Tier L; optional for a single-slice Tier S MVP)
    Agent profile: `planner`
    Stop if: product why is still open
-9. **Human gate:** Owner / architect approves the approach, visual/data direction, and stack choice per `context/decision-rights.md`.
-10. Skill: `start-project` (also offers `docs/engineering/dev-guidelines.md` for Tier M/L repos)
+10. **Human gate:** Owner / architect approves the approach, visual/data direction, and stack choice per `context/decision-rights.md`.
+11. Skill: `start-project` (also offers `docs/engineering/dev-guidelines.md` for Tier M/L repos)
     Agent profile: `implementer`
     Stop if: the user has not chosen the stack
-11. Skill: `write-dev-tasks` (use `shape-work` instead when there is only one slice)
+12. Skill: `write-dev-tasks` (use `shape-work` instead when there is only one slice)
     Agent profile: `planner`
     Stop if: tasks lack yes/no acceptance checks
-12. Skill: `implement-change` (repeat per slice with `write-tests`, `verify-ui` if UI, `review-change`, and automatic `project-wiki` capability sync flipping `Planned` → `Beta / Flagged` → `Live` — or follow `deliver-slice`)
+13. Skill: `implement-change` (repeat per slice with `write-tests`, `verify-ui` if UI, `review-change`, and automatic `project-wiki` capability sync flipping `Planned` → `Beta / Flagged` → `Live` — or follow `deliver-slice`)
     Agent profile: `implementer`
     Stop if: checks are claimed passing without command output
-13. Skill: `ready-to-merge`
+14. Skill: `ready-to-merge`
     Agent profile: `verifier`
     Stop if: any required check is failed, unknown, or not run without an authorized waiver
-14. Skill: `setup-ci-cd` (when no CI or release path exists yet)
+15. Skill: `setup-ci-cd` (when no CI or release path exists yet)
     Agent profile: `implementer`
     Stop if: the user has not chosen a CI provider or deployment target, or if a command would spend money
-15. Skill: `plan-rollback` (plus `ship-notes` and `write-runbook` for production services)
+16. Skill: `plan-rollback` (plus `ship-notes` and `write-runbook` for production services)
     Agent profile: `releaser`
     Stop if: no spoken rollback sentence exists
-16. **Human gate:** Named go-live owner signs off on the exact release revision, target environment, Ready evidence, and rollback plan per `context/decision-rights.md`.
-17. Skill: `cut-release` (includes `project-wiki` Release Sync refreshing persona guides strictly from `Live` capabilities)
+17. **Human gate:** Named go-live owner signs off on the exact release revision, target environment, Ready evidence, and rollback plan per `context/decision-rights.md`.
+18. Skill: `cut-release` (includes `project-wiki` Release Sync refreshing persona guides strictly from `Live` capabilities)
     Agent profile: `releaser`
     Stop if: go/no-go is unsigned or production execution belongs to a human
 

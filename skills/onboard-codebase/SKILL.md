@@ -11,7 +11,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.1.0"
+  version: "0.1.1"
   stage: "40-build"
 ---
 
@@ -50,10 +50,11 @@ If the repository has no runnable product code yet, **stop** and route to `setup
 Use [project memory](../project-memory/SKILL.md) to check for an existing baseline record before scanning. Run the scanner read-only in an `explore` session; hand persistence of the evaluation report and drafts to `planner`, and baseline command execution to `verifier`.
 
 1. Check size and structure. If the repo is a multi-package monorepo, ask whether to scan the whole tree or start with one target area (`--scope <subdir>`).
-2. Run the deterministic read-only graph scanner from the repo root:
+2. Run the deterministic read-only graph scanner from the repo root (it automatically respects `.gitignore` and optional `.agentsignore` while never reading secrets):
    - `python3 .agents/skills/onboard-codebase/scripts/scan_repo.py report` (add `--scope <subdir>` when area-scoped; pass `--cache .agents/cache/repo-graph.json` to reuse an existing cache — keep `.agents/cache/` in `.gitignore` so local caches are never committed).
+   - For a compact, token-budgeted symbol outline ranked by Personalized PageRank around key files or the whole repo, run `python3 .agents/skills/onboard-codebase/scripts/scan_repo.py map [--focus <paths...>] --budget 2048`.
    - If the repo already maintains `graphify-out/GRAPH_REPORT.md` or an architecture doc, read it as supplemental input and verify claims against the tree.
-3. Inspect the scanner output and read only the key entry points, manifests, CI configs, and schemas it identifies:
+3. Inspect the scanner output and read only the key entry points, manifests, tooling/config files (`important_configs`), CI configs, and schemas it identifies:
    - **God Nodes** (highest fan-in modules = blast-radius hotspots)
    - **Subsystem clusters** and **surprising cross-boundary connections**
    - **CI vs README command drift**, **untested areas**, **generated/do-not-edit paths**, and **Git churn hotspots**

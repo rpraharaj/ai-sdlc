@@ -46,7 +46,8 @@ Default paths in a **consuming** repo. If that repo already has a home (`docs/pr
 | OKF bundle index (optional) | `docs/index.md` | `setup-context` | All agents & humans |
 | Living Project Wiki & Business Rules | `docs/wiki/index.md`, `docs/wiki/capabilities/<slug>.md`, `docs/wiki/personas/*.md` | `project-wiki` (auto-synced across lifecycle) | All personas, `command-center`, `implement-change`, `ready-to-merge` |
 | Product vision (multi-PRD, optional) | `docs/discover/vision.md` | `write-opportunity` | `write-prd`, `prioritize-backlog` |
-| Visual design system & wireframes | `DESIGN.md` or `docs/ui/design-system.md` | `write-design-system` | `write-ui-spec`, `implement-change`, `verify-ui` |
+| Visual design system & wireframes | `DESIGN.md` or `docs/ui/design-system.md` | `write-design-system` | `create-mockup`, `write-ui-spec`, `implement-change`, `verify-ui` |
+| Interactive HTML mockups | `docs/mockups/index.html`, `docs/mockups/tokens.css`, `docs/mockups/screens/*.html`, `docs/mockups/components/*.html` | `create-mockup` | `write-ui-spec`, `implement-change`, `verify-ui` |
 | Living logical data model | `docs/data/logical-model.md` | `write-data-model` | `write-prd`, `write-requirements`, `write-design`, `write-integration-contract`, `data-change` |
 | Living threat model | `docs/security/threat-model.md` | `security-pass` | `write-architecture`, `write-design`, `ready-to-merge` |
 | Engineering & web dev guidelines | `docs/engineering/dev-guidelines.md` | `start-project` | `implement-change`, `write-tests`, `review-change` |

@@ -55,10 +55,10 @@ flowchart LR
 Location in an installed product repo: `.agents/skills/onboard-codebase/scripts/scan_repo.py`
 
 ### What it parses (100% Python stdlib)
-- **Languages & imports:** Python (`ast`, including `from pkg import submodule`), JavaScript/TypeScript (relative imports, `tsconfig.json`/`jsconfig.json` `compilerOptions.paths` aliases like `@/*`, and monorepo `package.json` workspace package names like `@org/pkg`), Kotlin & Java (including `src/main/{kotlin,java}` and semicolon-optional Kotlin imports), Go, Rust, C#, Ruby, PHP.
-- **Workspaces & infra:** `package.json`, `pnpm-workspace.yaml`, `pyproject.toml`, `go.mod`/`go.work`, `Cargo.toml`, Gradle/Maven, `.csproj`/`.sln`, `Dockerfile`, Compose, Terraform, Wrangler, Serverless, `Makefile`, Nx/Turbo.
+- **Languages, imports & symbol outlines:** Python (`ast`, including `from pkg import submodule` and class/method/function signatures), JavaScript/TypeScript (relative imports, `tsconfig.json`/`jsconfig.json` `compilerOptions.paths` aliases like `@/*`, monorepo `package.json` workspace package names like `@org/pkg`, and exported/top-level symbols), Kotlin & Java (including `src/main/{kotlin,java}` and semicolon-optional Kotlin imports), Go, Rust, C#, Ruby, PHP.
+- **Workspaces, configs & infra:** `package.json`, `pnpm-workspace.yaml`, `pyproject.toml`, `go.mod`/`go.work`, `Cargo.toml`, Gradle/Maven, `.csproj`/`.sln`, `Dockerfile`, Compose, Terraform, Wrangler, Serverless, `Makefile`, Nx/Turbo, plus curated root/tooling `important_configs` (`.editorconfig`, `.pre-commit-config.yaml`, `ruff.toml`, `mypy.ini`, `pyrightconfig.json`, `biome.json`, `eslint.config.*`, `jest/vitest/playwright.config.*`, `vercel.json`, `netlify.toml`, `fly.toml`, `CODEOWNERS`, `.secrets.baseline`, runtime pins, etc.).
 - **CI, schemas, resource clues & hotspots:** `.github/workflows/*.yml`, `.gitlab-ci.yml`, `Jenkinsfile`, SQL/Prisma/OpenAPI/GraphQL/Protobuf specs, non-secret `resource_clues` (`.mcp.json` server names, Compose service images, API specs, Storybook/design tokens, seed scripts — feeding `context/resources.yaml`), generated/do-not-edit dirs, untested areas, and Git commit churn (last 200 commits).
-- **Security boundary:** Never reads `.env*` (except key *names* from `.env.example`) or private-key/credential files; never follows symlinks outside the repository.
+- **Ignore rules & security boundary:** Automatically respects root and nested `.gitignore` files plus an optional repo-root `.agentsignore` (using gitignore glob syntax, including `!negation`) to keep generated bundles, fixtures, and noise out of scans and maps. Never reads `.env*` (except key *names* from `.env.example`) or private-key/credential files; never follows symlinks outside the repository.
 
 ### Epistemic confidence tags
 Every discovered signal carries an explicit certainty label:
@@ -68,6 +68,9 @@ Every discovered signal carries an explicit certainty label:
 
 ### Graph analytics & commands
 ```sh
+# Token-budgeted Personalized PageRank symbol map focused on active files (or global without --focus)
+python3 .agents/skills/onboard-codebase/scripts/scan_repo.py map --focus path/to/file --budget 2048
+
 # Human-readable Markdown report (God Nodes, clusters, surprising edges, CI drift, hotspots, Mermaid)
 python3 .agents/skills/onboard-codebase/scripts/scan_repo.py report [--scope <subdir>]
 
@@ -141,7 +144,7 @@ Location in an installed product repo: `.agents/skills/project-memory/scripts/wo
 Parses OKF v0.3 YAML frontmatter across `docs/**` and `context/*.md` (stdlib-only parser, no `pyyaml`) and cross-checks `.agents/knowledge/records/`:
 
 - **`validate [--strict-okf] [--compact]`:** enforces valid OKF `type` (including `wiki`) and `status` (skipping `README.md`), checks `sources[].path` existence and warns in `stale_sources` both when upstream files changed in Git since recorded `sources[].revision` AND when an upstream source file has uncommitted working-tree edits while the downstream doc/wiki page was not updated, warns on expired `stale_after` dates, rejects `status: stable` without human `verified` attestation or with `TBD`/`<placeholder>` text, rejects `x-sdlc-task-status: done` without `x-sdlc-evidence` or with open `S1`/`S2` bugs/blockers, detects `x-sdlc-depends-on` cycles, and checks local Markdown links. Documents without OKF frontmatter are warnings, not errors; when more than five lack it (normal in a repo whose docs predate the pack) they collapse into one summary warning with a `docs_without_frontmatter` count, and `--strict-okf` lists and fails on each one.
-- **`next [--track T] [--compact]`:** returns ready tasks whose dependencies are `done` and have no open blockers, flagging `parallel_safe: false` if `x-sdlc-files-to-touch` overlaps an in-flight task on the current branch (for multi-branch parallel teams, use per-task OKF files and short-lived branches synced via `main`).
+- **`next [--track T] [--compact]`:** returns ready tasks whose dependencies are `done` and have no open blockers, ranked by `parallel_safe`, `x-sdlc-priority` (`high > medium > low`), and `unblocks_count` (critical path first), flagging `parallel_safe: false` on overlapping `x-sdlc-files-to-touch` and `split_recommended: true` when a task touches 6+ files (for multi-branch parallel teams, use per-task OKF files and short-lived branches synced via `main`).
 - **`coverage [--compact]`:** maps `R-` requirements and `SC-` scenarios in `docs/` to covering and evidence-verified tasks.
 - **`impact <ID> [--compact]`:** performs transitive multi-hop BFS across OKF `sources:` (`PRD → Requirements → Design → Contracts/UI → Tasks`), `R-`/`SC-` coverage, and `x-sdlc-depends-on` for any `x-sdlc-id`, work ID, or path.
 - **`view --format mermaid`:** renders a color-coded Mermaid task DAG on demand.
@@ -182,8 +185,9 @@ python3 .agents/skills/project-memory/scripts/memory.py context WORK_ID --active
 # 2. Downstream specs and dependent tasks in the OKF work graph
 python3 .agents/skills/project-memory/scripts/work_graph.py impact TASK_ID --compact
 
-# 3. Structural blast radius and God Node check for files about to be edited
+# 3. Structural blast radius, God Node check, and token-budgeted symbol map for target files
 python3 .agents/skills/onboard-codebase/scripts/scan_repo.py impact path/to/file --compact
+python3 .agents/skills/onboard-codebase/scripts/scan_repo.py map --focus path/to/file --budget 2048
 ```
 
 ---

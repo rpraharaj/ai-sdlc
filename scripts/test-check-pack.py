@@ -850,6 +850,13 @@ class PackChecks(unittest.TestCase):
                            "--skip-existing-skills", "--apply")
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertIn("skip: .agents/skills/commit/", res.stdout)
+        self.assertNotIn("bundles helper scripts", res.stdout)
+
+        helper_product = Path(self.temp.name) / "helper-product"
+        self.write_team_skill(helper_product, "project-memory")
+        helper_dry = self.install(helper_product, "--preset", "minimal", "--skip-existing-skills")
+        self.assertEqual(helper_dry.returncode, 0, helper_dry.stdout + helper_dry.stderr)
+        self.assertIn("bundles helper scripts", helper_dry.stdout)
         for skill in team.values():
             self.assertIn("Team procedure.", skill.read_text(encoding="utf-8"))
             self.assertEqual([path.name for path in skill.parent.iterdir()], ["SKILL.md"])
@@ -951,6 +958,12 @@ class PackChecks(unittest.TestCase):
         plan = json.loads(self.install(product, "--plan-update", "--json").stdout)
         self.assertEqual(plan["locally_modified_needs_merge"], [rel])
 
+        # A deleted pack file is reported clearly as not restored automatically rather than suggesting --accept-local.
+        (product / ".agents/skills/debug/SKILL.md").unlink()
+        deleted_plan = self.install(product, "--plan-update")
+        self.assertEqual(deleted_plan.returncode, 0, deleted_plan.stdout + deleted_plan.stderr)
+        self.assertIn("Deleted pack files are not restored automatically", deleted_plan.stdout)
+
     def test_context_template_copies_show_upstream_changes_without_touching_program_context(self) -> None:
         product = Path(self.temp.name) / "product"
         (product / "context").mkdir(parents=True)
@@ -1006,9 +1019,9 @@ class PackChecks(unittest.TestCase):
         # Every name below is an optional or conditional step; an unconditional step must ship with its preset.
         expected = {
             "minimal": {
-                "idea-to-production": {"write-requirements", "write-design-system", "write-data-model", "write-design",
-                                       "write-dev-tasks"},
-                "deliver-slice": {"verify-ui", "a11y-pass"},
+                "idea-to-production": {"write-requirements", "write-design-system", "create-mockup", "write-data-model",
+                                       "write-design", "write-dev-tasks"},
+                "deliver-slice": {"create-mockup", "verify-ui", "a11y-pass"},
             },
             "starter": {"deliver-slice": {"a11y-pass"}},
             "engineering": {},
@@ -1053,6 +1066,27 @@ class PackChecks(unittest.TestCase):
                 self.assertEqual(proc.returncode, 0, proc.stderr.decode("utf-8", "replace"))
                 self.assertNotIn(b"UnicodeEncodeError", proc.stderr)
                 proc.stdout.decode("utf-8")
+
+    def test_ast_and_hygiene_ratchets_reject_mutations(self) -> None:
+        mutations = (
+            ("non-stdlib import", "skills/pack-doctor/scripts/doctor.py", "\nimport requests\n", "non-stdlib import 'requests'"),
+            ("dangerous shell=True", "skills/pack-doctor/scripts/doctor.py",
+             "\ndef _bad():\n    subprocess.run(['echo'], shell=True)\n", "forbidden subprocess shell=True"),
+            ("invisible unicode tag", "skills/debug/SKILL.md", "\nHidden " + "\U000e0041" + " payload\n", "invisible Unicode"),
+            ("external CDN asset", "skills/command-center/assets/template.html",
+             '\n<script src="https://cdn.example/bad.js"></script>\n', "external CDN"),
+            ("leaked token", "docs/README.md", "\nToken: " + "ghp_" + "A" * 24 + "\n", "GitHub token"),
+        )
+        for label, rel, addition, expected in mutations:
+            with self.subTest(label):
+                target = self.root / rel
+                original = target.read_bytes()
+                try:
+                    with target.open("a", encoding="utf-8") as stream:
+                        stream.write(addition)
+                    self.rejects(expected)
+                finally:
+                    target.write_bytes(original)
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.4.1"
+  version: "0.4.2"
   stage: "40-build"
 ---
 
@@ -39,7 +39,7 @@ A stranger can run, test, and change this repo without guessing. Do not implemen
 2. Detect stack only from files that exist (manifests, lockfiles, CI). See [references/stack-evidence.md](references/stack-evidence.md).
 3. Resolve **Install / Run / Test / Lint / Typecheck / Build** from manifests or CI. Prefer the CI command. Else `(unknown)`. Never invent `npm test`.
 4. Stay read-only: use read/search commands only. Record discovered checks as `not run`; hand execution to `verifier` and dependency installation to `implementer`. Do not run tests, install dependencies, or start servers in an explore session.
-5. Map layout from README + shallow listing (not `node_modules` / `vendor` / `dist` / `.git`).
+5. Map layout from README + shallow listing (not `node_modules` / `vendor` / `dist` / `.git`; respect `.gitignore` and optional `.agentsignore`). When `onboard-codebase`'s `scan_repo.py` is installed, you can run `scan_repo.py map --budget 2048` for a fast token-budgeted symbol outline of key modules and root configs.
 6. Open [references/agents-template.md](references/agents-template.md) and report proposed managed blocks. A `planner` session may persist them: replace only matching managed blocks; if absent, append the managed repo section without overwriting existing commands or program-context pointers. Flag conflicting commands for resolution. Glossary facts live only in `context/glossary.md`; propose additions there, or report terms in the reply if that file does not exist.
 
 ## Output

@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.5.0"
+  version: "0.5.1"
   stage: "20-shape"
 ---
 
@@ -53,7 +53,7 @@ Use [project memory](../project-memory/SKILL.md) to recover the work ID, decisio
 1. Read `AGENTS.md` and certified terms in `context/glossary.md` if present. Skim only the files needed to name a real approach. In a complex repo with `onboard-codebase` installed, run `scan_repo.py impact <path>` on candidate files to surface God Nodes and cross-boundary blast radius before slicing.
 2. Decide the kind (table above). Ask at most a few **blocking** questions. Non-blocking go in the doc.
 3. Large ambiguous **change**: decision pass — frontier questions with recommended answers; wait; do not invent lookup-able facts.
-4. Write the document from [references/shaped-work-template.md](references/shaped-work-template.md). Every acceptance check is yes/no. No “works well.”
+4. Write the document from [references/shaped-work-template.md](references/shaped-work-template.md). Every acceptance check is yes/no. No “works well.” **Complexity / Split Gate:** if the slice touches 6+ files, spans 2+ subsystems, or modifies a God Node with mixed risks, split it into smaller shippable slices (or route to `write-dev-tasks`) before coding.
 5. Save a file only if the user asked or the repo already keeps shapes (`docs/tasks/`). Otherwise print it.
 
 ## Output

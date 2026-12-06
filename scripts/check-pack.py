@@ -4,11 +4,14 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
+import pkgutil
 import re
 import subprocess
 import sys
+import sysconfig
 from collections.abc import Collection
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -78,6 +81,7 @@ CORE = [
     "write-dev-tasks",
     "write-architecture",
     "write-design-system",
+    "create-mockup",
     "write-data-model",
     "write-design",
     "record-decision",
@@ -208,7 +212,19 @@ DENYLIST = [
     (re.compile(r"^user-invocable\s*:", re.M), "vendor frontmatter"),
     (re.compile(r"^alwaysApply\s*:", re.M), "vendor frontmatter"),
     (re.compile(r"You are (?:Grok|Claude|Copilot|Cursor|Antigravity|Kiro|Codex|Gemini)\b", re.I), "vendor persona"),
+    (re.compile(r"[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]"), "invisible Unicode tag or bidi override"),
 ]
+
+SECRET_AND_PATH_PATTERNS = [
+    (re.compile(r"\bsk-[A-Za-z0-9]{20,}\b"), "API secret key"),
+    (re.compile(r"\bgh[po]_[A-Za-z0-9]{20,}\b"), "GitHub token"),
+    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), "Google API key"),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "AWS access key"),
+    (re.compile(r"-----BEGIN (?:RSA |OPENSSH |EC |DSA )?PRIVATE KEY-----"), "private key PEM"),
+    (re.compile(r"(?:/Users/[A-Za-z0-9._-]+/|/home/[A-Za-z0-9._-]+/)"), "local home directory path"),
+]
+
+EXTERNAL_CDN_RE = re.compile(r"<(?:script|link)\b[^>]+(?:src|href)\s*=\s*['\"]https?://", re.I)
 
 SCAN_DIRS = ("skills", "context", "templates", "agents", "playbooks", "workflows")
 
@@ -477,6 +493,97 @@ def run_check(script: Path, args: list[str], errors: list[str], timeout: int = 3
         print(detail)
 
 
+def _stdlib_modules() -> set[str]:
+    names = getattr(sys, "stdlib_module_names", None)
+    if names is not None:
+        return set(names)
+    found = set(sys.builtin_module_names) | {"__future__", "msvcrt"}
+    for key in ("stdlib", "platstdlib"):
+        directory = sysconfig.get_paths().get(key)
+        if not directory:
+            continue
+        dirs = [directory]
+        dyn = Path(directory) / "lib-dynload"
+        if dyn.is_dir():
+            dirs.append(str(dyn))
+        for mod in pkgutil.iter_modules(dirs):
+            found.add(mod.name)
+    return found
+
+
+def check_code_and_hygiene(root: Path, errors: list[str]) -> None:
+    """Enforce stdlib-only imports, dangerous-API bans, zero-CDN HTML assets, and secret/home-path hygiene."""
+    stdlib = _stdlib_modules()
+    py_files = sorted(
+        p for p in [*(root / "scripts").glob("*.py"), *(root / "skills").glob("*/scripts/*.py")]
+        if p.is_file() and "__pycache__" not in p.parts
+    )
+    allowed_local = {p.stem for p in py_files}
+    for py_file in py_files:
+        rel = py_file.relative_to(root).as_posix()
+        try:
+            tree = ast.parse(py_file.read_text(encoding="utf-8"), str(py_file))
+        except SyntaxError as exc:
+            errors.append(f"{rel}: syntax error: {exc}")
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    top = alias.name.split(".")[0]
+                    if top in {"pickle", "marshal"}:
+                        errors.append(f"{rel}:{node.lineno}: forbidden module {top!r}")
+                    elif top not in stdlib and top not in allowed_local:
+                        errors.append(f"{rel}:{node.lineno}: non-stdlib import {top!r}")
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                top = node.module.split(".")[0]
+                if top in {"pickle", "marshal"}:
+                    errors.append(f"{rel}:{node.lineno}: forbidden module {top!r}")
+                elif top not in stdlib and top not in allowed_local:
+                    errors.append(f"{rel}:{node.lineno}: non-stdlib import {top!r}")
+            elif isinstance(node, ast.Call):
+                func = node.func
+                if isinstance(func, ast.Name) and func.id in {"eval", "exec", "__import__"}:
+                    errors.append(f"{rel}:{node.lineno}: forbidden builtin {func.id}()")
+                elif isinstance(func, ast.Attribute):
+                    owner = func.value.id if isinstance(func.value, ast.Name) else ""
+                    if owner == "os" and func.attr == "system":
+                        errors.append(f"{rel}:{node.lineno}: forbidden os.system()")
+                    elif owner == "importlib" and func.attr == "import_module":
+                        errors.append(f"{rel}:{node.lineno}: forbidden importlib.import_module()")
+                    elif owner in {"pickle", "marshal"}:
+                        errors.append(f"{rel}:{node.lineno}: forbidden {owner}.{func.attr}()")
+                    elif func.attr in {"run", "Popen", "call", "check_call", "check_output"}:
+                        for kw in node.keywords:
+                            if kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
+                                errors.append(f"{rel}:{node.lineno}: forbidden subprocess shell=True")
+
+    assets_dir = root / "skills/command-center/assets"
+    if assets_dir.is_dir():
+        for html_file in sorted(assets_dir.glob("*.html")):
+            rel = html_file.relative_to(root).as_posix()
+            text = html_file.read_text(encoding="utf-8")
+            if EXTERNAL_CDN_RE.search(text):
+                errors.append(f"{rel}: external CDN <script> or <link> is forbidden in offline Command Center")
+
+    scan_paths: list[Path] = []
+    for folder_name in (*SCAN_DIRS, "scripts", "docs", "adapters"):
+        folder = root / folder_name
+        if folder.is_dir():
+            scan_paths.extend(p for p in folder.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+    for root_doc in ("README.md", "INSTALL.md", "AGENTS.md", "CONTRIBUTING.md", "CHANGELOG.md"):
+        doc = root / root_doc
+        if doc.is_file():
+            scan_paths.append(doc)
+    for path in sorted(set(scan_paths)):
+        if path.suffix not in {".md", ".mdc", ".py", ".sh", ".yaml", ".yml", ".json", ".html"}:
+            continue
+        rel = path.relative_to(root).as_posix()
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for pattern, label in SECRET_AND_PATH_PATTERNS:
+            if pattern.search(text):
+                errors.append(f"{rel}: hygiene check failed ({label})")
+
+
 def validate_pack(root: Path) -> list[str]:
     errors: list[str] = []
     skills = root / "skills"
@@ -492,6 +599,7 @@ def validate_pack(root: Path) -> list[str]:
     check_named_markdown(root / "workflows", EXPECTED_WORKFLOWS, WORKFLOW_SNIPPETS, errors, "workflow", root)
     check_workflows(root, errors, EXPECTED_SKILLS)
     check_denylist(root, errors)
+    check_code_and_hygiene(root, errors)
     check_adapters(root, errors)
     documents = [p for p in root.rglob("*.md") if not any(part.startswith(".") for part in p.relative_to(root).parts)]
     check_links(root, documents, errors)

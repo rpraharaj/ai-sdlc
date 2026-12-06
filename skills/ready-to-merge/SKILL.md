@@ -9,7 +9,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.7.0"
+  version: "0.7.2"
   stage: "50-verify"
 ---
 
@@ -49,10 +49,10 @@ Refresh [project memory](../project-memory/SKILL.md) for the target and base bef
 2. Inventory required checks from root and applicable nested `AGENTS.md` files and the program's definition of done. Include required checks for the affected packages and any applicable repository-wide checks. Use current package scripts or CI, when available, to check stated commands and working directories. Flag an unresolved command conflict and mark the required check `unknown`.
    - Run format, lint, typecheck, focused tests, Test, and any required build or other check from the directory each check expects. Record each as `pass`, `fail`, `not applicable`, `unknown`, or `not run`, with the command and working directory together, exit status, output, and target revision. Give a reason for `not applicable`. Reject **vacuously true** passes (if a test runner reports 0 executed tests or a filter matched nothing, treat it as unverified/fail).
    - Required checks that are `unknown`, `not run`, or `fail` block Ready unless a human authorized in `context/decision-rights.md` explicitly waives that check for this revision. Return unverified if there is no evidence from executable checks.
-3. Secret scan via `engineering-bar`. Any match is not ready.
+3. Secret scan via `engineering-bar`. Any match is not ready. Also check the diff for leftover unresolved `AI:` / `AI!` inline instruction comments; any remaining directive marker is not ready until resolved or removed.
    - If the repository has guarded acceptance/QA tests (or `Guarded acceptance tests:` in `AGENTS.md`), run `python3 .agents/skills/ready-to-merge/scripts/acceptance_guard.py check --base <BASE>` and require 0 violations (unless waived per `context/decision-rights.md`).
    - Check `project-memory` for `open_severe_bugs` (`S1`/`S2`) and `open_blockers` tied to this work/release, and run `python3 .agents/skills/project-memory/scripts/work_graph.py validate` when OKF docs/tasks exist; unresolved `S1`/`S2` bugs, blockers, or doc-validator errors block Ready unless waived. If `work_graph.py validate` reports stale `docs/wiki/**` pages in `stale_sources` for a behavioral or `BR-*` change, auto-sync the affected capability page via `project-wiki` (or record a `project-memory` follow-up for emergency P0 hotfixes).
-4. Walk `engineering-bar` on the diff. If `onboard-codebase` is installed, run `scan_repo.py impact` on changed modules (or review `baseline-evaluation.md`) and flag any modified God Node, unexpected new cross-boundary import, or edit to a certified entity in `context/glossary.md` without matching spec/test coverage. If `onboard-codebase` is installed and the diff touches a God Node, introduces a new cross-boundary dependency, or changes a certified domain entity in `context/glossary.md`, verify the affected dependents/specs are covered or flag the gap.
+4. Walk `engineering-bar` on the diff. If `onboard-codebase` is installed, run `scan_repo.py impact` on changed modules (or review `baseline-evaluation.md`) and flag any modified God Node, unexpected new cross-boundary import, or edit to a certified entity in `context/glossary.md` without matching spec/test coverage. For a major milestone or release candidate, also run a brief cold-eye check from the tracked `README.md` / CLI / UI as a first-time user to catch broken setup commands or onboarding blind spots.
 5. Acceptance: read the shaped slice, named task, and applicable Must requirements. Link each acceptance check to its evidence. Missing acceptance is unverified; use `n/a` only for an explicitly explained non-behavioral change. Verify required human approvals and waivers using the evidence convention in `context/decision-rights.md`. A label such as `accepted` is insufficient. For a release range, trace included changes to their review and acceptance evidence, using PR or merge records to map squash commits. Run checks on the actual candidate and refresh any approval the policy binds to that candidate. Release go/no-go follows this verification. If the diff changes after verification, rerun affected checks and obtain any affected approval again.
 6. Dispatch when the diff matches — load sibling `../NAME/SKILL.md`:
 

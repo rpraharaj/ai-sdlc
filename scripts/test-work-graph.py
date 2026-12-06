@@ -406,6 +406,127 @@ sources:
             self.assertEqual(strict.returncode, 1)
             self.assertEqual(len(json.loads(strict.stdout)["errors"]), 40)
 
+    def test_external_design_md_is_tolerated_without_blocking_validate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "DESIGN.md", """---
+version: alpha
+name: External-Design-System
+colors:
+  primary: "#0f766e"
+  canvas: "#faf9f5"
+typography:
+  body:
+    fontFamily: Inter
+    fontSize: 16px
+spacing:
+  md: 16px
+---
+
+# External Design System
+
+Clean visual language.
+""")
+            res = run_wg(repo, "validate", "--json")
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            report = json.loads(res.stdout)
+            self.assertEqual(report["errors"], [])
+            self.assertTrue(any("external DESIGN.md" in w for w in report["warnings"]))
+
+            strict = run_wg(repo, "validate", "--strict-okf", "--json")
+            self.assertEqual(strict.returncode, 1)
+            self.assertTrue(any("external DESIGN.md" in e for e in json.loads(strict.stdout)["errors"]))
+
+    def test_next_ranks_by_priority_and_unblocks_and_flags_oversized_tasks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "docs/tasks/A.md", """---
+type: task
+title: "Low leaf"
+status: draft
+x-sdlc-id: "TASK-A"
+x-sdlc-priority: "low"
+x-sdlc-task-status: "ready"
+x-sdlc-files-to-touch: [src/a.py]
+---
+# A
+""")
+            write(repo / "docs/tasks/B.md", """---
+type: task
+title: "Medium leaf"
+status: draft
+x-sdlc-id: "TASK-B"
+x-sdlc-task-status: "ready"
+x-sdlc-files-to-touch: [src/b.py]
+---
+# B
+""")
+            write(repo / "docs/tasks/C.md", """---
+type: task
+title: "Medium bottleneck"
+status: draft
+x-sdlc-id: "TASK-C"
+x-sdlc-priority: "medium"
+x-sdlc-task-status: "ready"
+x-sdlc-files-to-touch: [src/c1.py, src/c2.py, src/c3.py, src/c4.py, src/c5.py, src/c6.py]
+---
+# C
+""")
+            write(repo / "docs/tasks/D.md", """---
+type: task
+title: "High priority"
+status: draft
+x-sdlc-id: "TASK-D"
+x-sdlc-priority: "high"
+x-sdlc-task-status: "ready"
+x-sdlc-files-to-touch: [src/d.py]
+---
+# D
+""")
+            write(repo / "docs/tasks/E.md", """---
+type: task
+title: "Downstream 1"
+status: draft
+x-sdlc-id: "TASK-E"
+x-sdlc-task-status: "ready"
+x-sdlc-depends-on: [TASK-C]
+---
+# E
+""")
+            write(repo / "docs/tasks/F.md", """---
+type: task
+title: "Downstream 2"
+status: draft
+x-sdlc-id: "TASK-F"
+x-sdlc-task-status: "ready"
+x-sdlc-depends-on: [TASK-C]
+---
+# F
+""")
+            res = run_wg(repo, "next", "--compact")
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            ready = json.loads(res.stdout)["ready"]
+            self.assertEqual([item["id"] for item in ready], ["TASK-D", "TASK-C", "TASK-B", "TASK-A"])
+            by_id = {item["id"]: item for item in ready}
+            self.assertEqual(by_id["TASK-C"]["unblocks_count"], 2)
+            self.assertTrue(by_id["TASK-C"]["split_recommended"])
+            self.assertFalse(by_id["TASK-D"]["split_recommended"])
+
+            # Invalid priority must fail validation.
+            write(repo / "docs/tasks/BAD.md", """---
+type: task
+title: "Bad priority"
+status: draft
+x-sdlc-id: "TASK-BAD"
+x-sdlc-priority: "urgent"
+x-sdlc-task-status: "ready"
+---
+# BAD
+""")
+            val = run_wg(repo, "validate", "--json")
+            self.assertEqual(val.returncode, 1)
+            self.assertTrue(any("invalid x-sdlc-priority" in e for e in json.loads(val.stdout)["errors"]))
+
 
 if __name__ == "__main__":
     unittest.main()

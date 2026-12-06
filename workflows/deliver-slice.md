@@ -26,19 +26,21 @@ Why or how is still open — `shape-initiative` or `design-initiative`. Do not s
 1. Skill: `shape-work` if the task is still loose
    Agent profile: `planner`
    Stop if: acceptance checks cannot be written
-2. Skill: `implement-change`
+2. Skill: `create-mockup` if the slice adds a new screen or UI element and the owner wants an HTML mockup or variant preview first
+   Agent profile: `planner`
+3. Skill: `implement-change`
    Agent profile: `implementer`
-3. Skill: `write-tests`
+4. Skill: `write-tests`
    Agent profile: `implementer`
-4. Skill: `verify-ui` if the slice touches UI
+5. Skill: `verify-ui` if the slice touches UI
    Agent profile: `implementer`
-5. Skill: `a11y-pass` if the slice adds or changes interactive UI
+6. Skill: `a11y-pass` if the slice adds or changes interactive UI
    Agent profile: `reviewer`
-6. Skill: `review-change`
+7. Skill: `review-change`
    Agent profile: `reviewer`
    Stop if: reviewer would edit the diff
-7. **Human gate:** Author + reviewer accept the reviewed revision; record evidence in the approval home named by `context/decision-rights.md`. Resolve blocking findings before the gate.
-8. Skill: `ready-to-merge`
+8. **Human gate:** Author + reviewer accept the reviewed revision; record evidence in the approval home named by `context/decision-rights.md`. Resolve blocking findings before the gate.
+9. Skill: `ready-to-merge`
    Agent profile: `verifier`
    Stop if: any required check is failed, unknown, or not run without an authorized revision-bound waiver; rerun affected checks and approvals after edits
 

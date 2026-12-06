@@ -50,6 +50,7 @@ STARTER_SKILLS = MINIMAL_SKILLS | frozenset({
     "explain-code",
     "write-requirements",
     "write-design-system",
+    "create-mockup",
     "write-data-model",
     "write-design",
     "record-decision",

@@ -11,7 +11,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -227,7 +228,7 @@ class CommandCenterTests(unittest.TestCase):
         self.write(".env", "SECRET_KEY=never-leak-this-value\n")
         self.write(
             "docs/notes.md",
-            f"---\ntype: concept\ntitle: \"Security Test\"\nstatus: draft\n---\n\nLeaked token: {fake_tok}\n\n</script><script>alert(1)</script>\n",
+            f"---\ntype: concept\ntitle: \"Security Test\"\nstatus: draft\n---\n\nLeaked token: {fake_tok}\n\n</script><script>alert(1)</script>\nSep: \u2028\u2029\n",
         )
         proc = subprocess.run(
             [sys.executable, str(DASHBOARD), "build", "--root", str(self.root)],
@@ -238,6 +239,8 @@ class CommandCenterTests(unittest.TestCase):
         self.assertNotIn("never-leak-this-value", html)
         self.assertNotIn(fake_tok, html)
         self.assertNotIn("</script><script>alert(1)</script>", html)
+        self.assertNotIn("\u2028", html)
+        self.assertNotIn("\u2029", html)
         data = extract_embedded_json(html)
         paths = [d["path"] for d in data["documents"]]
         self.assertNotIn(".env", paths)
@@ -268,6 +271,9 @@ class CommandCenterTests(unittest.TestCase):
             self.assertTrue(url.startswith("http://127.0.0.1:"))
             with urlopen(url, timeout=10) as resp:
                 self.assertEqual(resp.status, 200)
+                self.assertIn("frame-ancestors 'none'", resp.headers.get("Content-Security-Policy", ""))
+                self.assertEqual(resp.headers.get("X-Content-Type-Options"), "nosniff")
+                self.assertEqual(resp.headers.get("X-Frame-Options"), "DENY")
                 page = resp.read().decode("utf-8")
                 self.assertIn("Software Factory Command Center", page)
             with urlopen(url + "api/data", timeout=10) as resp:
@@ -275,6 +281,12 @@ class CommandCenterTests(unittest.TestCase):
                 payload = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(payload["meta"]["mode"], "live")
                 self.assertEqual(payload["meta"]["repo_name"], self.root.name)
+            with self.assertRaises(HTTPError) as ctx:
+                urlopen(Request(url + "api/data", headers={"Host": "evil.example"}), timeout=10)
+            self.assertEqual(ctx.exception.code, 403)
+            with self.assertRaises(HTTPError) as ctx:
+                urlopen(Request(url + "api/data", data=b"{}", method="POST"), timeout=10)
+            self.assertEqual(ctx.exception.code, 405)
         finally:
             proc.terminate()
             proc.wait(timeout=5)

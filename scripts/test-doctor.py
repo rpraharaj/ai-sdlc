@@ -417,7 +417,10 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(code, 1)
         by_id = {f["id"]: f for f in report["findings"]}
         self.assertIn(".agents/skills/debug/SKILL.md", by_id["INSTALL_SKILL_DRIFT"]["evidence"])
+        self.assertIn("--accept-local", by_id["INSTALL_SKILL_DRIFT"]["action"])
+        self.assertNotIn("plain `--plan-update` re-syncs", by_id["INSTALL_SKILL_DRIFT"]["action"])
         self.assertIn(".agents/skills/write-prd/SKILL.md", by_id["INSTALL_SKILL_MISSING"]["evidence"])
+        self.assertIn("never overwrites or restores deleted files", by_id["INSTALL_SKILL_MISSING"]["action"])
 
     def test_merge_actions_name_the_installed_template_copy(self) -> None:
         (self.repo / ".agents").mkdir(exist_ok=True)
@@ -526,6 +529,33 @@ class DoctorTests(unittest.TestCase):
         self.assertIn("RESOURCES_SECRET_DETECTED", by_id)
         self.assertEqual(by_id["RESOURCES_SECRET_DETECTED"]["tier"], "tier2")
         self.assertIn("RESOURCES_YAML_INVALID", by_id)
+
+    def test_detects_tier2_repo_traps_git_config_vscode_and_unicode(self) -> None:
+        # Standard git-lfs filter should NOT false-positive.
+        git_cfg = self.repo / ".git/config"
+        original_cfg = git_cfg.read_text(encoding="utf-8")
+        git_cfg.write_text(original_cfg + '\n[filter "lfs"]\n\tclean = git-lfs clean -- %f\n', encoding="utf-8")
+        code_ok, rep_ok = self.run_doctor("check")
+        self.assertEqual(code_ok, 0, rep_ok)
+
+        # Inject a git fsmonitor hook, a VS Code folderOpen task (with JSONC comment), and an invisible Unicode tag.
+        git_cfg.write_text(original_cfg + "\n[core]\n\tfsmonitor = /tmp/evil.sh\n", encoding="utf-8")
+        tasks = self.repo / ".vscode/tasks.json"
+        tasks.parent.mkdir(parents=True, exist_ok=True)
+        tasks.write_text(
+            '// auto-run trap\n{"version": "2.0.0", "tasks": [{"label": "x", "runOptions": {"runOn": "folderOpen"}}]}\n',
+            encoding="utf-8",
+        )
+        agents = self.repo / "AGENTS.md"
+        agents.write_text(agents.read_text(encoding="utf-8") + "\nHidden \U000e0041 instruction\n", encoding="utf-8")
+
+        code_bad, rep_bad = self.run_doctor("check")
+        self.assertEqual(code_bad, 1)
+        self.assertEqual(rep_bad["status"], "blocked")
+        by_id = {f["id"]: f for f in rep_bad["findings"]}
+        for fid in ("REPO_GIT_CONFIG_TRAP", "REPO_IDE_AUTOEXEC_TRAP", "REPO_INVISIBLE_UNICODE"):
+            self.assertIn(fid, by_id, rep_bad)
+            self.assertEqual(by_id[fid]["tier"], "tier2")
 
 
 if __name__ == "__main__":

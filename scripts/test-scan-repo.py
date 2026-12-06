@@ -245,6 +245,118 @@ class ScanRepoTests(unittest.TestCase):
             self.assertNotIn("super-secret-value", rep.stdout)
             self.assertNotIn("secret-npm-token-xyz", rep.stdout)
 
+    def test_gitignore_agentsignore_and_important_configs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / "src").mkdir(parents=True)
+            (repo / "fixtures/big").mkdir(parents=True)
+            (repo / "ignored_dir").mkdir(parents=True)
+            (repo / ".github").mkdir(parents=True)
+
+            # Root .gitignore ignores ignored_dir/ and *.gen.py except keep.gen.py
+            (repo / ".gitignore").write_text(
+                "# comments ignored\nignored_dir/\n*.gen.py\n!keep.gen.py\n",
+                encoding="utf-8",
+            )
+            # Nested .gitignore ignores local_scratch.py only inside src/
+            (repo / "src/.gitignore").write_text("local_scratch.py\n", encoding="utf-8")
+            # Optional .agentsignore excludes noisy fixtures/
+            (repo / ".agentsignore").write_text("fixtures/\n", encoding="utf-8")
+
+            (repo / "src/app.py").write_text("def run():\n    return 1\n", encoding="utf-8")
+            (repo / "src/local_scratch.py").write_text("x = 1\n", encoding="utf-8")
+            (repo / "src/skip.gen.py").write_text("x = 2\n", encoding="utf-8")
+            (repo / "src/keep.gen.py").write_text("def kept():\n    return 3\n", encoding="utf-8")
+            (repo / "ignored_dir/noise.py").write_text("x = 4\n", encoding="utf-8")
+            (repo / "fixtures/big/dump.py").write_text("x = 5\n", encoding="utf-8")
+            # Important tooling/config files
+            (repo / "ruff.toml").write_text("line-length = 100\n", encoding="utf-8")
+            (repo / "playwright.config.ts").write_text("export default {};\n", encoding="utf-8")
+            (repo / "vercel.json").write_text("{}\n", encoding="utf-8")
+            (repo / ".github/CODEOWNERS").write_text("* @team\n", encoding="utf-8")
+
+            res = run_scan(repo, "scan")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            data = json.loads(res.stdout)
+            nodes = set(data["nodes"])
+            self.assertIn("src/app.py", nodes)
+            self.assertIn("src/keep.gen.py", nodes)
+            self.assertNotIn("src/local_scratch.py", nodes)
+            self.assertNotIn("src/skip.gen.py", nodes)
+            self.assertNotIn("ignored_dir/noise.py", nodes)
+            self.assertNotIn("fixtures/big/dump.py", nodes)
+            self.assertEqual(
+                data["summary"]["ignore_files"],
+                [".agentsignore", ".gitignore", "src/.gitignore"],
+            )
+
+            cfg_paths = {c["path"]: c["category"] for c in data["important_configs"]}
+            self.assertEqual(cfg_paths.get("ruff.toml"), "lint")
+            self.assertEqual(cfg_paths.get("playwright.config.ts"), "test")
+            self.assertEqual(cfg_paths.get("vercel.json"), "deploy")
+            self.assertEqual(cfg_paths.get(".github/CODEOWNERS"), "governance")
+
+            rep = run_scan(repo, "report")
+            self.assertEqual(rep.returncode, 0, rep.stderr)
+            self.assertIn("Key config / tooling files", rep.stdout)
+            self.assertIn("Active ignore files", rep.stdout)
+
+    def test_pagerank_repo_map_focus_budget_and_symbols(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = build_sample_repo(Path(tmp))
+            # Add richer symbols so Python class/methods & TS exports are verified
+            (repo / "packages/core/db.py").write_text(
+                "class Database:\n    def connect(self, dsn):\n        return True\n\ndef ping():\n    return 'ok'\n",
+                encoding="utf-8",
+            )
+            (repo / "packages/web/shared.ts").write_text(
+                "export interface UserState { id: string; }\nexport function loadUser(id: string) { return id; }\n",
+                encoding="utf-8",
+            )
+            (repo / "packages/web/app.ts").write_text(
+                "import { loadUser } from './shared';\nexport const renderApp = (id: string) => loadUser(id);\n",
+                encoding="utf-8",
+            )
+
+            # 1. Global PageRank map (JSON): high-fan-in core/db.py ranks above tests
+            res_global = run_scan(repo, "map", "--format", "json", "--compact")
+            self.assertEqual(res_global.returncode, 0, res_global.stderr)
+            gmap = json.loads(res_global.stdout)
+            ranked_paths = [f["path"] for f in gmap["files"]]
+            self.assertLess(
+                ranked_paths.index("packages/core/db.py"),
+                ranked_paths.index("packages/api/tests/test_orders.py"),
+            )
+            db_entry = next(f for f in gmap["files"] if f["path"] == "packages/core/db.py")
+            db_sigs = [s["sig"] for s in db_entry["symbols"]]
+            self.assertIn("class Database", db_sigs)
+            self.assertIn("  def connect(self, dsn)", db_sigs)
+            self.assertIn("def ping()", db_sigs)
+
+            # 2. Focused Personalized PageRank: focusing web/app.ts lifts web/app.ts & web/shared.ts to the top
+            res_focus = run_scan(repo, "map", "--focus", "packages/web/app.ts", "--format", "json")
+            self.assertEqual(res_focus.returncode, 0, res_focus.stderr)
+            fmap = json.loads(res_focus.stdout)
+            top_two = [f["path"] for f in fmap["files"][:2]]
+            self.assertEqual(top_two[0], "packages/web/app.ts")
+            self.assertEqual(top_two[1], "packages/web/shared.ts")
+            shared_sigs = [s["sig"] for s in fmap["files"][1]["symbols"]]
+            self.assertIn("interface UserState", shared_sigs)
+            self.assertIn("function loadUser(id: string)", shared_sigs)
+
+            # 3. Tight token budget enforces truncation cleanly and renders readable text
+            res_tight = run_scan(repo, "map", "--focus", "packages/web/app.ts", "--budget", "130")
+            self.assertEqual(res_tight.returncode, 0, res_tight.stderr)
+            self.assertIn("# Repo map:", res_tight.stdout)
+            self.assertIn("packages/web/app.ts [focus]", res_tight.stdout)
+            self.assertIn("omitted to stay within --budget 130", res_tight.stdout)
+
+            # 4. Rejects invalid budget or unmatched focus
+            bad_budget = run_scan(repo, "map", "--budget", "32")
+            self.assertNotEqual(bad_budget.returncode, 0)
+            bad_focus = run_scan(repo, "map", "--focus", "does/not/exist.py")
+            self.assertNotEqual(bad_focus.returncode, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

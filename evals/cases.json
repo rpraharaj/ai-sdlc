@@ -407,5 +407,18 @@
       "references/craft-lenses.md",
       "1–3 lenses"
     ]
+  },
+  {
+    "id": "create-mockup-asks-scope-and-enforces-tokens-and-zero-cdn",
+    "skill": "create-mockup",
+    "assert": "skill_contains",
+    "needles": [
+      "Design Guide mockup",
+      "Full-App clickable mockup",
+      "docs/mockups/tokens.css",
+      "Lorem ipsum",
+      "mockup-blueprint.md",
+      "stop"
+    ]
   }
 ]

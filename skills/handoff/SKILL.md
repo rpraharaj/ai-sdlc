@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.4.0"
+  version: "0.4.1"
   stage: "70-govern"
 ---
 
@@ -38,7 +38,7 @@ Do not invent. If you did not run a command, write **unverified**.
 
 Refresh [project memory](../project-memory/SKILL.md) against the actual checkout (`memory.py resume --compact`). Hand off the work ID, important records, open bugs/questions, and stale or unlinked changes. Save a `checkpoint` record (with `status` and a 1-line `next_step`) — plus `lesson` records for any failed approaches so the next session does not repeat them — if authorized, or include the proposed record in the handoff.
 
-1. Gather: goal and acceptance; `git status` / `git diff --stat`; commands and last result; open fails; leftover questions; existing artifacts (point, do not restate).
+1. Gather: goal and acceptance; `git status` / `git diff --stat`; commands and last result; open fails; implied follow-ons or ripples (each must be either **done now**, **captured durably** in `docs/tasks/` or `project-memory`, or **explicitly dropped** with owner agreement); leftover owner decisions (consolidated under `## Decisions for you` with one recommended default per item); existing artifacts (point, do not restate).
 2. Write [references/handoff-template.md](references/handoff-template.md). File only if they asked or the repo keeps handoffs (`docs/handoffs/`).
 3. No secrets. Point at variable names. `<REDACTED>` if a value leaked.
 

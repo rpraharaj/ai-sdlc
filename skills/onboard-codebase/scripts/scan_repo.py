@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Build a deterministic, read-only structural and dependency graph for a repository.
 
-Standard-library only. Discovers packages/services, module imports, God Nodes,
-subsystem clusters, surprising cross-boundary edges, schemas/contracts, CI vs
-README command drift, and Git churn hotspots without reading secret files.
+Standard-library only. Discovers packages/services, key tooling/config files,
+module imports, symbol outlines, Personalized PageRank token-budgeted repo maps,
+God Nodes, subsystem clusters, surprising cross-boundary edges, schemas/contracts,
+CI vs README command drift, and Git churn hotspots while respecting `.gitignore`
+and optional `.agentsignore` without ever reading secret files.
 """
 
 from __future__ import annotations
@@ -85,6 +87,120 @@ MANIFEST_FILES = {
     "turbo.json": "turbo-workspace",
 }
 
+IMPORTANT_CONFIG_FILES = {
+    # Governance, docs, editor
+    "AGENTS.md": "agent",
+    "DESIGN.md": "design",
+    "README.md": "docs",
+    "CONTRIBUTING.md": "docs",
+    "CHANGELOG.md": "docs",
+    "SECURITY.md": "security",
+    "CODEOWNERS": "governance",
+    ".editorconfig": "editor",
+    ".pre-commit-config.yaml": "hooks",
+    # Linting, formatting, typechecking
+    "tsconfig.json": "typecheck",
+    "tsconfig.base.json": "typecheck",
+    "jsconfig.json": "typecheck",
+    "ruff.toml": "lint",
+    ".ruff.toml": "lint",
+    "mypy.ini": "typecheck",
+    ".mypy.ini": "typecheck",
+    "pyrightconfig.json": "typecheck",
+    ".flake8": "lint",
+    ".pylintrc": "lint",
+    "biome.json": "lint",
+    "biome.jsonc": "lint",
+    "eslint.config.js": "lint",
+    "eslint.config.mjs": "lint",
+    "eslint.config.cjs": "lint",
+    "eslint.config.ts": "lint",
+    ".eslintrc": "lint",
+    ".eslintrc.json": "lint",
+    ".eslintrc.js": "lint",
+    ".eslintrc.yml": "lint",
+    ".eslintrc.yaml": "lint",
+    ".prettierrc": "format",
+    ".prettierrc.json": "format",
+    ".prettierrc.yml": "format",
+    ".prettierrc.yaml": "format",
+    ".prettierrc.js": "format",
+    ".prettierrc.cjs": "format",
+    "prettier.config.js": "format",
+    "prettier.config.mjs": "format",
+    ".golangci.yml": "lint",
+    ".golangci.yaml": "lint",
+    "clippy.toml": "lint",
+    "rustfmt.toml": "format",
+    ".rustfmt.toml": "format",
+    ".rubocop.yml": "lint",
+    ".clang-format": "format",
+    "checkstyle.xml": "lint",
+    # Testing
+    "jest.config.js": "test",
+    "jest.config.ts": "test",
+    "jest.config.mjs": "test",
+    "jest.config.cjs": "test",
+    "vitest.config.ts": "test",
+    "vitest.config.js": "test",
+    "vitest.config.mts": "test",
+    "playwright.config.ts": "test",
+    "playwright.config.js": "test",
+    "cypress.config.ts": "test",
+    "cypress.config.js": "test",
+    "pytest.ini": "test",
+    "tox.ini": "test",
+    "conftest.py": "test",
+    "karma.conf.js": "test",
+    # Build, bundlers, task runners
+    "vite.config.ts": "build",
+    "vite.config.js": "build",
+    "vite.config.mts": "build",
+    "next.config.js": "build",
+    "next.config.mjs": "build",
+    "next.config.ts": "build",
+    "nuxt.config.ts": "build",
+    "svelte.config.js": "build",
+    "astro.config.mjs": "build",
+    "webpack.config.js": "build",
+    "rollup.config.js": "build",
+    "esbuild.config.js": "build",
+    "angular.json": "build",
+    "CMakeLists.txt": "build",
+    "BUILD": "build",
+    "BUILD.bazel": "build",
+    "WORKSPACE": "build",
+    "justfile": "build",
+    "Justfile": "build",
+    "Taskfile.yml": "build",
+    "Taskfile.yaml": "build",
+    "Procfile": "deploy",
+    # Cloud / deploy / security / deps
+    "vercel.json": "deploy",
+    "netlify.toml": "deploy",
+    "fly.toml": "deploy",
+    "render.yaml": "deploy",
+    "railway.json": "deploy",
+    "app.yaml": "deploy",
+    "samconfig.toml": "deploy",
+    "helmfile.yaml": "deploy",
+    "skaffold.yaml": "deploy",
+    "renovate.json": "deps",
+    "dependabot.yml": "deps",
+    ".secrets.baseline": "security",
+    ".gitleaks.toml": "security",
+    ".trivy.yaml": "security",
+    # Runtime version pins
+    ".nvmrc": "runtime",
+    ".node-version": "runtime",
+    ".python-version": "runtime",
+    ".ruby-version": "runtime",
+    ".java-version": "runtime",
+    ".tool-versions": "runtime",
+    "mise.toml": "runtime",
+    "rust-toolchain.toml": "runtime",
+}
+
 SCHEMA_EXTS = {".sql", ".proto", ".graphql", ".gql", ".prisma"}
 DOC_HOME_CANDIDATES = ("docs", "doc", "adr", "adrs", "rfcs", "architecture", "specs")
 
@@ -108,6 +224,152 @@ README_CMD_RE = re.compile(
 CI_RUN_RE = re.compile(r"^\s*-?\s*run:\s*['\"]?([^\n#'\"]+)['\"]?", re.M)
 ENV_KEY_RE = re.compile(r"^\s*([A-Z][A-Z0-9_]{1,63})\s*=", re.M)
 TEST_FILE_RE = re.compile(r"(?:^|/)(?:test_[^/]+|[^/]+_test\.[^/]+|[^/]+\.(?:test|spec)\.[^/]+|tests?/.*)$", re.I)
+
+# Symbol-extraction patterns for non-Python languages (pure stdlib)
+JS_SYMBOL_RE = re.compile(
+    r"^(?P<indent>[ \t]*)(?:export\s+(?:default\s+)?)?"
+    r"(?:(?:declare|abstract)\s+)?"
+    r"(?:(?P<kind>class|interface|type|enum)\s+(?P<name>[A-Za-z_$][A-Za-z0-9_$]*)"
+    r"|(?:async\s+)?(?P<fkind>function)\s*\*?\s*(?P<fname>[A-Za-z_$][A-Za-z0-9_$]*)\s*(?P<fargs>\([^)]*\))"
+    r"|(?P<vkind>const|let)\s+(?P<vname>[A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*(?:async\s+)?(?P<vargs>\([^)]*\))\s*=>)",
+    re.M,
+)
+GO_SYMBOL_RE = re.compile(
+    r"^(?:type\s+(?P<tname>[A-Za-z_][A-Za-z0-9_]*)\s+(?P<tkind>struct|interface)\b"
+    r"|func\s+(?:\((?P<recv>[^)]+)\)\s+)?(?P<fname>[A-Za-z_][A-Za-z0-9_]*)\s*(?P<fargs>\([^)]*\))(?P<fret>[^\n{]*))",
+    re.M,
+)
+RUST_SYMBOL_RE = re.compile(
+    r"^[ \t]*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?"
+    r"(?:(?P<kind>struct|enum|trait)\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)"
+    r"|(?P<fkind>fn)\s+(?P<fname>[A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>]*>)?\s*(?P<fargs>\([^)]*\)))",
+    re.M,
+)
+JVM_CS_SYMBOL_RE = re.compile(
+    r"^[ \t]*(?:(?:public|protected|private|internal|static|final|abstract|sealed|data|open|override|async|virtual|partial|suspend)\s+)*"
+    r"(?:(?P<kind>class|interface|enum|record|object|struct)\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)"
+    r"|fun\s+(?P<kname>[A-Za-z_][A-Za-z0-9_]*)\s*(?P<kargs>\([^)]*\)))",
+    re.M,
+)
+RUBY_PHP_SYMBOL_RE = re.compile(
+    r"^[ \t]*(?:(?:public|protected|private|static|abstract|final)\s+)*"
+    r"(?:(?P<kind>class|module|interface|trait)\s+(?P<name>[A-Za-z_][A-Za-z0-9_:\\]*)"
+    r"|(?:def|function)\s+(?P<fname>[A-Za-z_][A-Za-z0-9_.?!]*)\s*(?P<fargs>\([^)]*\))?)",
+    re.M,
+)
+
+
+def _glob_to_regex(pattern: str) -> re.Pattern[str]:
+    """Translate a gitignore-style glob pattern to a compiled regex (pure stdlib)."""
+    i = 0
+    n = len(pattern)
+    out: list[str] = []
+    while i < n:
+        ch = pattern[i]
+        if ch == "*":
+            if i + 1 < n and pattern[i + 1] == "*":
+                # '**/' matches zero or more path segments
+                if i + 2 < n and pattern[i + 2] == "/":
+                    out.append("(?:.*/)?")
+                    i += 3
+                else:
+                    out.append(".*")
+                    i += 2
+            else:
+                out.append("[^/]*")
+                i += 1
+        elif ch == "?":
+            out.append("[^/]")
+            i += 1
+        elif ch == "[":
+            j = i + 1
+            if j < n and pattern[j] in ("!", "^"):
+                j += 1
+            if j < n and pattern[j] == "]":
+                j += 1
+            while j < n and pattern[j] != "]":
+                j += 1
+            if j >= n:
+                out.append(re.escape(ch))
+                i += 1
+            else:
+                body = pattern[i + 1:j]
+                if body.startswith("!"):
+                    body = "^" + body[1:]
+                out.append("[" + body + "]")
+                i = j + 1
+        else:
+            out.append(re.escape(ch))
+            i += 1
+    return re.compile("^" + "".join(out) + "$")
+
+
+class IgnoreRule:
+    __slots__ = ("base_prefix", "negated", "dir_only", "match_path", "regex")
+
+    def __init__(self, base_prefix: str, raw: str) -> None:
+        self.base_prefix = base_prefix
+        line = raw
+        self.negated = False
+        if line.startswith("!"):
+            self.negated = True
+            line = line[1:]
+        elif line.startswith(r"\#") or line.startswith(r"\!"):
+            line = line[1:]
+        self.dir_only = line.endswith("/")
+        if self.dir_only:
+            line = line[:-1]
+        anchored = line.startswith("/")
+        if anchored:
+            line = line[1:]
+        # gitignore: a pattern containing '/' matches relative to the rule file's dir
+        self.match_path = anchored or ("/" in line)
+        self.regex = _glob_to_regex(line)
+
+    def matches(self, rel_posix: str, is_dir: bool) -> bool:
+        if self.dir_only and not is_dir:
+            return False
+        if self.base_prefix:
+            if not rel_posix.startswith(self.base_prefix + "/"):
+                return False
+            sub = rel_posix[len(self.base_prefix) + 1:]
+        else:
+            sub = rel_posix
+        if not sub:
+            return False
+        if self.match_path:
+            return bool(self.regex.match(sub))
+        # Basename match (or any path component when matching a file/dir)
+        name = sub.rsplit("/", 1)[-1]
+        return bool(self.regex.match(name))
+
+
+def load_ignore_file(path: Path, base_prefix: str) -> list[IgnoreRule]:
+    text = safe_read_text(path, limit_bytes=128_000)
+    if not text:
+        return []
+    rules: list[IgnoreRule] = []
+    for raw in text.splitlines():
+        line = raw.rstrip("\r\n")
+        if not line.strip():
+            continue
+        if line.lstrip().startswith("#"):
+            continue
+        # Strip unescaped trailing spaces
+        if not line.endswith(r"\ "):
+            line = line.rstrip(" ")
+        if not line:
+            continue
+        rules.append(IgnoreRule(base_prefix, line))
+    return rules
+
+
+def is_ignored_by_rules(rel_posix: str, is_dir: bool, rules: list[IgnoreRule]) -> bool:
+    ignored = False
+    for rule in rules:
+        if rule.matches(rel_posix, is_dir):
+            ignored = not rule.negated
+    return ignored
 
 
 def is_secret_path(path: Path) -> bool:
@@ -146,23 +408,77 @@ def safe_read_text(path: Path, limit_bytes: int = 512_000) -> str | None:
         return None
 
 
-def walk_files(root: Path, scope: str | None = None, max_files: int = 5000) -> tuple[list[Path], list[str], bool]:
+def walk_files(root: Path, scope: str | None = None, max_files: int = 5000) -> tuple[list[Path], list[str], bool, list[str]]:
     base = (root / scope).resolve() if scope else root
     if not base.is_relative_to(root) or not base.is_dir():
         raise ValueError(f"scope must be an existing directory inside the repository: {scope}")
     files: list[Path] = []
     generated_dirs: list[str] = []
+    ignore_files: list[str] = []
     truncated = False
+
+    # Load repo-root .agentsignore (optional) and ancestor .gitignore files up to base
+    agentsignore_rules: list[IgnoreRule] = []
+    agentsignore_path = root / ".agentsignore"
+    if agentsignore_path.is_file() and not agentsignore_path.is_symlink():
+        agentsignore_rules = load_ignore_file(agentsignore_path, "")
+        ignore_files.append(".agentsignore")
+
+    gitignore_by_dir: dict[Path, list[IgnoreRule]] = {}
+
+    def load_dir_gitignore(dpath: Path) -> None:
+        if dpath in gitignore_by_dir:
+            return
+        gi = dpath / ".gitignore"
+        if gi.is_file() and not gi.is_symlink():
+            prefix = "" if dpath == root else posix_rel(dpath, root)
+            gitignore_by_dir[dpath] = load_ignore_file(gi, prefix)
+            rel_gi = ".gitignore" if not prefix else f"{prefix}/.gitignore"
+            if rel_gi not in ignore_files:
+                ignore_files.append(rel_gi)
+        else:
+            gitignore_by_dir[dpath] = []
+
+    # Pre-load .gitignore along root -> ... -> base
+    cur_anc = root
+    load_dir_gitignore(cur_anc)
+    if base != root:
+        for part in base.relative_to(root).parts:
+            cur_anc = cur_anc / part
+            load_dir_gitignore(cur_anc)
+
+    def active_gitignore_rules(dpath: Path) -> list[IgnoreRule]:
+        chain: list[Path] = []
+        p = dpath
+        while True:
+            chain.append(p)
+            if p == root or p.parent == p:
+                break
+            p = p.parent
+        chain.reverse()
+        merged: list[IgnoreRule] = []
+        for anc in chain:
+            merged.extend(gitignore_by_dir.get(anc, ()))
+        return merged
+
     for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
         current = Path(dirpath)
+        load_dir_gitignore(current)
+        gi_rules = active_gitignore_rules(current)
+
         kept = []
         for d in sorted(dirnames):
             full = current / d
             if full.is_symlink():
                 continue
+            rel_d = posix_rel(full, root)
             if d in GENERATED_MARKERS:
-                generated_dirs.append(posix_rel(full, root))
+                generated_dirs.append(rel_d)
             if d in SKIP_DIRS:
+                continue
+            if (gi_rules and is_ignored_by_rules(rel_d, True, gi_rules)) or (
+                agentsignore_rules and is_ignored_by_rules(rel_d, True, agentsignore_rules)
+            ):
                 continue
             kept.append(d)
         dirnames[:] = kept
@@ -170,11 +486,209 @@ def walk_files(root: Path, scope: str | None = None, max_files: int = 5000) -> t
             full = current / fname
             if full.is_symlink() or is_secret_path(full):
                 continue
+            rel_f = posix_rel(full, root)
+            if fname not in {".gitignore", ".agentsignore"} and (
+                (gi_rules and is_ignored_by_rules(rel_f, False, gi_rules))
+                or (agentsignore_rules and is_ignored_by_rules(rel_f, False, agentsignore_rules))
+            ):
+                continue
             files.append(full)
             if len(files) >= max_files:
                 truncated = True
-                return files, sorted(set(generated_dirs)), truncated
-    return files, sorted(set(generated_dirs)), truncated
+                return files, sorted(set(generated_dirs)), truncated, sorted(ignore_files)
+    return files, sorted(set(generated_dirs)), truncated, sorted(ignore_files)
+
+
+def _trim_sig(sig: str, limit: int = 100) -> str:
+    leading = "  " if sig.startswith("  ") else ""
+    compact = leading + " ".join(sig.split())
+    if len(compact) <= limit:
+        return compact
+    return compact[: limit - 1].rstrip() + "…"
+
+
+def _format_py_args(args: ast.arguments) -> str:
+    parts: list[str] = []
+    for a in args.posonlyargs:
+        parts.append(a.arg)
+    if args.posonlyargs:
+        parts.append("/")
+    for a in args.args:
+        parts.append(a.arg)
+    if args.vararg:
+        parts.append("*" + args.vararg.arg)
+    elif args.kwonlyargs:
+        parts.append("*")
+    for a in args.kwonlyargs:
+        parts.append(a.arg)
+    if args.kwarg:
+        parts.append("**" + args.kwarg.arg)
+    return "(" + ", ".join(parts) + ")"
+
+
+def extract_python_symbols(text: str, limit: int = 60) -> list[dict]:
+    symbols: list[dict] = []
+    consts: list[dict] = []
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return symbols
+    for node in tree.body:
+        if len(symbols) >= limit:
+            break
+        if isinstance(node, ast.ClassDef):
+            bases = [ast.unparse(b) for b in node.bases] if hasattr(ast, "unparse") else []
+            base_s = f"({', '.join(bases)})" if bases else ""
+            symbols.append({
+                "kind": "class",
+                "name": node.name,
+                "sig": _trim_sig(f"class {node.name}{base_s}"),
+                "line": node.lineno,
+            })
+            for item in node.body:
+                if len(symbols) >= limit:
+                    break
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    prefix = "async def" if isinstance(item, ast.AsyncFunctionDef) else "def"
+                    symbols.append({
+                        "kind": "method",
+                        "name": f"{node.name}.{item.name}",
+                        "sig": _trim_sig(f"  {prefix} {item.name}{_format_py_args(item.args)}"),
+                        "line": item.lineno,
+                    })
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            prefix = "async def" if isinstance(node, ast.AsyncFunctionDef) else "def"
+            symbols.append({
+                "kind": "func",
+                "name": node.name,
+                "sig": _trim_sig(f"{prefix} {node.name}{_format_py_args(node.args)}"),
+                "line": node.lineno,
+            })
+        elif isinstance(node, ast.Assign) and len(consts) < 5:
+            for target in node.targets:
+                if (
+                    isinstance(target, ast.Name)
+                    and target.id.isupper()
+                    and len(target.id) >= 3
+                    and not target.id.endswith("_RE")
+                ):
+                    consts.append({
+                        "kind": "const",
+                        "name": target.id,
+                        "sig": _trim_sig(f"const {target.id}"),
+                        "line": node.lineno,
+                    })
+                    if len(consts) >= 5:
+                        break
+    if consts and len(symbols) < limit:
+        symbols.extend(consts[: limit - len(symbols)])
+    return symbols
+
+
+def extract_symbols(text: str, lang: str, limit: int = 60) -> list[dict]:
+    if lang == "python":
+        return extract_python_symbols(text, limit=limit)
+    symbols: list[dict] = []
+    if not text:
+        return symbols
+
+    def line_of(pos: int) -> int:
+        return text.count("\n", 0, pos) + 1
+
+    if lang in {"javascript", "typescript"}:
+        for m in JS_SYMBOL_RE.finditer(text):
+            if len(symbols) >= limit:
+                break
+            indent = "  " if len(m.group("indent") or "") >= 2 else ""
+            if m.group("kind"):
+                kind = "class" if m.group("kind") == "class" else "type"
+                name = m.group("name")
+                sig = f"{indent}{m.group('kind')} {name}"
+            elif m.group("fkind"):
+                kind = "func"
+                name = m.group("fname")
+                sig = f"{indent}function {name}{m.group('fargs')}"
+            else:
+                kind = "func"
+                name = m.group("vname")
+                sig = f"{indent}{m.group('vkind')} {name}{m.group('vargs')} =>"
+            symbols.append({"kind": kind, "name": name, "sig": _trim_sig(sig), "line": line_of(m.start())})
+    elif lang == "go":
+        for m in GO_SYMBOL_RE.finditer(text):
+            if len(symbols) >= limit:
+                break
+            if m.group("tname"):
+                symbols.append({
+                    "kind": "type",
+                    "name": m.group("tname"),
+                    "sig": _trim_sig(f"type {m.group('tname')} {m.group('tkind')}"),
+                    "line": line_of(m.start()),
+                })
+            else:
+                recv = f"({m.group('recv').strip()}) " if m.group("recv") else ""
+                ret = f" {m.group('fret').strip()}" if (m.group("fret") or "").strip() else ""
+                symbols.append({
+                    "kind": "method" if recv else "func",
+                    "name": m.group("fname"),
+                    "sig": _trim_sig(f"func {recv}{m.group('fname')}{m.group('fargs')}{ret}"),
+                    "line": line_of(m.start()),
+                })
+    elif lang == "rust":
+        for m in RUST_SYMBOL_RE.finditer(text):
+            if len(symbols) >= limit:
+                break
+            if m.group("kind"):
+                symbols.append({
+                    "kind": "type",
+                    "name": m.group("name"),
+                    "sig": _trim_sig(f"{m.group('kind')} {m.group('name')}"),
+                    "line": line_of(m.start()),
+                })
+            else:
+                symbols.append({
+                    "kind": "func",
+                    "name": m.group("fname"),
+                    "sig": _trim_sig(f"fn {m.group('fname')}{m.group('fargs')}"),
+                    "line": line_of(m.start()),
+                })
+    elif lang in {"java", "kotlin", "csharp"}:
+        for m in JVM_CS_SYMBOL_RE.finditer(text):
+            if len(symbols) >= limit:
+                break
+            if m.group("kind"):
+                symbols.append({
+                    "kind": "class" if m.group("kind") in {"class", "struct", "object"} else "type",
+                    "name": m.group("name"),
+                    "sig": _trim_sig(f"{m.group('kind')} {m.group('name')}"),
+                    "line": line_of(m.start()),
+                })
+            else:
+                symbols.append({
+                    "kind": "func",
+                    "name": m.group("kname"),
+                    "sig": _trim_sig(f"fun {m.group('kname')}{m.group('kargs')}"),
+                    "line": line_of(m.start()),
+                })
+    elif lang in {"ruby", "php"}:
+        for m in RUBY_PHP_SYMBOL_RE.finditer(text):
+            if len(symbols) >= limit:
+                break
+            if m.group("kind"):
+                symbols.append({
+                    "kind": "class",
+                    "name": m.group("name"),
+                    "sig": _trim_sig(f"{m.group('kind')} {m.group('name')}"),
+                    "line": line_of(m.start()),
+                })
+            else:
+                args = m.group("fargs") or ""
+                symbols.append({
+                    "kind": "func",
+                    "name": m.group("fname"),
+                    "sig": _trim_sig(f"def {m.group('fname')}{args}"),
+                    "line": line_of(m.start()),
+                })
+    return symbols
 
 
 def extract_python_imports(text: str, rel: str) -> list[tuple[str, str]]:
@@ -637,6 +1151,7 @@ def parse_manifests_and_ci(root: Path, files: list[Path]) -> dict:
     doc_homes: list[str] = []
     graphify_reports: list[str] = []
     iac_files: list[str] = []
+    important_configs: list[dict] = []
 
     for path in files:
         rel = posix_rel(path, root)
@@ -647,6 +1162,14 @@ def parse_manifests_and_ci(root: Path, files: list[Path]) -> dict:
             doc_homes.append(parts[0])
         if name == "GRAPH_REPORT.md":
             graphify_reports.append(rel)
+
+        cfg_cat = IMPORTANT_CONFIG_FILES.get(name)
+        if cfg_cat and (len(parts) <= 3 or rel in {".github/CODEOWNERS", ".github/dependabot.yml"}):
+            important_configs.append({
+                "path": rel,
+                "category": cfg_cat,
+                "confidence": "EXTRACTED",
+            })
 
         if name in MANIFEST_FILES or path.suffix.lower() in {".csproj", ".sln"}:
             pkg_dir = PurePosixPath(rel).parent.as_posix()
@@ -738,8 +1261,11 @@ def parse_manifests_and_ci(root: Path, files: list[Path]) -> dict:
                 "note": "CI and README list different commands; prefer CI and confirm with owner.",
             })
 
+    important_configs.sort(key=lambda item: (item["path"].count("/"), item["category"], item["path"]))
+
     return {
         "packages": packages,
+        "important_configs": important_configs[:60],
         "ci_files": sorted(ci_files),
         "ci_commands": ci_commands[:40],
         "manifest_commands": manifest_commands[:40],
@@ -823,7 +1349,7 @@ def detect_clusters(nodes: list[str], edges: list[dict]) -> list[dict]:
 
 
 def scan_repository(root: Path, scope: str | None = None, cache_path: Path | None = None,
-                    write_cache: bool = False) -> dict:
+                    write_cache: bool = False, include_symbols: bool = False) -> dict:
     cached_files: dict[str, dict] = {}
     if cache_path and cache_path.is_file() and not cache_path.is_symlink():
         try:
@@ -833,12 +1359,13 @@ def scan_repository(root: Path, scope: str | None = None, cache_path: Path | Non
         except (OSError, json.JSONDecodeError):
             cached_files = {}
 
-    files, generated_dirs, truncated = walk_files(root, scope)
+    files, generated_dirs, truncated, ignore_files = walk_files(root, scope)
     languages: Counter[str] = Counter()
     code_files: list[tuple[Path, str, str]] = []
     test_areas: Counter[str] = Counter()
     code_areas: Counter[str] = Counter()
     file_index: dict[str, dict] = {}
+    file_symbols: dict[str, list[dict]] = {}
 
     for path in files:
         rel = posix_rel(path, root)
@@ -866,6 +1393,7 @@ def scan_repository(root: Path, scope: str | None = None, cache_path: Path | Non
     for path, rel, lang in code_files:
         sha = file_digest(path)
         prev_entry = cached_files.get(rel)
+        text: str | None = None
         if prev_entry and prev_entry.get("sha256") == sha and isinstance(prev_entry.get("raw_imports"), list):
             raw_imports = [(item[0], item[1]) for item in prev_entry["raw_imports"]]
             cache_hits += 1
@@ -876,7 +1404,21 @@ def scan_repository(root: Path, scope: str | None = None, cache_path: Path | Non
                 if lang == "python"
                 else extract_regex_imports(text, lang, rel)
             )
-        file_index[rel] = {"sha256": sha, "lang": lang, "raw_imports": [[r, c] for r, c in raw_imports]}
+        cached_syms = prev_entry.get("symbols") if (prev_entry and prev_entry.get("sha256") == sha) else None
+        syms: list[dict] | None = None
+        if include_symbols or write_cache:
+            if isinstance(cached_syms, list):
+                syms = cached_syms
+            else:
+                if text is None:
+                    text = safe_read_text(path) or ""
+                syms = extract_symbols(text, lang)
+            if include_symbols:
+                file_symbols[rel] = syms
+        entry_data: dict = {"sha256": sha, "lang": lang, "raw_imports": [[r, c] for r, c in raw_imports]}
+        if syms is not None:
+            entry_data["symbols"] = syms
+        file_index[rel] = entry_data
         for raw, conf in raw_imports:
             target, resolved_conf = resolve_import(rel, raw, lang, exact, by_stem, ts_aliases, workspace_pkgs)
             if target and target != rel:
@@ -949,6 +1491,7 @@ def scan_repository(root: Path, scope: str | None = None, cache_path: Path | Non
             "languages": dict(languages.most_common()),
             "cache_hits": cache_hits,
             "areas": sorted(set(code_areas) | set(test_areas)),
+            "ignore_files": ignore_files,
         },
         "god_nodes": god_nodes,
         "clusters": clusters,
@@ -966,6 +1509,8 @@ def scan_repository(root: Path, scope: str | None = None, cache_path: Path | Non
         "edges": edges,
         "top_external_imports": dict(external_imports.most_common(20)),
     }
+    if include_symbols:
+        report["file_symbols"] = file_symbols
 
     if write_cache and cache_path:
         resolved_cache = cache_path.resolve()
@@ -1042,6 +1587,207 @@ def shortest_path(graph: dict, start: str, end: str) -> dict:
     return {"found": False, "path": [], "note": "no directed import path found"}
 
 
+def _estimate_tokens(text: str) -> int:
+    return max(1, (len(text) + 3) // 4)
+
+
+def resolve_focus_nodes(nodes: list[str], focus_args: list[str]) -> list[str]:
+    if not focus_args:
+        return []
+    node_set = set(nodes)
+    resolved: list[str] = []
+    seen: set[str] = set()
+    for raw in focus_args:
+        norm = raw.replace("\\", "/").lstrip("./").rstrip("/")
+        if not norm:
+            continue
+        matched: list[str] = []
+        if norm in node_set:
+            matched = [norm]
+        else:
+            # Directory prefix match or unique path-suffix match
+            dir_matches = [n for n in nodes if n.startswith(norm + "/")]
+            if dir_matches:
+                matched = dir_matches
+            else:
+                suf_matches = [n for n in nodes if n.endswith("/" + norm) or n.endswith(norm)]
+                if len(suf_matches) == 1:
+                    matched = suf_matches
+                elif suf_matches:
+                    matched = suf_matches
+        for m in matched:
+            if m not in seen:
+                seen.add(m)
+                resolved.append(m)
+    if not resolved:
+        raise ValueError(f"no scanned code files matched --focus: {', '.join(focus_args)}")
+    return resolved
+
+
+def compute_pagerank(nodes: list[str], edges: list[dict], focus_nodes: list[str] | None = None,
+                     damping: float = 0.85, iterations: int = 25) -> dict[str, float]:
+    """Pure-stdlib Personalized PageRank over the internal import graph."""
+    if not nodes:
+        return {}
+    node_set = set(nodes)
+    focus_set = set(focus_nodes or []) & node_set
+
+    # Build weighted directed graph: forward import (1.0) + reverse caller edge (0.35)
+    out_weights: dict[str, list[tuple[str, float]]] = {n: [] for n in nodes}
+    out_sum: dict[str, float] = {n: 0.0 for n in nodes}
+    for e in edges:
+        u, v = e["from"], e["to"]
+        if u in node_set and v in node_set and u != v:
+            out_weights[u].append((v, 1.0))
+            out_sum[u] += 1.0
+            out_weights[v].append((u, 0.35))
+            out_sum[v] += 0.35
+
+    # Personalization vector: 80% mass on focus files when provided; else de-prioritize tests
+    pers: dict[str, float] = {}
+    if focus_set:
+        others = [n for n in nodes if n not in focus_set]
+        if others:
+            f_mass = 0.80 / len(focus_set)
+            other_raw = {n: (0.35 if TEST_FILE_RE.search(n) else 1.0) for n in others}
+            other_total = sum(other_raw.values())
+            for n in nodes:
+                pers[n] = f_mass if n in focus_set else (0.20 * other_raw[n] / other_total)
+        else:
+            f_mass = 1.0 / len(focus_set)
+            for n in nodes:
+                pers[n] = f_mass
+    else:
+        raw_p = {n: (0.25 if TEST_FILE_RE.search(n) else 1.0) for n in nodes}
+        total_p = sum(raw_p.values())
+        for n in nodes:
+            pers[n] = raw_p[n] / total_p
+
+    ranks = dict(pers)
+    for _ in range(iterations):
+        dangling_mass = sum(ranks[n] for n in nodes if out_sum[n] == 0.0)
+        new_ranks = {n: (1.0 - damping + damping * dangling_mass) * pers[n] for n in nodes}
+        for u in nodes:
+            denom = out_sum[u]
+            if denom > 0.0:
+                share = damping * ranks[u] / denom
+                for v, w in out_weights[u]:
+                    new_ranks[v] += share * w
+        ranks = new_ranks
+    return ranks
+
+
+def build_repo_map(graph: dict, focus_args: list[str] | None = None, budget_tokens: int = 2048) -> dict:
+    if budget_tokens < 128:
+        raise ValueError("--budget must be at least 128 tokens")
+    nodes = sorted(graph.get("nodes") or [])
+    edges = graph.get("edges") or []
+    file_symbols = graph.get("file_symbols") or {}
+    focus_nodes = resolve_focus_nodes(nodes, focus_args or [])
+    focus_set = set(focus_nodes)
+
+    in_deg: Counter[str] = Counter()
+    out_deg: Counter[str] = Counter()
+    for e in edges:
+        out_deg[e["from"]] += 1
+        in_deg[e["to"]] += 1
+
+    ranks = compute_pagerank(nodes, edges, focus_nodes=focus_nodes)
+    ranked_nodes = sorted(nodes, key=lambda n: (-round(ranks.get(n, 0.0), 8), n))
+
+    # Reserve ~55 tokens for header + optional top config summary line
+    top_configs = [c["path"] for c in (graph.get("important_configs") or []) if "/" not in c["path"]][:10]
+    used_tokens = 40 + (_estimate_tokens("Config: " + ", ".join(top_configs)) if top_configs else 0)
+    entries: list[dict] = []
+    omitted_files = 0
+
+    # Cap tokens per individual file when multiple files exist so one large file
+    # cannot starve the rest of the PageRank neighborhood.
+    per_file_cap = max(80, min(420, budget_tokens // 3)) if len(ranked_nodes) > 1 else budget_tokens
+
+    for idx, node in enumerate(ranked_nodes):
+        score = round(ranks.get(node, 0.0), 4)
+        is_focus = node in focus_set
+        tag = " [focus]" if is_focus else ""
+        header = f"{node}{tag} (rank={score:.4f}, in={in_deg[node]}, out={out_deg[node]})"
+        header_tok = _estimate_tokens(header)
+        if idx > 0 and used_tokens + header_tok > budget_tokens:
+            omitted_files = len(ranked_nodes) - idx
+            break
+        used_tokens += header_tok
+        file_tok = header_tok
+
+        all_syms = file_symbols.get(node) or []
+        shown_syms: list[dict] = []
+        skipped_syms = 0
+        for s_idx, sym in enumerate(all_syms):
+            line_text = f"  L{sym['line']}: {sym['sig']}"
+            sym_tok = _estimate_tokens(line_text)
+            if used_tokens + sym_tok > budget_tokens or (shown_syms and file_tok + sym_tok > per_file_cap):
+                skipped_syms = len(all_syms) - s_idx
+                break
+            shown_syms.append(sym)
+            used_tokens += sym_tok
+            file_tok += sym_tok
+
+        entries.append({
+            "path": node,
+            "focus": is_focus,
+            "rank": score,
+            "in_degree": in_deg[node],
+            "out_degree": out_deg[node],
+            "symbols": shown_syms,
+            "omitted_symbols": skipped_syms,
+        })
+
+    return {
+        "root": graph["root"],
+        "scope": graph["scope"],
+        "focus": focus_nodes,
+        "budget_tokens": budget_tokens,
+        "estimated_tokens": used_tokens,
+        "total_code_files": len(nodes),
+        "shown_files": len(entries),
+        "omitted_files": omitted_files,
+        "important_configs": top_configs,
+        "files": entries,
+    }
+
+
+def render_repo_map_text(repo_map: dict) -> str:
+    focus_str = ", ".join(repo_map["focus"][:4])
+    if len(repo_map["focus"]) > 4:
+        focus_str += f" (+{len(repo_map['focus']) - 4} more)"
+    if not focus_str:
+        focus_str = "global"
+    lines = [
+        (
+            f"# Repo map: {repo_map['root']} "
+            f"(scope: {repo_map['scope']}, focus: {focus_str}, "
+            f"~{repo_map['estimated_tokens']}/{repo_map['budget_tokens']} tokens, "
+            f"{repo_map['shown_files']}/{repo_map['total_code_files']} code files)"
+        ),
+    ]
+    if repo_map["important_configs"]:
+        lines.append("Config: " + ", ".join(repo_map["important_configs"]))
+    lines.append("")
+    if not repo_map["files"]:
+        lines.append("(no code files found in scope)")
+        return "\n".join(lines) + "\n"
+    for entry in repo_map["files"]:
+        tag = " [focus]" if entry["focus"] else ""
+        lines.append(
+            f"{entry['path']}{tag} (rank={entry['rank']:.4f}, in={entry['in_degree']}, out={entry['out_degree']})"
+        )
+        for sym in entry["symbols"]:
+            lines.append(f"  L{sym['line']}: {sym['sig']}")
+        if entry["omitted_symbols"]:
+            lines.append(f"  ... (+{entry['omitted_symbols']} more symbols)")
+    if repo_map["omitted_files"]:
+        lines.append(f"\n... (+{repo_map['omitted_files']} lower-ranked files omitted to stay within --budget {repo_map['budget_tokens']})")
+    return "\n".join(lines) + "\n"
+
+
 def render_mermaid(graph: dict, max_nodes: int = 30) -> str:
     lines = ["flowchart LR"]
     if graph["area_edges"]:
@@ -1075,6 +1821,8 @@ def render_markdown_report(graph: dict) -> str:
         f"- **Languages (EXTRACTED):** {', '.join(f'{k} ({v})' for k, v in s['languages'].items()) or 'none found'}",
         f"- **Existing doc homes (EXTRACTED):** {', '.join(graph['doc_homes']) or 'none found'}",
         f"- **CI configs (EXTRACTED):** {', '.join(graph['ci_files']) or 'none found'}",
+        f"- **Key config / tooling files (EXTRACTED):** {', '.join(c['path'] for c in (graph.get('important_configs') or [])[:15]) or 'none found'}",
+        f"- **Active ignore files (EXTRACTED):** {', '.join(s.get('ignore_files') or []) or 'none'}",
         f"- **Schemas / contracts (EXTRACTED):** {', '.join(x['path'] for x in graph['schemas'][:10]) or 'none found'}",
         f"- **Generated / do-not-edit candidates (EXTRACTED):** {', '.join(graph['generated_dirs']) or 'none found'}",
         "",
@@ -1216,6 +1964,16 @@ def main() -> int:
     pth.add_argument("--cache", type=Path)
     pth.add_argument("--compact", action="store_true")
 
+    rmap = sub.add_parser("map", help="token-budgeted Personalized PageRank repo map with symbol outlines")
+    rmap.add_argument("--focus", nargs="*", default=[], help="optional repo-relative files or directories to center PageRank on")
+    rmap.add_argument("--budget", type=int, default=2048, help="approximate token budget (default: 2048, min: 128)")
+    rmap.add_argument("--format", choices=("text", "json"), default="text", help="output format (default: text)")
+    rmap.add_argument("--root", type=Path, default=Path.cwd())
+    rmap.add_argument("--scope")
+    rmap.add_argument("--cache", type=Path)
+    rmap.add_argument("--write-cache", action="store_true")
+    rmap.add_argument("--compact", action="store_true")
+
     args = parser.parse_args()
     try:
         root = repo_root(args.root)
@@ -1224,10 +1982,16 @@ def main() -> int:
             cache = root / cache
         write_cache = getattr(args, "write_cache", False)
         compact = getattr(args, "compact", False)
-        graph = scan_repository(root, scope=args.scope, cache_path=cache, write_cache=write_cache)
+        graph = scan_repository(
+            root,
+            scope=args.scope,
+            cache_path=cache,
+            write_cache=write_cache,
+            include_symbols=(args.action == "map"),
+        )
         if args.action == "scan":
             if compact:
-                lean = {k: v for k, v in graph.items() if k not in {"nodes", "edges"}}
+                lean = {k: v for k, v in graph.items() if k not in {"nodes", "edges", "file_symbols"}}
                 print(json.dumps(lean, separators=(",", ":")))
             else:
                 print(json.dumps(graph, indent=2))
@@ -1243,6 +2007,12 @@ def main() -> int:
         elif args.action == "path":
             out = shortest_path(graph, args.source, args.target)
             print(json.dumps(out, separators=(",", ":")) if compact else json.dumps(out, indent=2))
+        elif args.action == "map":
+            rm = build_repo_map(graph, focus_args=args.focus, budget_tokens=args.budget)
+            if args.format == "json":
+                print(json.dumps(rm, separators=(",", ":")) if compact else json.dumps(rm, indent=2))
+            else:
+                print(render_repo_map_text(rm), end="")
         return 0
     except (OSError, ValueError) as exc:
         print(f"scan-repo: {exc}", file=sys.stderr)

@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.4.0"
+  version: "0.4.1"
   stage: "40-build"
 ---
 
@@ -44,7 +44,7 @@ Look up prior fixes, open bugs (`memory.py log --kind bugs --open-only --compact
 3. Build a **tight red loop** — one command you have already run that asserts the user’s symptom. Tests at a public seam first. If you cannot build a loop, list what you tried and stop.
 4. Confirm it is the user’s failure. Minimise inputs until every leftover piece is load-bearing.
 5. Write 3–5 falsifiable hypotheses, then test **one** at a time. **Loop limit:** cap at 3 failed fix attempts or 5 failed hypotheses → stop, mark the task `blocked`, and escalate to the human with root-cause options.
-6. Fix the shared cause (every caller). Do not delete the failing test. Load `engineering-bar`. Prefer a failing test at the seam **before** the fix (`write-tests`).
+6. Fix the shared cause (every caller) and sweep sibling modules/surfaces for the same defect class rather than patching only the reported instance. Do not delete the failing test. Load `engineering-bar`. Prefer a failing test at the seam **before** the fix (`write-tests`).
 7. Re-run the original loop. Remove tagged debug logs. Run focused tests and repo **Test** if cheap.
 
 ## Output

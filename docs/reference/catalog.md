@@ -35,6 +35,7 @@ Legend:
 | --- | --- | --- | --- |
 | `write-architecture` | Core | Architect | Durable system shape |
 | `write-design-system` | Core | UI, product, architect | Product-wide visual design system, tokens, primitives & wireframes (`DESIGN.md`) |
+| `create-mockup` | Core | UI, product, architect | Offline interactive HTML mockups — Design Guide samples, Full-App prototype, incremental screens, and component variants (`docs/mockups/`) |
 | `write-data-model` | Core | Architect, backend | Living logical data model, ERD, tenancy, state machines, indexes & caching (`docs/data/logical-model.md`) |
 | `write-design` | Core | Architect, tech lead | How this initiative is built |
 | `record-decision` | Core | Architect | One-page ADR |
@@ -136,7 +137,7 @@ Legend:
 
 ## Core — implemented (this pack)
 
-`project-memory`, `project-wiki`, `command-center`, `pack-doctor`, `shape-idea`, `setup-context`, `onboard-codebase`, `setup-ci-cd`, `write-prd`, `shape-work`, `write-dev-tasks`, `write-architecture`, `write-design-system`, `write-data-model`, `write-design`, `record-decision`, `explore-codebase`, `explain-code`, `implement-change`, `write-tests`, `debug`, `refactor-safely`, `data-change`, `review-change`, `lean-review`, `engineering-bar`, `security-pass`, `performance`, `production-pass`, `verify-ui`, `ready-to-merge`, `cut-release`, `ship-notes`, `incident-triage`, `fix-ci`, `handoff`, `start-project`, `write-docs`, `commit`, `open-pr`, `revert-change`.
+`project-memory`, `project-wiki`, `command-center`, `pack-doctor`, `shape-idea`, `setup-context`, `onboard-codebase`, `setup-ci-cd`, `write-prd`, `shape-work`, `write-dev-tasks`, `write-architecture`, `write-design-system`, `create-mockup`, `write-data-model`, `write-design`, `record-decision`, `explore-codebase`, `explain-code`, `implement-change`, `write-tests`, `debug`, `refactor-safely`, `data-change`, `review-change`, `lean-review`, `engineering-bar`, `security-pass`, `performance`, `production-pass`, `verify-ui`, `ready-to-merge`, `cut-release`, `ship-notes`, `incident-triage`, `fix-ci`, `handoff`, `start-project`, `write-docs`, `commit`, `open-pr`, `revert-change`.
 
 ## Wave 2 — implemented
 
