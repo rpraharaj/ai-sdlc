@@ -73,8 +73,8 @@ When writing acceptance skeletons before implementation, mark unimplemented test
 
 ## Output
 
-- Path: test files next to existing tests
-- Template: [references/tests-report.md](references/tests-report.md)
+- Path: test files next to existing tests (and optional `docs/testing/test-world.md` for shared deterministic fixtures/personas)
+- Template: [references/tests-report.md](references/tests-report.md) (and [references/test-world-template.md](references/test-world-template.md) for `docs/testing/test-world.md`)
 
 ## Quality bar
 

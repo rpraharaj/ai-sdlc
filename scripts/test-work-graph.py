@@ -1311,5 +1311,45 @@ x-sdlc-evidence: ["ready-to-merge: Ready"]
             self.assertIn("## Landmines", pkt_md)
 
 
+    def test_mark_verifies_cited_git_commit_sha_warn_default_error_strict(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            env = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "PATH": subprocess.os.environ.get("PATH", "")}
+            subprocess.run(["git", "-C", str(repo), "init", "-b", "main"], capture_output=True, check=True, env=env)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], capture_output=True, check=True, env=env)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.invalid"], capture_output=True, check=True, env=env)
+            write(repo / "docs/tasks/TASK-SHA-01.md", """---
+type: task
+title: "SHA verify task"
+status: draft
+x-sdlc-id: "TASK-SHA-01"
+x-sdlc-task-status: "in_progress"
+---
+# TASK-SHA-01
+""")
+            subprocess.run(["git", "-C", str(repo), "add", "."], capture_output=True, check=True, env=env)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "initial"], capture_output=True, check=True, env=env)
+            real_sha = subprocess.run(
+                ["git", "-C", str(repo), "rev-parse", "--short", "HEAD"],
+                capture_output=True, text=True, check=True, env=env,
+            ).stdout.strip()
+
+            # Bogus SHA fails under --strict without modifying the file
+            bad_strict = run_wg(repo, "mark", "TASK-SHA-01", "--status", "done", "--strict", "--evidence", "commit deadbeef: pytest pass")
+            self.assertEqual(bad_strict.returncode, 1)
+            self.assertIn("deadbeef", bad_strict.stderr)
+
+            # Bogus SHA warns in default mode (exit 0, warning returned)
+            bad_default = run_wg(repo, "mark", "TASK-SHA-01", "--status", "done", "--evidence", "commit deadbeef: pytest pass")
+            self.assertEqual(bad_default.returncode, 0, bad_default.stderr)
+            self.assertIn("deadbeef", bad_default.stderr)
+            self.assertTrue(json.loads(bad_default.stdout).get("warnings"))
+
+            # Real commit SHA passes cleanly under --strict with no warnings
+            good = run_wg(repo, "mark", "TASK-SHA-01", "--status", "done", "--strict", "--evidence", f"commit {real_sha}: pytest 5/5 pass")
+            self.assertEqual(good.returncode, 0, good.stderr)
+            self.assertNotIn("warnings", json.loads(good.stdout))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -698,5 +698,27 @@ class DoctorTests(unittest.TestCase):
         self.assertNotIn("REVIEW_LOOP_LIMIT", {i["id"] for i in rep_ok["items"]})
 
 
+    def test_resources_yaml_accepts_not_configured_marker(self) -> None:
+        (self.repo / "context").mkdir(exist_ok=True)
+        (self.repo / "context/resources.yaml").write_text(
+            "version: 1\n"
+            "mcps: not configured\n"
+            "clis: not configured\n"
+            "package_registries: []\n"
+            "stack_boundaries:\n"
+            "  - component: python\n"
+            "    policy: not configured\n"
+            "    license_policy: not configured\n"
+            "artifacts:\n"
+            "  - name: Future perf baseline\n"
+            "    location: not configured\n"
+            "    trust: not configured\n",
+            encoding="utf-8",
+        )
+        _, rep = self.run_doctor("check")
+        res_findings = [f for f in rep["findings"] if f["id"].startswith("RESOURCES_")]
+        self.assertEqual(res_findings, [], rep)
+
+
 if __name__ == "__main__":
     unittest.main()

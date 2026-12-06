@@ -13,6 +13,7 @@
 # - Allowed `policy` values (stack_boundaries): pinned | latest-lts | latest-stable
 # - Allowed `license_policy` values: open-source-only | open-source-first | commercial-allowed
 # - Production datastores MUST keep `prod_rule: human-only` (and never writable).
+# - Use `[]` for empty lists or `not configured` when a section or field is explicitly deferred.
 #
 # Full examples: `.agents/skills/setup-context/references/resources-guide.md`
 
