@@ -7,7 +7,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.2.0"
+  version: "0.2.1"
   stage: "70-govern"
 ---
 
@@ -27,7 +27,7 @@ Do not keep a second blocker database. Prefer RAID ids.
 
 ## Required inputs
 
-- Open issues/dependencies from `docs/govern/raid.md` and/or stand-up notes the user provides
+- Open issues/dependencies from `docs/govern/raid.md`, open project-memory blockers (`memory.py resume --compact` → `open_blockers`, cited by handle), and/or stand-up notes the user provides
 - `context/decision-rights.md`
 
 If RAID is missing and the user has no list, **stop** and offer `update-raid`.

@@ -187,9 +187,12 @@ class RecordsLoopTests(unittest.TestCase):
                                 summary="XLSX rejected; CSV only.")
         log = self.helper_json(MEMORY, "log", "--kind", "decisions", "--open-only", "--compact")
         self.assertEqual([e["id"] for e in log["entries"]], [accepted["id"]])
+        self.assertNotIn(rejected["id"], [e["id"] for e in log["entries"]])
+        again = self.capture(work="work:attendance", kind="decision", topic="csv-lib", status="accepted",
+                             source="doc:review#csv-recheck", summary="Use the stdlib csv module.")
         brief = self.helper_json(MEMORY, "resume", "--compact")
         self.assertEqual(brief["open_decisions"], [])
-        self.assertEqual([d["id"] for d in brief["active_decisions"]], [accepted["id"]])
+        self.assertEqual([d["id"] for d in brief["active_decisions"]], [again["id"]])
         states = {e["id"]: e["state"] for e in self.helper_json(MEMORY, "log", "--kind", "decisions", "--compact")["entries"]}
         self.assertEqual(states[proposal["id"]], "closed")
         self.assertEqual(states[rival["id"]], "closed")
@@ -245,6 +248,112 @@ class RecordsLoopTests(unittest.TestCase):
                      resolves=[bug["id"]], resolution="accepted_risk", source="doc:decision-rights#r1-waiver")
         self.assertEqual(self.validate("--strict")["errors"], [])
 
+
+class RecordDetailTests(RecordsLoopTests):
+    """8b: richer records — detail fields, verify inheritance, reopen, readable handles, risk/doc_gap categories."""
+
+    # Run only the tests defined on this class, not the inherited gate tests a second time.
+    test_blocker_on_task_reference_holds_that_task_in_next = None
+    test_severe_bug_on_one_task_blocks_only_that_task_from_done = None
+    test_work_wide_severe_bug_keeps_blocking_every_task_in_the_batch = None
+    test_accepted_or_rejected_decision_closes_earlier_proposals = None
+    test_newer_proposal_reopens_an_accepted_decision = None
+    test_accepted_decision_topic_resolves_spec_decision_and_flags_table_drift = None
+    test_unlabelled_review_closing_a_severe_bug_warns_and_fails_strict = None
+
+    def entries(self, kind: str = "all") -> dict[str, dict]:
+        log = self.helper_json(MEMORY, "log", "--kind", kind, "--limit", "200", "--compact")
+        return {e["id"]: e for e in log["entries"]}
+
+    def test_bug_detail_fields_round_trip_and_are_guarded(self) -> None:
+        bug = self.capture(work="task:TASK-ATT-01", kind="issue", category="bug", severity="S2",
+                           summary="Register save returns 500 for a class with no students.",
+                           repro="POST /registers for class 7C (empty roster)", expected="201 with an empty register",
+                           actual="500 NullPointerException", environment="local, seed school Oakridge",
+                           root_cause="roster lookup assumes at least one student")
+        entry = self.entries("bugs")[bug["id"]]
+        for field in ("repro", "expected", "actual", "environment", "root_cause"):
+            self.assertTrue(entry.get(field), field)
+        md = self.run_cmd(sys.executable, MEMORY, "log", "--kind", "bugs", "--format", "markdown").stdout
+        self.assertIn("500 NullPointerException", md)
+        self.assertIn(entry["handle"], md)
+        pii = self.capture(ok=False, work="task:TASK-ATT-01", kind="issue", category="bug", summary="x",
+                           repro="Ask alice@example.com for the roster")
+        self.assertIn("repro", pii["stderr"])
+        self.capture(ok=False, work="task:TASK-ATT-01", kind="issue", category="bug", summary="x", actual="y" * 1001)
+
+    def test_decision_detail_fields_round_trip(self) -> None:
+        dec = self.capture(work="work:attendance", kind="decision", topic="D-ATT-1", status="accepted",
+                           source="doc:review#window", summary="Correction window is 24 hours.",
+                           question="How long may a teacher correct a mark?", options=["24 hours", "end of day"],
+                           reason="Matches the attendance policy of the pilot schools.", decided_by="product owner")
+        entry = self.entries("decisions")[dec["id"]]
+        self.assertEqual(entry["options"], ["24 hours", "end of day"])
+        self.assertEqual(entry["decided_by"], "product owner")
+        self.assertTrue(entry["handle"].startswith("DEC-"))
+        self.capture(ok=False, work="work:attendance", kind="decision", topic="t", status="proposed",
+                     summary="x", options=["only one"])
+
+    def test_verified_fix_inherits_commit_and_test_from_the_earlier_fixed_record(self) -> None:
+        self.write_batch(status_a="done", evidence_a=f"{self.sha}: register tests 4/4 pass")
+        bug = self.capture(work="task:TASK-ATT-01", kind="issue", category="bug", severity="S1",
+                           summary="Marks lost on retry.")
+        orphan = self.capture(ok=False, work="task:TASK-ATT-01", kind="fix", status="verified",
+                              summary="QA verified.", resolves=[bug["id"]])
+        self.assertIn("fixed", orphan["stderr"])
+        self.capture(work="task:TASK-ATT-01", kind="fix", status="fixed", summary="Make save idempotent.",
+                     fix_commit=self.sha, regression_test="test:registers#retry", resolves=[bug["id"]])
+        self.assertTrue(any("S1/S2" in e for e in self.validate()["errors"]))
+        verified = self.capture(work="task:TASK-ATT-01", kind="fix", status="verified",
+                                summary="QA verified on a fresh run.", resolves=[bug["id"]])
+        self.assertEqual(verified["data"]["fix_commit"], self.sha)
+        self.assertEqual(verified["data"]["regression_test"], "test:registers#retry")
+        self.assertEqual(self.validate()["errors"], [])
+
+    def test_reopen_inherits_severity_and_marks_the_old_issue_reopened(self) -> None:
+        bug = self.capture(work="task:TASK-ATT-01", kind="issue", category="bug", severity="S2",
+                           summary="Late marks counted as absent.")
+        handle = self.entries("bugs")[bug["id"]]["handle"]
+        self.capture(ok=False, work="task:TASK-ATT-01", kind="issue", summary="Reopen too early.", reopens=[handle])
+        self.capture(work="task:TASK-ATT-01", kind="fix", status="verified", summary="Respect the late cutoff.",
+                     fix_commit=self.sha, regression_test="test:registers#late", resolves=[handle])
+        again = self.capture(work="task:TASK-ATT-01", kind="issue", summary="Late marks wrong again after DST.",
+                             reopens=[handle])
+        self.assertEqual(again["data"]["severity"], "S2")
+        self.assertEqual(again["data"]["category"], "bug")
+        self.assertEqual(again["data"]["reopens"], [bug["id"]])
+        states = {i: e["state"] for i, e in self.entries("issues").items()}
+        self.assertEqual(states[bug["id"]], "reopened")
+        self.assertEqual(states[again["id"]], "open")
+        decision = self.capture(work="work:attendance", kind="decision", topic="x", status="proposed", summary="d")
+        self.capture(ok=False, work="work:attendance", kind="issue", summary="bad", reopens=[decision["id"]])
+
+    def test_handles_and_hash_prefixes_resolve_everywhere_ids_are_accepted(self) -> None:
+        bug = self.capture(work="task:TASK-ATT-01", kind="issue", category="bug", severity="S3", summary="Typo.")
+        handle = self.entries("bugs")[bug["id"]]["handle"]
+        self.assertRegex(handle, r"^BUG-[0-9a-f]{8,}$")
+        prefix = "event:" + bug["id"][6:16]
+        review = self.capture(work="task:TASK-ATT-01", kind="review", summary="Duplicate of the copy bug.",
+                              resolves=[prefix], resolution="duplicate", source="doc:triage#copy")
+        self.assertEqual(review["data"]["resolves"], [bug["id"]])
+        unknown = self.capture(ok=False, work="task:TASK-ATT-01", kind="review", summary="x",
+                               resolves=["BUG-00000000"])
+        self.assertIn("BUG-00000000", unknown["stderr"])
+        ctx = self.helper_json(MEMORY, "context", handle, "--compact")
+        self.assertIn(bug["id"], [n["id"] for n in ctx["nodes"]])
+
+    def test_risk_and_doc_gap_are_not_bugs_but_explicit_blocks_still_hold_tasks(self) -> None:
+        self.write_batch(status_a="done", evidence_a=f"{self.sha}: register tests 4/4 pass")
+        risk = self.capture(work="task:TASK-ATT-01", kind="issue", category="risk", severity="S1",
+                            summary="Pilot school may switch MIS vendor mid-term.")
+        gap = self.capture(work="work:attendance", kind="issue", category="doc_gap",
+                           summary="Export columns not specified.", blocks=["task:TASK-ATT-03"])
+        brief = self.helper_json(MEMORY, "resume", "--compact")
+        self.assertNotIn(risk["id"], [b["id"] for b in brief["open_bugs"]])
+        self.assertIn(risk["id"], [i["id"] for i in brief["open_issues"]])
+        self.assertEqual(self.validate()["errors"], [])
+        self.assertNotIn("TASK-ATT-03", self.ready_ids())
+        self.assertTrue(self.entries("issues")[gap["id"]]["handle"].startswith("ISS-"))
 
 if __name__ == "__main__":
     unittest.main()

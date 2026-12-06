@@ -16,7 +16,7 @@ x-sdlc-work: "<work-or-issue-id>"
 
 Keep every heading. Write `n/a` when a section does not apply. Do not invent repro or blame.
 
-- **Status:** new | triaged | in-fix | verified
+- **State:** see project memory (`memory.py log --kind bugs`, handle such as `BUG-1a2b3c4d`) — do not track status here
 - **Date:** <YYYY-MM-DD>
 - **Author:** <names or "this session">
 - **Tracker:** <id or `none`>

@@ -7,7 +7,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.1.0"
+  version: "0.1.1"
   stage: "70-govern"
 ---
 
@@ -45,7 +45,7 @@ If the user says “add a risk that we might be late” with no evidence, record
 1. Read `AGENTS.md` if present. Read `context/decision-rights.md` if present.
 2. Read `docs/govern/raid.md` if it exists. If not, offer to create `docs/govern/` and start from [references/raid-template.md](references/raid-template.md).
 3. Open the template only to **keep every heading**. Do not drop columns.
-4. Add or update only items with a source. Source = path, ticket id, or “user: <name>”.
+4. Add or update only items with a source. Source = path, ticket id, project-memory handle (open `risk`, `blocker`, and `doc_gap` issues from `memory.py log --kind issues --open-only`, cited as `ISS-1a2b3c4d` rather than copied), or “user: <name>”.
 5. Do not change owner, severity, or status to closed unless the user said so.
 6. Dependencies name the other team or system from `context/systems-of-record.md` when possible.
 7. After edits, `write-status` may run — do not write status inside this file beyond the item list.

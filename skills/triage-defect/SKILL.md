@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.3.0"
+  version: "0.4.0"
   stage: "50-verify"
 ---
 
@@ -39,7 +39,7 @@ If there is no observed behavior, **stop** and ask for actual vs expected.
 
 ## Procedure
 
-Use [project memory](../project-memory/SKILL.md) to check open bugs (`memory.py log --kind bugs --open-only --compact`), an existing defect ID, and prior fixes. Capture the defect (`kind: "issue"`, `category: "bug"`, optional `severity`/`blocks`) with the observed reproduction and source, preserving unknowns and linking the triage artifact when saved. If the repo uses an external tracker in `context/resources.yaml`, reuse its tracker ID (`issue:PROJ-123`) as `work`.
+Use [project memory](../project-memory/SKILL.md) to check open bugs (`memory.py log --kind bugs --open-only --compact`), an existing defect ID, and prior fixes. Capture the defect (`kind: "issue"`, `category: "bug"`, optional `severity`/`blocks`) with its source, preserving unknowns. Keep the detail in one place: for a routine defect put `repro`, `expected`, `actual`, and `environment` on the record and skip the doc; when you write `docs/qa/defect-<id>.md`, link it from the record (`artifacts`) and leave those fields off. The record, not the doc, carries the defect's open/fixed/verified state. If the repo uses an external tracker in `context/resources.yaml`, reuse its tracker ID (`issue:PROJ-123`) as `work`.
 
 1. Read `AGENTS.md` if present. Read `context/environments.md` if present (where it was seen).
 2. Restate: actual, expected, environment, first-seen (or `unknown`).

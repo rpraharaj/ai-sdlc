@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.6.0"
+  version: "0.7.0"
   stage: "40-build"
 ---
 
@@ -41,7 +41,7 @@ If the stack is not decided yet, **do not silently pick one**. First confirm the
 Carry the idea or task's work ID into the new checkout. After scaffolding, use [project memory](../project-memory/SKILL.md) to capture the scaffold paths, link the brief, and bring forward any decisions that were recorded before the repo existed.
 
 1. Check `context/resources.yaml` (`package_registries` and `stack_boundaries`) before running any package-manager command. Never pull from public registries when `public_allowed: no`, and respect any pinned enterprise runtime/framework versions. When no pinned version is mandated, choose the **latest actively maintained stable/LTS versions** with lowest known vulnerability footprint and pin via lockfile.
-2. Prefer the official init for the confirmed toolchain and package manager. Run the ecosystem's vulnerability audit command (e.g., `npm audit`, `pip-audit`, `govulncheck`, `cargo audit`) if available; the scaffold must end with **zero critical or high advisories** (upgrade, or record a waiver with the advisory id), and record the confirmed stack, `license_policy`, and `audit_command` in `context/resources.yaml` (`stack_boundaries`).
+2. Prefer the official init for the confirmed toolchain and package manager. Run the ecosystem's vulnerability audit command (e.g., `npm audit`, `pip-audit`, `govulncheck`, `cargo audit`) if available; the scaffold must end with **zero critical or high advisories** (upgrade, or record a waiver with the advisory id), and record the confirmed stack, `license_policy`, and `audit_command` in `context/resources.yaml` (`stack_boundaries`). Capture the stack choice as a project-memory `decision` (`topic: "stack"`, the evaluated `options`, the `reason`, `decided_by`, and the human confirmation as `source`) so the rationale survives without a separate document.
 3. One entry point that runs. One test that fails if the entry is broken, in that toolchain’s runner.
 4. Add Install / Run / Test to the root `README` using commands you actually ran. Preserve existing project information.
 5. If `AGENTS.md` exists, fill its `## This repo` command fields from observed commands, respecting any managed block. **Fill every field on its own line** (Install, Run, Test, Lint, Typecheck, Build): do not fold lint or typecheck into the Test line while leaving their own field `(unknown)`. Keep existing rules, context and skill pointers, and approval gates. Flag conflicting commands for the owner. Use `../explore-codebase/references/agents-template.md` only to create a missing `AGENTS.md`. Mark inapplicable checks `n/a` with a reason and unknown checks `(unknown)`. Mirror the same commands into `context/definition-of-done.md` (replace its template placeholders) and ask the owner which test globs to list under `Guarded acceptance tests:` (or record `(none)` as their choice). Run `python3 .agents/skills/pack-doctor/scripts/doctor.py check` until `AGENTS_UNKNOWN_CMD` and `CONTEXT_TEMPLATE_PLACEHOLDERS` are gone.

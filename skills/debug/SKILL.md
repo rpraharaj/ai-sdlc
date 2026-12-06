@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.5.0"
+  version: "0.6.0"
   stage: "40-build"
 ---
 
@@ -37,7 +37,7 @@ If you have neither a repro nor that evidence, **stop**.
 
 ## Procedure
 
-Look up prior fixes, open bugs (`memory.py log --kind bugs --open-only --compact`), and the issue ID with [project memory](../project-memory/SKILL.md). Capture newly discovered bugs (`kind: "issue"`, `category: "bug"`, `severity`), failed approaches (`lesson`), the observed root cause and changed paths, and a `verified` `fix` (`fix_commit`, `regression_test`, `resolves`) once proven. Use separate test attempts for the failing reproduction and the verified fix when the repo can record them.
+Look up prior fixes, open bugs (`memory.py log --kind bugs --open-only --compact`), and the issue ID with [project memory](../project-memory/SKILL.md). Capture newly discovered bugs (`kind: "issue"`, `category: "bug"`, `severity`, and the observed `repro`, `expected`, `actual`, and `environment` unless a linked defect doc or the external tracker already holds them), failed approaches (`lesson`), the observed `root_cause` and changed paths, and a `fix` (`fix_commit`, `regression_test`, `resolves`) once proven — `status: "fixed"` when the author proves it, `status: "verified"` when an independent check confirms it (a verified fix may omit the commit and test already recorded on the earlier `fixed` record). If a verified bug comes back, capture a new issue with `reopens` naming the old one (handle such as `BUG-1a2b3c4d`). Use separate test attempts for the failing reproduction and the verified fix when the repo can record them.
 
 1. Read `AGENTS.md` and check `work_graph.py context-for <suspected-files> --compact` (when installed) to pull any matching past `docs/solutions/*.md` notes or gotchas before theorising. Redact secrets (`<REDACTED>`).
 2. Pin expected / actual / repro. Write them down.
