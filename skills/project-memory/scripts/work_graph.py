@@ -6,6 +6,7 @@ Usage (from product repository root):
   python3 .agents/skills/project-memory/scripts/work_graph.py analyze [--compact]
   python3 .agents/skills/project-memory/scripts/work_graph.py next [--track TRACK] [--claim --owner ID] [--json]
   python3 .agents/skills/project-memory/scripts/work_graph.py release <TASK-ID> [--owner ID]
+  python3 .agents/skills/project-memory/scripts/work_graph.py mark <TASK-ID> --status STATUS [--evidence TEXT ...]
   python3 .agents/skills/project-memory/scripts/work_graph.py context-for <PATH...> [--compact]
   python3 .agents/skills/project-memory/scripts/work_graph.py packet <TASK-ID> [--budget N] [--format markdown|json]
   python3 .agents/skills/project-memory/scripts/work_graph.py status [--format text|json] [--compact]
@@ -74,6 +75,7 @@ STUB_MARKER_RE = re.compile(
     re.I,
 )
 CLAIMS_REL = ".agents/cache/claims.json"
+BACKTICK_TOKEN_RE = re.compile(r"`([^`\n]+)`")
 
 
 def git_file_head(root: Path, rel_path: str, cache: dict[str, str | None]) -> str | None:
@@ -262,6 +264,89 @@ def load_memory_blockers(root: Path) -> tuple[dict[str, list[str]], dict[str, li
     return blocked_by, severe_bugs
 
 
+BATCH_HEADING_RE = re.compile(r"^ {0,3}(#{2,4})[ \t]+(.+?)[ \t]*#*[ \t]*$")
+BATCH_FIELD_RE = re.compile(r"^ {0,3}[-*][ \t]+\*\*(?P<label>[^*\n]+?):\*\*[ \t]*(?P<value>.*?)[ \t]*$")
+BATCH_STATUS_LINE_RE = re.compile(r"^(?P<prefix> {0,3}[-*][ \t]+\*\*Status:\*\*)[ \t]*.*$")
+BATCH_EVIDENCE_LINE_RE = re.compile(r"^(?P<prefix> {0,3}[-*][ \t]+\*\*Evidence:\*\*)[ \t]*(?P<value>.*?)[ \t]*$")
+TRACE_ID_RE = re.compile(r"(?<![A-Za-z0-9_-])((?:R|SC)-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)")
+TASK_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_-])([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)(?![A-Za-z0-9_-])")
+EMPTY_EVIDENCE_RE = re.compile(r"^(?:|n/?a\b.*|none\b.*|tbd\b.*|pending\b.*|not yet\b.*|<.*>|-+)$", re.I)
+BATCH_COVER_LABELS = ("traces to", "covers", "requirement / defect / shaped acceptance", "requirement")
+
+
+def _first_choice(value: str) -> str:
+    """Return the chosen value of a template field (`draft | ready` means the field was never filled)."""
+    val = value.replace("`", "").strip()
+    if "|" in val:
+        return ""
+    return val.split()[0].lower() if val.split() else ""
+
+
+def parse_batch_tasks(body: str, body_offset: int) -> list[dict]:
+    """Parse `## Task N — <title>` sections of a `type: task-batch` document into task records.
+
+    A section is a task only when it has a filled `- **Id:**` bullet, so the template's
+    `TASK-<AREA>-01` placeholder blocks and non-task sections are ignored.
+    """
+    lines = body.splitlines()
+    heads = [(i, m) for i, line in enumerate(lines) if (m := BATCH_HEADING_RE.match(line))]
+    out: list[dict] = []
+    for idx, (start, head) in enumerate(heads):
+        level = len(head.group(1))
+        end = len(lines)
+        for nxt_start, nxt in heads[idx + 1:]:
+            if len(nxt.group(1)) <= level:
+                end = nxt_start
+                break
+        fields: dict[str, str] = {}
+        for line in lines[start + 1:end]:
+            if BATCH_HEADING_RE.match(line):
+                break
+            fm = BATCH_FIELD_RE.match(line)
+            if fm:
+                fields.setdefault(fm.group("label").strip().lower(), fm.group("value"))
+        raw_id = fields.get("id", "").replace("`", "").strip()
+        if not raw_id or "<" in raw_id or " " in raw_id:
+            continue
+        title = head.group(2).strip()
+        title = re.sub(r"^(?:Task\s+\d+\s*[—–:-]\s*)", "", title, flags=re.I)
+        title = re.sub(r"^" + re.escape(raw_id) + r"\s*[—–:-]\s*", "", title)
+        depends_raw = fields.get("depends on", "")
+        ticked = BACKTICK_TOKEN_RE.findall(depends_raw)
+        candidates = ticked if ticked else TASK_TOKEN_RE.findall(depends_raw)
+        depends = [c.strip() for c in candidates if TASK_TOKEN_RE.fullmatch(c.strip()) and c.strip() != raw_id]
+        covers: list[str] = []
+        for label in BATCH_COVER_LABELS:
+            for cid in TRACE_ID_RE.findall(fields.get(label, "")):
+                if cid not in covers:
+                    covers.append(cid)
+        files: list[str] = []
+        for label, value in fields.items():
+            if label.startswith("likely files") or label.startswith("files to touch") or label == "files":
+                for tok in BACKTICK_TOKEN_RE.findall(value):
+                    tok = tok.strip()
+                    if tok and not tok.startswith("<") and " " not in tok and ("/" in tok or "." in tok):
+                        files.append(tok)
+        evidence_raw = fields.get("evidence", "").strip()
+        evidence = [] if EMPTY_EVIDENCE_RE.match(evidence_raw) else [evidence_raw]
+        out.append({
+            "id": raw_id,
+            "title": title or raw_id,
+            "status_raw": fields.get("status", ""),
+            "status": _first_choice(fields.get("status", "")) or "draft",
+            "priority": _first_choice(fields.get("priority", "")) or "medium",
+            "kind": _first_choice(fields.get("kind", "")) or "dev",
+            "track": _first_choice(fields.get("track", "")) or "fullstack",
+            "depends_on": depends,
+            "covers": covers,
+            "files_to_touch": files,
+            "evidence": evidence,
+            "line_start": body_offset + start,
+            "line_end": body_offset + end,
+            "body": "\n".join(lines[start:end]).strip(),
+        })
+    return out
+
 def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | None = None) -> dict:
     today = today or datetime.date.today()
     errors: list[str] = []
@@ -274,6 +359,7 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
     tasks: dict[str, dict] = {}
     by_sdlc_id: dict[str, str] = {}
     legacy_docs: list[str] = []
+    task_sections: dict[str, dict] = {}
 
     scan_roots = [root / "docs", root / "context"]
     md_files: list[Path] = []
@@ -301,6 +387,11 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
             errors.append(f"{rel}: {exc}")
             continue
         if meta is None:
+            if rel.startswith("docs/tasks/"):
+                errors.append(
+                    f"{rel}: task file has no OKF frontmatter, so work_graph.py cannot track its tasks; add "
+                    "'type: task-batch' (write-dev-tasks/references/dev-tasks-template.md) or 'type: task'"
+                )
             legacy_docs.append(rel)
             docs[rel] = {"path": rel, "meta": {}, "body": body}
             continue
@@ -419,8 +510,45 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
         entry = {"path": rel, "meta": meta, "body": body}
         docs[rel] = entry
 
+        if doc_type == "task-batch":
+            body_offset = len(text.splitlines()) - len(body.splitlines())
+            for bt in parse_batch_tasks(body, body_offset):
+                tid = bt["id"]
+                if tid in tasks:
+                    errors.append(f"{rel}: duplicate task id {tid} (already in {tasks[tid]['path']})")
+                    continue
+                if bt["status"] not in VALID_TASK_STATUS:
+                    errors.append(
+                        f"{rel}: task {tid} has invalid **Status:** {bt['status_raw']!r}; "
+                        f"expected one of {sorted(VALID_TASK_STATUS)}"
+                    )
+                if bt["priority"] not in VALID_PRIORITIES:
+                    errors.append(f"{rel}: task {tid} has invalid **Priority:** {bt['priority']!r}; expected one of {sorted(VALID_PRIORITIES)}")
+                if bt["status"] == "done" and not bt["evidence"]:
+                    errors.append(f"{rel}: task {tid} marked 'done' without an **Evidence:** entry (commit SHA + check output)")
+                tasks[tid] = {
+                    "id": tid,
+                    "path": rel,
+                    "format": "batch",
+                    "title": bt["title"],
+                    "kind": bt["kind"],
+                    "track": bt["track"],
+                    "priority": bt["priority"],
+                    "status": bt["status"],
+                    "depends_on": bt["depends_on"],
+                    "covers": bt["covers"],
+                    "files_to_touch": bt["files_to_touch"],
+                    "key_links": [],
+                    "updates": [],
+                    "evidence": bt["evidence"],
+                    "work": meta.get("x-sdlc-work", ""),
+                }
+                task_sections[tid] = {"body": bt["body"], "line_start": bt["line_start"], "line_end": bt["line_end"]}
         if doc_type == "task":
             tid = str(meta.get("x-sdlc-id") or path.stem)
+            if tid in tasks:
+                errors.append(f"{rel}: duplicate task id {tid} (already in {tasks[tid]['path']})")
+                continue
             tstatus = meta.get("x-sdlc-task-status", "draft")
             if tstatus not in VALID_TASK_STATUS:
                 errors.append(f"{rel}: invalid x-sdlc-task-status {tstatus!r}")
@@ -433,6 +561,7 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
             tasks[tid] = {
                 "id": tid,
                 "path": rel,
+                "format": "file",
                 "title": meta.get("title", tid),
                 "kind": meta.get("x-sdlc-kind", "dev"),
                 "track": meta.get("x-sdlc-track", "fullstack"),
@@ -495,6 +624,7 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
     return {
         "docs": docs,
         "tasks": tasks,
+        "task_sections": task_sections,
         "by_sdlc_id": by_sdlc_id,
         "blocked_by": dict(blocked_by),
         "severe_bugs": dict(severe_bugs),
@@ -617,6 +747,117 @@ def save_claims(root: Path, claims: dict[str, dict]) -> None:
         raise
 
 
+def _atomic_write(path: Path, content: str) -> None:
+    fd, tmp_name = tempfile.mkstemp(prefix=".wg-", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+            fh.write(content)
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _rewrite_task_file(lines: list[str], status: str, evidence: list[str]) -> list[str]:
+    end = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
+    head, rest = lines[1:end], lines[end:]
+    out: list[str] = []
+    i = 0
+    status_done = evidence_done = False
+    while i < len(head):
+        line = head[i]
+        if re.match(r"^x-sdlc-task-status:", line):
+            out.append(f'x-sdlc-task-status: "{status}"')
+            status_done = True
+            i += 1
+            continue
+        if re.match(r"^x-sdlc-evidence:", line):
+            i += 1
+            while i < len(head) and (head[i].startswith("  ") or not head[i].strip()):
+                i += 1
+            if evidence:
+                out.append("x-sdlc-evidence:")
+                out.extend(f"  - {json.dumps(item, ensure_ascii=False)}" for item in evidence)
+            else:
+                out.append("x-sdlc-evidence: []")
+            evidence_done = True
+            continue
+        out.append(line)
+        i += 1
+    if not status_done:
+        out.append(f'x-sdlc-task-status: "{status}"')
+    if not evidence_done and evidence:
+        out.append("x-sdlc-evidence:")
+        out.extend(f"  - {json.dumps(item, ensure_ascii=False)}" for item in evidence)
+    return [lines[0], *out, *rest]
+
+
+def _rewrite_batch_section(lines: list[str], start: int, end: int, status: str, new_evidence: list[str]) -> list[str]:
+    section = lines[start:end]
+    status_idx = next((i for i, l in enumerate(section) if BATCH_STATUS_LINE_RE.match(l)), None)
+    id_idx = next((i for i, l in enumerate(section) if re.match(r"^ {0,3}[-*][ \t]+\*\*Id:\*\*", l)), 0)
+    if status_idx is None:
+        indent = re.match(r"^( {0,3}[-*])", section[id_idx]).group(1) if id_idx else "-"
+        section.insert(id_idx + 1, f"{indent} **Status:** {status}")
+    else:
+        section[status_idx] = f"{BATCH_STATUS_LINE_RE.match(section[status_idx]).group('prefix')} {status}"
+    if new_evidence:
+        ev_idx = next((i for i, l in enumerate(section) if BATCH_EVIDENCE_LINE_RE.match(l)), None)
+        if ev_idx is None:
+            anchor = next((i for i, l in enumerate(section) if BATCH_STATUS_LINE_RE.match(l)), id_idx)
+            section.insert(anchor + 1, "- **Evidence:** " + "; ".join(new_evidence))
+        else:
+            m = BATCH_EVIDENCE_LINE_RE.match(section[ev_idx])
+            prior = m.group("value").strip()
+            parts = ([] if EMPTY_EVIDENCE_RE.match(prior) else [prior]) + new_evidence
+            section[ev_idx] = f"{m.group('prefix')} " + "; ".join(parts)
+    return lines[:start] + section + lines[end:]
+
+
+def mark_task(root: Path, bundle: dict, task_id: str, status: str, evidence: list[str]) -> dict:
+    """Set a task's status (and append evidence) in its file, then re-read the file to prove the write landed."""
+    if status not in VALID_TASK_STATUS:
+        raise ValueError(f"invalid status {status!r}; expected one of {sorted(VALID_TASK_STATUS)}")
+    evidence = [e.strip() for e in evidence if e and e.strip()]
+    for item in evidence:
+        if "\n" in item or "\r" in item:
+            raise ValueError("each --evidence value must fit on one line")
+    task = bundle["tasks"].get(task_id)
+    if task is None:
+        raise ValueError(f"task not found: {task_id} (run `work_graph.py validate` to see which tasks are tracked)")
+    if status == "done" and not (task["evidence"] or evidence):
+        raise ValueError(f"task {task_id} cannot be marked done without evidence; pass --evidence \"<commit SHA + check output>\"")
+    path = root / task["path"]
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f"task file is not a regular file: {task['path']}")
+    original = path.read_text(encoding="utf-8")
+    newline = "\r\n" if "\r\n" in original else "\n"
+    lines = original.splitlines()
+    if task.get("format") == "batch":
+        section = bundle["task_sections"][task_id]
+        lines = _rewrite_batch_section(lines, section["line_start"], section["line_end"], status, evidence)
+    else:
+        lines = _rewrite_task_file(lines, status, list(task["evidence"]) + [e for e in evidence if e not in task["evidence"]])
+    _atomic_write(path, newline.join(lines) + (newline if original.endswith(("\n", "\r\n")) else ""))
+    after = load_bundle(root)
+    landed = after["tasks"].get(task_id)
+    if landed is None or landed["status"] != status or any(not any(e in x for x in landed["evidence"]) for e in evidence):
+        _atomic_write(path, original)
+        raise ValueError(f"write to {task['path']} did not land for {task_id}; the file was restored unchanged")
+    task_errors = [e for e in after["errors"] if e.startswith(f"{task['path']}:") and task_id in e]
+    return {
+        "task": task_id,
+        "path": task["path"],
+        "previous_status": task["status"],
+        "status": landed["status"],
+        "evidence": landed["evidence"],
+        "verified_write": True,
+        "task_errors": task_errors,
+    }
+
 def compute_next(bundle: dict, track: str | None = None, claims: dict[str, dict] | None = None,
                  owner: str | None = None) -> dict:
     tasks = bundle["tasks"]
@@ -727,15 +968,81 @@ def release_claim(root: Path, task_id: str, owner: str | None = None) -> dict:
     return {"released": True, "task_id": task_id, "previous_owner": existing.get("owner")}
 
 
-def compute_coverage(bundle: dict) -> dict:
+TEST_DIR_NAMES = {"test", "tests", "__tests__", "spec", "specs", "e2e", "acceptance", "integration-tests", "qa"}
+TEST_FILE_RE = re.compile(
+    r"(?:^test_.+\.py$|_test\.(?:py|go|rb|exs?)$|\.(?:test|spec|e2e)\.[cm]?[jt]sx?$|_spec\.rb$"
+    r"|Tests?\.(?:java|kt|cs|swift|scala)$|\.feature$)"
+)
+TEST_CODE_EXTS = {
+    ".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".go", ".rb", ".java", ".kt", ".cs",
+    ".swift", ".rs", ".php", ".ex", ".exs", ".scala", ".feature",
+}
+TEST_SKIP_DIRS = {
+    "node_modules", "vendor", "dist", "build", "target", "coverage", "out", "venv", "__pycache__",
+}
+TEST_SCAN_FILE_LIMIT = 5000
+TEST_SCAN_BYTES_LIMIT = 512_000
+
+
+def is_test_file(rel_posix: str) -> bool:
+    parts = rel_posix.split("/")
+    name = parts[-1]
+    if TEST_FILE_RE.search(name):
+        return True
+    return Path(name).suffix in TEST_CODE_EXTS and any(p.lower() in TEST_DIR_NAMES for p in parts[:-1])
+
+
+def scan_test_references(root: Path, ids: list[str]) -> dict[str, list[str]]:
+    """Map requirement/scenario IDs to the test files whose source mentions them (e.g. `it("[R-16] ...")`)."""
+    found: dict[str, set[str]] = defaultdict(set)
+    if not ids or not root.is_dir():
+        return {}
+    alternation = "|".join(re.escape(i) for i in sorted(set(ids), key=len, reverse=True))
+    id_re = re.compile(r"(?<![A-Za-z0-9_-])(" + alternation + r")(?![A-Za-z0-9_])")
+    scanned = 0
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(
+            d for d in dirnames
+            if not d.startswith(".") and d not in TEST_SKIP_DIRS and not (Path(dirpath) / d).is_symlink()
+        )
+        rel_dir = Path(dirpath).relative_to(root)
+        if rel_dir.parts and rel_dir.parts[0] in {"docs", "context"}:
+            continue
+        for fname in sorted(filenames):
+            rel_posix = PurePosixPath(*rel_dir.parts, fname).as_posix()
+            if not is_test_file(rel_posix):
+                continue
+            fpath = Path(dirpath) / fname
+            if fpath.is_symlink() or not fpath.is_file():
+                continue
+            scanned += 1
+            if scanned > TEST_SCAN_FILE_LIMIT:
+                return {k: sorted(v) for k, v in found.items()}
+            try:
+                content = fpath.read_text(encoding="utf-8", errors="replace")[:TEST_SCAN_BYTES_LIMIT]
+            except OSError:
+                continue
+            for m in id_re.finditer(content):
+                found[m.group(1)].add(rel_posix)
+    return {k: sorted(v) for k, v in found.items()}
+
+
+def compute_coverage(bundle: dict, root: Path | None = None) -> dict:
     reqs: dict[str, str] = {}
     scenarios: dict[str, str] = {}
+    must_ids: set[str] = set()
     for rel, doc in sorted(bundle["docs"].items()):
         dtype = doc["meta"].get("type")
         if dtype in {"requirements", "feature-spec", "prd"}:
-            for rid in REQ_ID_RE.findall(doc["body"]):
+            body = doc["body"]
+            for m in REQ_ID_RE.finditer(body):
+                rid = m.group(1)
                 reqs[rid] = rel
-            for sc in SC_ID_RE.findall(doc["body"]):
+                line_end = body.find("\n", m.start())
+                row = body[m.start(): line_end if line_end != -1 else len(body)]
+                if any(cell.strip().strip("*`").lower() == "must" for cell in row.split("|")):
+                    must_ids.add(rid)
+            for sc in SC_ID_RE.findall(body):
                 scenarios[sc] = rel
     covered_by: dict[str, list[str]] = defaultdict(list)
     verified_by: dict[str, list[str]] = defaultdict(list)
@@ -748,22 +1055,28 @@ def compute_coverage(bundle: dict) -> dict:
                     verified_by[key].append(tid)
 
     all_ids = sorted(set(reqs) | set(scenarios))
+    tested_in = scan_test_references(root, all_ids) if root is not None else {}
     rows = []
     for item in all_ids:
         rows.append({
             "id": item,
             "source": reqs.get(item) or scenarios.get(item),
+            "must": item in must_ids,
             "covered_by": sorted(set(covered_by.get(item, []))),
             "verified_by": sorted(set(verified_by.get(item, []))),
+            "tested_in": tested_in.get(item, []),
         })
     return {
         "total_items": len(rows),
         "covered": sum(1 for r in rows if r["covered_by"]),
         "verified": sum(1 for r in rows if r["verified_by"]),
+        "tested": sum(1 for r in rows if r["tested_in"]),
+        "tests_scanned": root is not None,
         "uncovered": [r["id"] for r in rows if not r["covered_by"]],
+        "must_uncovered": [r["id"] for r in rows if r["must"] and not r["covered_by"]],
+        "must_untested": [r["id"] for r in rows if r["must"] and not r["tested_in"]] if root is not None else [],
         "items": rows,
     }
-
 
 def compute_impact(bundle: dict, query: str) -> dict:
     tasks = bundle["tasks"]
@@ -901,7 +1214,7 @@ def compute_analyze(root: Path, bundle: dict) -> dict:
     """Cross-artifact consistency, ambiguity linting, and goal-backward wiring verification."""
     docs = bundle["docs"]
     tasks = bundle["tasks"]
-    cov = compute_coverage(bundle)
+    cov = compute_coverage(bundle, root)
 
     # 1. Duplicate R-* / SC-* / BR-* IDs across distinct docs
     id_homes: dict[str, list[str]] = defaultdict(list)
@@ -1004,6 +1317,8 @@ def compute_analyze(root: Path, bundle: dict) -> dict:
 
     for tid, t in sorted(tasks.items()):
         enforce = t["status"] in {"in_review", "done"}
+        # Batch "Likely files" are planning guesses, so only per-task files_to_touch must exist.
+        enforce_artifacts = enforce and t.get("format") != "batch"
         for fpath in t["files_to_touch"]:
             norm = str(fpath).strip()
             if not norm or norm.startswith("<") or "*" in norm:
@@ -1011,7 +1326,7 @@ def compute_analyze(root: Path, bundle: dict) -> dict:
             abs_p = (root / norm).resolve()
             if not abs_p.is_relative_to(root.resolve()):
                 continue
-            if enforce and not abs_p.exists():
+            if enforce_artifacts and not abs_p.exists():
                 missing_artifacts.append({"task": tid, "path": norm})
             elif abs_p.is_file() and not abs_p.is_symlink() and norm not in checked_stub_files:
                 checked_stub_files.add(norm)
@@ -1048,7 +1363,8 @@ def compute_analyze(root: Path, bundle: dict) -> dict:
                 broken_key_links.append({"task": tid, "link": str(raw_link), "reason": f"{src_rel} does not import or reference {dst_rel}"})
 
     error_count = len(duplicate_ids) + len(missing_artifacts) + len(broken_key_links) + len(stub_markers)
-    warning_count = len(cov["uncovered"]) + len(orphan_tasks) + len(ambiguity_warnings) + len(prerequisite_drift)
+    warning_count = (len(cov["uncovered"]) + len(cov["must_untested"]) + len(orphan_tasks)
+                     + len(ambiguity_warnings) + len(prerequisite_drift))
     return {
         "summary": {
             "errors": error_count,
@@ -1056,6 +1372,7 @@ def compute_analyze(root: Path, bundle: dict) -> dict:
             "healthy": error_count == 0,
         },
         "uncovered_requirements": cov["uncovered"],
+        "must_untested": cov["must_untested"],
         "orphan_tasks": orphan_tasks,
         "duplicate_ids": duplicate_ids,
         "ambiguity_warnings": ambiguity_warnings[:30],
@@ -1157,7 +1474,8 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
 
     doc = bundle["docs"][task["path"]]
     meta = doc["meta"]
-    body = doc["body"].strip()
+    section = bundle.get("task_sections", {}).get(task["id"])
+    body = (section["body"] if section else doc["body"]).strip()
 
     # Extract matching requirement/scenario lines from upstream docs
     cover_tokens = set()
@@ -1321,6 +1639,7 @@ def compute_status(root: Path, bundle: dict) -> dict:
     blocker_count = sum(len(v) for v in bundle["blocked_by"].values())
     in_flight_count = sum(len(v) for v in nxt["in_flight"].values())
     done_count = sum(1 for t in bundle["tasks"].values() if t["status"] == "done")
+    cov = compute_coverage(bundle, root)
 
     if bundle["errors"]:
         recommendation = f"Fix {len(bundle['errors'])} OKF validation error(s) (`work_graph.py validate`) before proceeding."
@@ -1334,6 +1653,11 @@ def compute_status(root: Path, bundle: dict) -> dict:
         recommendation = f"Start top ready task `{top['id']}` ({top['title']}, priority={top['priority']}){split_note} via `work_graph.py packet {top['id']}`."
     elif in_flight_count:
         recommendation = f"Finish or review {in_flight_count} in-flight task(s) before starting new work."
+    elif bundle["tasks"] and done_count == len(bundle["tasks"]) and cov["must_untested"]:
+        recommendation = (
+            f"All tracked tasks are `done`, but {len(cov['must_untested'])} Must requirement(s) have no test that names them "
+            "(`work_graph.py coverage`) — tag tests with their R-/SC- IDs, then run `ready-to-merge`."
+        )
     elif bundle["tasks"] and done_count == len(bundle["tasks"]):
         recommendation = "All tracked tasks are `done` — run `ready-to-merge` / release verification."
     else:
@@ -1347,6 +1671,10 @@ def compute_status(root: Path, bundle: dict) -> dict:
         "tasks_done": done_count,
         "tasks_in_flight": in_flight_count,
         "tasks_ready": len(nxt["ready"]),
+        "requirements_total": cov["total_items"],
+        "requirements_covered": cov["covered"],
+        "requirements_tested": cov["tested"],
+        "must_untested": len(cov["must_untested"]),
         "validation_errors": len(bundle["errors"]),
         "validation_warnings": len(bundle["warnings"]),
         "stale_docs": len(bundle["stale_docs"]),
@@ -1363,6 +1691,7 @@ def render_status_text(st: dict) -> str:
     lines = [
         f"Branch: {st['branch']} | Dirty files: {st['dirty_files_count']}",
         f"Docs: {st['docs_count']} | Tasks: {st['tasks_done']}/{st['tasks_total']} done, {st['tasks_in_flight']} in-flight, {st['tasks_ready']} ready",
+        f"Coverage: {st['requirements_covered']}/{st['requirements_total']} traced to tasks, {st['requirements_tested']}/{st['requirements_total']} named in tests, {st['must_untested']} Must untested",
         f"Health: {st['validation_errors']} error(s), {st['validation_warnings']} warning(s), {st['stale_docs']} stale doc(s), {st['stale_sources']} stale source(s), {st['open_severe_bugs']} S1/S2 bug(s), {st['open_blockers']} blocker(s)",
     ]
     if st["active_claims"]:
@@ -1389,7 +1718,7 @@ def main() -> int:
     configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("validate", "analyze", "next", "release", "context-for", "packet", "status", "coverage", "impact", "view"):
+    for name in ("validate", "analyze", "next", "release", "mark", "context-for", "packet", "status", "coverage", "impact", "view"):
         p = sub.add_parser(name)
         p.add_argument("--root", type=Path, default=Path.cwd())
         if name == "validate":
@@ -1411,6 +1740,11 @@ def main() -> int:
         elif name == "release":
             p.add_argument("id", help="task ID to release from local claims")
             p.add_argument("--owner", help="optional owner verification before releasing")
+            p.add_argument("--compact", action="store_true")
+        elif name == "mark":
+            p.add_argument("id", help="task ID to update")
+            p.add_argument("--status", required=True, choices=sorted(VALID_TASK_STATUS))
+            p.add_argument("--evidence", action="append", default=[], help="one-line evidence (commit SHA + check output); repeatable")
             p.add_argument("--compact", action="store_true")
         elif name == "context-for":
             p.add_argument("paths", nargs="+", help="repo-relative file paths to match against x-sdlc-applies-to and links")
@@ -1494,6 +1828,15 @@ def main() -> int:
         print(dump(out))
         return 0
 
+    if args.cmd == "mark":
+        try:
+            out = mark_task(root, bundle, args.id, args.status, args.evidence)
+        except ValueError as exc:
+            print(f"work-graph: {exc}", file=sys.stderr)
+            return 1
+        print(dump(out))
+        return 0
+
     if args.cmd == "context-for":
         print(dump(compute_context_for(bundle, args.paths)))
         return 0
@@ -1519,7 +1862,7 @@ def main() -> int:
         return 0
 
     if args.cmd == "coverage":
-        print(dump(compute_coverage(bundle)))
+        print(dump(compute_coverage(bundle, root)))
         return 0
 
     if args.cmd == "impact":

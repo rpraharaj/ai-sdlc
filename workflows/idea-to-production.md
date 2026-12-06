@@ -46,7 +46,7 @@ If the chosen tier needs a skill that the installed preset leaves out, say so be
 3. Skill: `write-prd` (skip only for a tiny single-behavior tool that goes straight to `shape-work`)
    Agent profile: `shaper`
    Stop if: problem or yes/no success checks are invented
-4. **Human gate:** Owner / product manager confirms the PRD problem, non-goals, and success checks for this revision per `context/decision-rights.md`.
+4. **Human gate:** Owner / product manager confirms the PRD problem, non-goals, and success checks for this revision per `context/decision-rights.md`. On approval, set the approved artifacts' frontmatter `status: stable`, add a `verified` entry (who, date, revision), and add the row to the decision-rights approval home in the same change. An approval that leaves the artifact `draft` is not recorded.
 5. Skill: `write-requirements` (optional for Tier S; recommended for Tier M/L multi-role initiatives)
    Agent profile: `shaper`
    Stop if: PRD approval is missing or Must vs Should is invented
@@ -62,26 +62,27 @@ If the chosen tier needs a skill that the installed preset leaves out, say so be
 9. Skill: `write-design` (plus `write-architecture`, `record-decision`, integration contracts, living `docs/security/threat-model.md`, and `write-nfr` performance budgets for Tier L; optional for a single-slice Tier S MVP)
    Agent profile: `planner`
    Stop if: product why is still open
-10. **Human gate:** Owner / architect approves the approach, visual/data direction, and stack choice per `context/decision-rights.md`.
+10. **Human gate:** Owner / architect approves the approach, visual/data direction, and stack choice per `context/decision-rights.md`. Flip each approved artifact (requirements, `DESIGN.md`, logical model, design) to `status: stable` with a `verified` entry and an approval-home row, as in step 4.
 11. Skill: `start-project` (also offers `docs/engineering/dev-guidelines.md` for Tier M/L repos)
     Agent profile: `implementer`
     Stop if: the user has not chosen the stack
 12. Skill: `write-dev-tasks` (use `shape-work` instead when there is only one slice)
     Agent profile: `planner`
     Stop if: tasks lack yes/no acceptance checks
-13. Skill: `implement-change` (repeat per slice with `write-tests`, `verify-ui` if UI, `review-change`, and automatic `project-wiki` capability sync flipping `Planned` → `Beta / Flagged` → `Live` — or follow `deliver-slice`)
+13. Skill: `implement-change` (repeat per slice with `write-tests`, `verify-ui` if UI, `review-change`, `ready-to-merge`, and automatic `project-wiki` capability sync flipping `Planned` → `Beta / Flagged` → `Live` — or follow `deliver-slice`). Every slice ends with `doctor.py closeout` printing `clean`; new screens or rules found mid-build go back through `shape-work`'s baseline-delta check.
     Agent profile: `implementer`
     Stop if: checks are claimed passing without command output
 14. Skill: `ready-to-merge`
     Agent profile: `verifier`
-    Stop if: any required check is failed, unknown, or not run without an authorized waiver
+    Note: a release-readiness document that says "ready" must link this verdict for the same revision
+    Stop if: any required check is failed, unknown, or not run without an authorized waiver, or `work_graph.py coverage` lists Must ids in `must_uncovered` / `must_untested` without a recorded reason
 15. Skill: `setup-ci-cd` (when no CI or release path exists yet)
     Agent profile: `implementer`
     Stop if: the user has not chosen a CI provider or deployment target, or if a command would spend money
 16. Skill: `plan-rollback` (plus `ship-notes` and `write-runbook` for production services)
     Agent profile: `releaser`
     Stop if: no spoken rollback sentence exists
-17. **Human gate:** Named go-live owner signs off on the exact release revision, target environment, Ready evidence, and rollback plan per `context/decision-rights.md`.
+17. **Human gate:** Named go-live owner signs off on the exact release revision, target environment, Ready evidence, and rollback plan per `context/decision-rights.md`. Record the sign-off in the approval home and flip the release-readiness document to `status: stable` with a `verified` entry.
 18. Skill: `cut-release` (includes `project-wiki` Release Sync refreshing persona guides strictly from `Live` capabilities)
     Agent profile: `releaser`
     Stop if: go/no-go is unsigned or production execution belongs to a human
@@ -94,5 +95,6 @@ Missing stack choice, missing approval, unrun checks, weakened acceptance tests 
 
 - [ ] Governance mode and `context/*.md` are certified
 - [ ] First slice (or MVP) is implemented, tested, reviewed, and marked Ready with real command output
+- [ ] Approved artifacts are `status: stable` with `verified` entries, and every slice closed with `doctor.py closeout` clean
 - [ ] CI and release path exist (or marked `n/a` with reason for local-only tools)
 - [ ] Rollback can be stated in one spoken sentence and go-live is human-approved for the exact release revision

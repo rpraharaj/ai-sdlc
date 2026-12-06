@@ -50,7 +50,8 @@ Use [project memory](../project-memory/SKILL.md) to retrieve the work ID and acc
 2. Find the home: first existing `docs/tasks/`, `docs/dev/`, a path `AGENTS.md` names, or a sibling of the design. Name: `docs/tasks/<slug>.md`.
 3. Open [references/dev-tasks-template.md](references/dev-tasks-template.md). Copy every heading. Write `n/a — <reason>` when unused. For multi-task features or releases, complete the **Journey gap triage** table (`NOT A GAP` / `MUST-ADD` / `DEFER`) before slicing so missing API bridges, seed wiring, or UI seams are caught up front. For multi-track DAG execution, optionally create per-task OKF spec files from [references/task-item-template.md](references/task-item-template.md) (including `x-sdlc-key-links` and goal-backward `must-haves` for critical wiring), then run `python3 .agents/skills/project-memory/scripts/work_graph.py validate`, `work_graph.py analyze --compact` (pre-execution cross-artifact consistency check for uncovered requirements, orphan tasks, duplicate IDs, and vague acceptance criteria), and `next`.
 4. Each task: one kind, one priority (`high | medium | low`), one next skill, yes/no acceptance, real likely files or “could not find”, and traces to applicable requirement ids and design slice (or shaped-work id for a small change), qualified by artifact path and revision. No drive-by world refactor inside a feature task. **Complexity / Split Gate:** if a task touches 6+ likely files, spans 2+ subsystems/tracks, or modifies a God Node from `scan_repo.py impact` with mixed risks, split it into smaller independently shippable slices before coding.
-5. Order is dependency-real (expand before readers). Parallel only with no shared contract. **Mid-flight re-scoping:** when an earlier task pivots from plan, run `work_graph.py impact <TASK-ID> --compact` and update only affected `draft`/`ready` downstream tasks — **never rewrite `done` tasks** (add a new follow-up task if completed work must change).
+5. **Tracked format (required):** the batch file uses `type: task-batch` OKF frontmatter with a valid `status` (`draft | review | stable | deprecated | archived`), and every task is a `## Task N — <title>` section with `- **Id:**`, `- **Priority:**`, `- **Status:**` (`draft | ready | in_progress | in_review | changes_requested | blocked | done`), `- **Traces to:**` (R-/SC- ids), and `- **Evidence:**` bullets exactly as the template shows. Do not invent other frontmatter (`kind:`, `okf:`, `status: active`) or drop frontmatter on later slices: `work_graph.py` reads these fields, and anything else makes the work graph, coverage, and `next` silently empty. Before handoff, `work_graph.py validate` must exit 0 and `work_graph.py status` must list the new tasks.
+6. Order is dependency-real (expand before readers). Parallel only with no shared contract. **Mid-flight re-scoping:** when an earlier task pivots from plan, run `work_graph.py impact <TASK-ID> --compact` and update only affected `draft`/`ready` downstream tasks — **never rewrite `done` tasks** (add a new follow-up task if completed work must change).
 
 ## Output
 
@@ -64,6 +65,8 @@ Use [project memory](../project-memory/SKILL.md) to retrieve the work ID and acc
 - [ ] Batch done would fail today
 - [ ] Count is as small as the risks require
 - [ ] Applicable Must coverage is complete across the batch, or gaps block handoff; approvals match the source revisions
+- [ ] `work_graph.py validate` exits 0 and `work_graph.py coverage` shows no untraced Must ids (or each gap is recorded as out of this release)
+- [ ] Status changes later go through `work_graph.py mark <TASK-ID> --status done --evidence "<sha>: <check output>"`, not hand edits
 
 ## Done
 

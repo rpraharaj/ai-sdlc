@@ -49,6 +49,7 @@ Choose the mode matching the project's lifecycle stage (and keep `docs/wiki/` up
 1. **Seed Mode (New / Greenfield Repo — at `setup-context` or `write-prd`):**
    - Create `docs/wiki/index.md` from [references/wiki-index-template.md](references/wiki-index-template.md) and `docs/wiki/capabilities/_index.md` from [references/capability-index-template.md](references/capability-index-template.md).
    - Mark planned capabilities **`Planned`** — never describe unbuilt features as working today.
+   - Leave persona guides and capability pages that do not exist yet as plain backticked paths, never as Markdown links; `work_graph.py validate` fails on links to missing files. Turn a path into a link in the same change that creates the page.
    - Link `docs/wiki/index.md` from `docs/index.md` (when present).
 
 2. **Bootstrap Mode (Existing / Brownfield Repo — "Day-1 Spine + Touch-to-Document"):**
@@ -59,7 +60,7 @@ Choose the mode matching the project's lifecycle stage (and keep `docs/wiki/` up
 
 3. **Automatic Sync Mode (Ongoing Feature Changes, Flag Rollouts, Reverts & Deprecations):**
    - Run `python3 .agents/skills/project-memory/scripts/work_graph.py validate --compact` to detect any `docs/wiki/**` page listed in `stale_sources` (catches both uncommitted edits and non-AI teammate commits!).
-   - **Normal feature / behavior / `BR-*` change:** automatically create or update the affected `docs/wiki/capabilities/<slug>.md` (flows, Mermaid diagram, `BR-*` rules, `sources[].revision`), and update `capabilities/_index.md` (`Planned` → `Beta / Flagged (<flag>)` → `Live`) in the **same PR**.
+   - **Normal feature / behavior / `BR-*` change:** automatically create or update the affected `docs/wiki/capabilities/<slug>.md` (flows, Mermaid diagram, `BR-*` rules, `sources[].revision`), and update `capabilities/_index.md` (`Planned` → `Beta / Flagged (<flag>)` → `Live`) in the **same PR**. At the end of each slice, `doctor.py closeout` reports `WIKI_NOT_SYNCED` while tasks are done but every capability is still `Planned`.
    - **Pure internal refactor / dependency bump (zero user-facing or `BR-*` change):** skip prose churn; only update `sources[].path` if a referenced file moved or was renamed.
    - **Emergency P0 / production hotfix:** never block the outage fix on wiki prose — ship the fix and automatically capture a lightweight `project-memory` `issue` (`category: "tech_debt"`, `summary: "Sync docs/wiki/capabilities/<slug>.md for hotfix <sha>"`) so the next `resume` session catches up immediately.
    - **Rollback / `revert-change`:** revert or flip the affected capability status back from `Live` to `Planned` / `Rolled Back` so the wiki never claims reverted features exist.

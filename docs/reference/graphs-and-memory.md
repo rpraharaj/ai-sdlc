@@ -121,17 +121,19 @@ python3 .agents/skills/project-memory/scripts/memory.py log --kind decisions --o
 1. **Tamper detection:** `read_records` recomputes every record's SHA-256 content ID on load; any hand-edited or tampered record fails `check` immediately.
 2. **Workspace fingerprinting (`stale_evidence`):** Local `test-run` records bind to a digest of `HEAD` + every tracked/non-ignored working-tree file. The instant a file changes (or a branch is squash-merged), earlier test runs automatically transition from `pass` to `stale` and appear in `stale_evidence`.
 3. **Point-in-time retrieval (`--hops`, `--active-only`):** `context` and `graph` traverse `--hops N` around the query seed and support `--active-only` to prune `superseded` decisions from the active view while retaining full history in records.
-4. **PII guard:** `capture` rejects summaries and `next_step` values containing email addresses or phone numbers.
-5. **Shared bug, issue, question & blocker contract (aligned with `work_graph.py`):**
+4. **PII guard:** `capture` rejects summaries, `next_step`, and `evidence` values containing email addresses or phone numbers (10–15 digits written as `+<country>...` or `(555) 555-0100`-style; dates, versions, SHAs, and test counts are not flagged). The error names the field and shows a masked snippet; pass `capture --redact` to mask matches instead of rejecting. Unsupported fields are named in the error along with the fields that kind accepts.
+5. **Append-only sources:** a record whose `source` is a local file stores the file's size and hash. When a later edit only appends to that file (for example a new row in `context/decision-rights.md`), the record reports `source_status: "appended"` instead of `stale`; any rewrite of earlier content still reports `stale`.
+6. **Shared bug, issue, question & blocker contract (aligned with `work_graph.py`):**
    - `issue` records may declare `severity` (`S1`–`S4`), `category` (`bug | issue | blocker | tech_debt`), and `blocks: [<ref>]`.
    - All open issues appear in `open_issues` (and bugs in `open_bugs`); open `S1`/`S2` issues and blockers appear in `open_severe_bugs` and `open_blockers` and block `ready-to-merge`, `cut-release`, and `work_graph.py validate` (`done` tasks).
    - A `fix` with `status: "verified"` **requires** `fix_commit` (7–64 hex SHA) plus `regression_test` (or a `verifies` link).
    - Only a `verified` `fix` or a `review` record listing the issue ID in `resolves` clears an open blocker or `S1`/`S2` bug — enforced identically in both `memory.py` and `work_graph.py`.
-   - `answer` (or `review`) records close open `question` records via `resolves: ["event:..."]`; `checkpoint` records carry optional `status` (`in_progress | blocked | ready_for_review | handoff`) and `next_step` cues.
-6. **Confirmed micro-skills (`lesson`):**
+   - `answer` (or `review`) records close open `question` records via `resolves: ["event:..."]`; `checkpoint` records carry optional `status` (`in_progress | blocked | ready_for_review | handoff`), `next_step` cues, and an `evidence` list (commit SHAs, check outputs); `implementation` records may carry `evidence` too.
+7. **Confirmed micro-skills (`lesson`):**
    - Agents capture concise 1-line repo gotchas or failed approaches (`kind: "lesson"`, `topic`, `summary`).
    - `memory.py lessons --promotable` surfaces lessons confirmed across **3 or more distinct work IDs** for human review into `AGENTS.md`.
    - Any later `lesson` listing `contradicts: ["event:..."]` automatically retires the outdated lesson.
+   - A lesson that changes how code is written (a test-isolation rule, a bundling boundary, a runtime workaround) is promoted the same day into `docs/solutions/<slug>.md` (`type: solution`, with `x-sdlc-applies-to` globs) and, when it is a standing rule, into `docs/engineering/dev-guidelines.md`; `work_graph.py packet` and `context-for` then feed it to every later task that touches those paths.
 
 Full command syntax: [`skills/project-memory/references/record-template.md`](../../skills/project-memory/references/record-template.md).
 
@@ -141,7 +143,7 @@ Full command syntax: [`skills/project-memory/references/record-template.md`](../
 
 Location in an installed product repo: `.agents/skills/project-memory/scripts/work_graph.py`
 
-Parses OKF v0.3 YAML frontmatter across `docs/**` and `context/*.md` (stdlib-only parser, no `pyyaml`) and cross-checks `.agents/knowledge/records/`:
+Parses OKF v0.3 YAML frontmatter across `docs/**` and `context/*.md` (stdlib-only parser, no `pyyaml`) and cross-checks `.agents/knowledge/records/`. Tasks come from two formats: one task per file (`type: task`, `x-sdlc-task-status`, ...) and batch files (`type: task-batch`) whose `## Task N — <title>` sections carry `- **Id:**`, `- **Priority:**`, `- **Status:**`, `- **Depends on:**`, `- **Traces to:**`, and `- **Evidence:**` bullets. A file under `docs/tasks/` without frontmatter, an invalid batch status or priority, a duplicate task ID, or a `done` task with empty evidence is a validation error, so task files can never be silently ignored.
 
 - **`validate [--strict-okf] [--compact]`:** enforces valid OKF `type` (including `wiki` and `solution`) and `status` (including `archived`, skipping `README.md`), checks `sources[].path` and `x-sdlc-updates` targets, warns in `stale_sources` on Git and working-tree drift, warns on expired `stale_after` dates, rejects `status: stable` without human `verified` attestation or with `TBD`/`<placeholder>` text, rejects `x-sdlc-task-status: done` without `x-sdlc-evidence` or with open `S1`/`S2` bugs/blockers, detects `x-sdlc-depends-on` cycles, and checks local Markdown links. Documents without OKF frontmatter are warnings, not errors; when more than five lack it (normal in a repo whose docs predate the pack) they collapse into one summary warning with a `docs_without_frontmatter` count, and `--strict-okf` lists and fails on each one.
 - **`analyze [--compact]`:** cross-artifact consistency and goal-backward verification — catches duplicate `R-*`/`SC-*`/`BR-*` IDs, uncovered requirements, orphan tasks, unquantified weasel words in requirements/acceptance criteria, prerequisite status drift, missing required artifacts on `done`/`in_review` tasks, broken `x-sdlc-key-links` wiring, and unfinished stub markers (respecting explicit `shortcut:` comments).
@@ -149,7 +151,8 @@ Parses OKF v0.3 YAML frontmatter across `docs/**` and `context/*.md` (stdlib-onl
 - **`context-for <PATH...> [--compact]`:** matches repo-relative paths against `x-sdlc-applies-to` globs and document links to return only the relevant path-scoped guidelines, specs, wiki pages, and past `docs/solutions/*.md` notes.
 - **`packet <TASK-ID> [--budget 2048] [--format markdown|json]`:** assembles a self-contained, token-budgeted Fresh-Context Execution Packet fusing the task spec, upstream requirement lines, path-scoped docs/solutions, focused `scan_repo.py map`, and active `memory.py context` so fresh sessions or delegated subagents start at 0% context rot.
 - **`status [--format text|json] [--compact]`:** unified *"Where am I & what's next?"* view fusing branch/dirty state, validation health, blockers/bugs, active claims, top ready tasks, and the next recommended action.
-- **`coverage [--compact]`:** maps `R-` requirements and `SC-` scenarios in `docs/` to covering and evidence-verified tasks.
+- **`coverage [--compact]`:** maps `R-` requirements and `SC-` scenarios in `docs/` to covering tasks (`covered_by`), evidence-verified tasks (`verified_by`), and test files that name the ID (`tested_in`, scanned from common test paths such as `tests/`, `*.test.*`, `*_test.*`, `test_*.py`). Requirement rows marked `Must` are listed in `must_uncovered` (no task) and `must_untested` (no test names the ID).
+- **`mark <TASK-ID> --status S [--evidence TEXT ...]`:** updates one task's status (and evidence) in place for both formats, refuses `done` without evidence, writes atomically, and re-reads the file to verify the change.
 - **`impact <ID> [--compact]`:** performs transitive multi-hop BFS across OKF `sources:` (`PRD → Requirements → Design → Contracts/UI → Tasks`), `R-`/`SC-` coverage, and `x-sdlc-depends-on` for any `x-sdlc-id`, work ID, or path.
 - **`view --format mermaid`:** renders a color-coded Mermaid task DAG on demand.
 

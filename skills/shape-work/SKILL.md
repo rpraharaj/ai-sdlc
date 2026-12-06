@@ -54,7 +54,8 @@ Use [project memory](../project-memory/SKILL.md) to recover the work ID, decisio
 2. Decide the kind (table above). Ask at most a few **blocking** questions. Non-blocking go in the doc.
 3. Large ambiguous **change**: decision pass — frontier questions with recommended answers; wait; do not invent lookup-able facts.
 4. Write the document from [references/shaped-work-template.md](references/shaped-work-template.md). Every acceptance check is yes/no. No “works well.” For brownfield changes to an existing capability, fill the **Delta specification** (`ADDED` / `MODIFIED` / `REMOVED`) and set `x-sdlc-updates` to the canonical doc/wiki paths that must sync when the slice ships. Include **Goal-backward must-haves** (`truths`, `artifacts`, `key_links`) when the slice wires multiple modules together. **Complexity / Split Gate:** if the slice touches 6+ files, spans 2+ subsystems, or modifies a God Node with mixed risks, split it into smaller shippable slices (or route to `write-dev-tasks`) before coding.
-5. Save a file only if the user asked or the repo already keeps shapes (`docs/tasks/`). Otherwise print it.
+5. **Baseline-delta check:** if the slice adds or changes a screen, navigation entry, route, or business rule (`BR-*`) that is not already in the approved requirements, spec, or mockup, it is a scope change, not just a task. Fill `x-sdlc-updates` with the requirements/spec/wiki paths that must change, and either update the mockup or write `Mockup: n/a — <reason>`. Give new behavior real R-/SC- ids (next free number in the requirements file) so coverage can track it; ask the owner to approve the delta before implementation.
+6. Save a file only if the user asked or the repo already keeps shapes (`docs/tasks/`). Otherwise print it. A saved shape keeps the template's OKF frontmatter; when it lives under `docs/tasks/`, it also needs `type: task-batch` (or `type: task`) and task bullets so `work_graph.py` tracks it.
 
 ## Output
 
@@ -67,6 +68,7 @@ Use [project memory](../project-memory/SKILL.md) to recover the work ID, decisio
 - [ ] At least one acceptance check would fail today (change/defect)
 - [ ] First slice is smaller than the whole goal when there is more than one risk
 - [ ] Likely files are real paths or you say you could not find them
+- [ ] New screens, nav, routes, or `BR-*` rules carry `x-sdlc-updates`, new R-/SC- ids, and a mockup update or `n/a — <reason>`
 
 ## Done
 

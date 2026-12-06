@@ -40,7 +40,7 @@ No “you are a senior architect with 20 years…”.
 
 | Profile | Mode | MCP / CLI kinds | Used by | Must not |
 | --- | --- | --- | --- | --- |
-| `explore` | read-only (+ read-only search/repo scanners like `scan_repo.py` without `--write-cache` and `doctor.py check` if the host allows) | docs, git (read) | everyone | edit files or write caches |
+| `explore` | read-only (+ read-only search/repo scanners like `scan_repo.py` without `--write-cache`, `doctor.py check`, and `doctor.py closeout` if the host allows) | docs, git (read) | everyone | edit files or write caches |
 | `planner` | write-docs + read/search; managed `AGENTS.md` map, certified `context/*.md`, `context/resources.yaml`, `docs/index.md`, `baseline-evaluation.md`, `pack-doctor` doc/pack repairs, and `project-memory` baseline records allowed | docs, git (read) | architect, tech lead (plans, onboarding, specs) | implement product code |
 | `shaper` | write-docs + read/search | docs, git (read), tracker (read) | PM, BA | change product code |
 | `implementer` | write-code + execute | docs, git, CI (read), browser (verify) | UI + backend | merge; prod deploy |

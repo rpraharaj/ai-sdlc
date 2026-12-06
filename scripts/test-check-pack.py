@@ -653,11 +653,13 @@ class PackChecks(unittest.TestCase):
         self.assertEqual((product / "AGENTS.md").read_text(encoding="utf-8"), "Existing team rules\n")
 
     def test_gitignore_gets_cache_line_once_and_keeps_line_endings(self) -> None:
+        extra = ".DS_Store{nl}Thumbs.db{nl}.env*.local{nl}"
         cases = {
-            "crlf": (b"node_modules/\r\n", b"node_modules/\r\n.agents/cache/\r\n"),
-            "no-final-newline": (b"dist", b"dist\n.agents/cache/\n"),
-            "already-ignored": (b"/.agents/cache\n", b"/.agents/cache\n"),
-            "absent": (None, b".agents/cache/\n"),
+            "crlf": (b"node_modules/\r\n", ("node_modules/\r\n.agents/cache/\r\n" + extra.format(nl="\r\n")).encode()),
+            "no-final-newline": (b"dist", ("dist\n.agents/cache/\n" + extra.format(nl="\n")).encode()),
+            "already-ignored": (b"/.agents/cache\n.DS_Store\nThumbs.db\n.env*\n", b"/.agents/cache\n.DS_Store\nThumbs.db\n.env*\n"),
+            "partly-ignored": (b"/.agents/cache\n", ("/.agents/cache\n" + extra.format(nl="\n")).encode()),
+            "absent": (None, (".agents/cache/\n" + extra.format(nl="\n")).encode()),
         }
         for name, (before, after) in cases.items():
             with self.subTest(name):

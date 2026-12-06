@@ -48,7 +48,7 @@ Use [project memory](../project-memory/SKILL.md) to retrieve the work ID and acc
 3. Smallest set that would have failed before the change: happy, edge, error if the change handles failure.
 4. Do not add tautologies, private-method tests, or “does not throw” only. Expected values are independent literals or spec examples. Mock only external I/O boundaries, never internal helpers or the standard library; mocking 3+ dependencies in one unit test is a red flag that the seam is wrong or the unit is doing too much. Skip unit tests for trivial getters/setters, pure pass-through wrappers, and static config objects. Reject **vacuously true** runs: confirm the runner actually executed >0 real test cases/assertions (not an empty filter or zero-match glob).
 5. Put tests next to existing ones of the same kind. Run the focused file **before** the fix/feature to record RED failure proof, then after to prove GREEN, then run repo **Test** if known. Keep output.
-6. Record each behavior/test's source as artifact path + requirement/defect id and revision, or the named shaped-work acceptance check. List uncovered applicable Must items as gaps; do not invent ids. Test authorship needs `implementer`; a `verifier` runs existing tests and writes reports only.
+6. **Put the requirement id in the test name or tag** (for example `it("[R-16] rejects a split that does not sum to the total")`, `def test_r16_split_must_sum()`, or `@pytest.mark.req("SC-03")`). Test-case ids of your own (`TC-xx`) may sit next to it but never replace it: `work_graph.py coverage` scans test files for R-/SC- ids, and a test that names only `TC-xx` counts as untested. Record each behavior/test's source as artifact path + requirement/defect id and revision, or the named shaped-work acceptance check. List uncovered applicable Must items as gaps; do not invent ids. Test authorship needs `implementer`; a `verifier` runs existing tests and writes reports only.
 
 ### Anti-rationalization guard
 
@@ -71,6 +71,7 @@ Use [project memory](../project-memory/SKILL.md) to retrieve the work ID and acc
 - [ ] Command output recorded including RED-before-GREEN failure proof (or explicit `n/a` reason for characterization tests)
 - [ ] No new framework
 - [ ] Tests trace to the named requirement, defect, or shaped-work acceptance; coverage gaps are explicit
+- [ ] Each test that proves a requirement names its R-/SC- id, and `work_graph.py coverage` lists it under `tested_in`
 
 ## Done
 

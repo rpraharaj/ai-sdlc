@@ -158,5 +158,13 @@
     "expected_skill": "cut-release",
     "acceptable_alternatives": ["plan-rollback"],
     "forbidden_skills": ["implement-change", "shape-idea"]
+  },
+  {
+    "id": "trigger-project-memory-resume",
+    "preset": "minimal",
+    "prompt": "Where were we? Catch me up on what was built, open bugs, and the next step for this project.",
+    "expected_skill": "project-memory",
+    "acceptable_alternatives": ["write-status"],
+    "forbidden_skills": ["implement-change", "start-project"]
   }
 ]

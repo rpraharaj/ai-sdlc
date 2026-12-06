@@ -5,6 +5,7 @@ Usage (from product repository root):
   python3 .agents/skills/pack-doctor/scripts/doctor.py check [--root PATH] [--compact]
   python3 .agents/skills/pack-doctor/scripts/doctor.py heal [--root PATH] [--apply] [--compact]
   python3 .agents/skills/pack-doctor/scripts/doctor.py triage --error "TEXT" [--root PATH] [--compact]
+  python3 .agents/skills/pack-doctor/scripts/doctor.py closeout [--root PATH] [--commits N] [--compact]
 """
 
 from __future__ import annotations
@@ -1207,6 +1208,166 @@ def run_all_checks(root: Path) -> tuple[dict, list[Path], list[tuple[Path, str]]
     return report, corrupt_cache, ephemeral_symlinks, missing_records_dir
 
 
+CLOSEOUT_COMMIT_WINDOW = 3
+WIKI_LIVE_RE = re.compile(r"\|\s*`?(?:Live|Beta[^|`]*)`?\s*\|")
+WIKI_PLANNED_RE = re.compile(r"\|\s*`?Planned`?\s*\|")
+
+
+def _run_helper_json(root: Path, script: Path, args: list[str]) -> dict | None:
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(script), *args],
+            cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    try:
+        data = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _commits_since(root: Path, iso_time: str | None) -> int | None:
+    args = ["rev-list", "--count", "HEAD"] if not iso_time else ["rev-list", "--count", f"--since={iso_time}", "HEAD"]
+    proc = run_git(root, *args)
+    if proc is None or proc.returncode != 0:
+        return None
+    try:
+        return int(proc.stdout.strip())
+    except ValueError:
+        return None
+
+
+def _commits_after_path(root: Path, rel: str) -> int | None:
+    last = run_git(root, "log", "-n", "1", "--format=%H", "--", rel)
+    if last is None or last.returncode != 0 or not last.stdout.strip():
+        return None
+    proc = run_git(root, "rev-list", "--count", f"{last.stdout.strip()}..HEAD")
+    if proc is None or proc.returncode != 0:
+        return None
+    try:
+        return int(proc.stdout.strip())
+    except ValueError:
+        return None
+
+
+def _memory_records(root: Path) -> list[dict]:
+    records = []
+    records_dir = root / ".agents/knowledge/records"
+    if not records_dir.is_dir():
+        return records
+    for jf in sorted(records_dir.glob("*.json")):
+        if jf.is_symlink():
+            continue
+        try:
+            obj = json.loads(jf.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        if isinstance(obj, dict) and isinstance(obj.get("data"), dict):
+            records.append(obj)
+    return records
+
+
+def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW) -> dict:
+    """List the end-of-slice bookkeeping that is still missing, so one command replaces remembering many rules."""
+    items: list[dict[str, str]] = []
+    notes: list[dict[str, str]] = []
+
+    def item(cid: str, summary: str, action: str) -> None:
+        items.append({"id": cid, "summary": summary, "action": action})
+
+    wg = root / ".agents/skills/project-memory/scripts/work_graph.py"
+    tasks: dict = {}
+    if wg.is_file():
+        val = _run_helper_json(root, wg, ["validate", "--json"])
+        if val and val.get("errors"):
+            item("TASKS_INVALID", f"`work_graph.py validate` reports {len(val['errors'])} error(s): {'; '.join(val['errors'][:3])}",
+                 "Fix each error (task files need `type: task-batch` or `type: task`; done tasks need evidence) and re-run `work_graph.py validate`.")
+        view = _run_helper_json(root, wg, ["view", "--format", "json"])
+        tasks = (view or {}).get("tasks") or {}
+        cov = _run_helper_json(root, wg, ["coverage", "--compact"])
+        if cov and cov.get("total_items"):
+            if cov.get("must_uncovered"):
+                item("MUST_NOT_TRACED", f"{len(cov['must_uncovered'])} Must requirement(s) are not traced by any task: {', '.join(cov['must_uncovered'][:8])}.",
+                     "Add the IDs to a task's **Traces to:** (or `x-sdlc-covers`), or record why they are out of this release.")
+            if cov.get("must_untested"):
+                item("MUST_NOT_TESTED", f"{len(cov['must_untested'])} Must requirement(s) are not named in any test: {', '.join(cov['must_untested'][:8])}.",
+                     "Put the R-/SC- ID in the test name or tag that proves it (for example `it(\"[R-16] ...\")`), then re-run `work_graph.py coverage`.")
+        if tasks and not cov:
+            notes.append({"id": "COVERAGE_UNAVAILABLE", "summary": "`work_graph.py coverage` did not return JSON."})
+    done = [tid for tid, t in tasks.items() if t.get("status") == "done"]
+
+    records = _memory_records(root)
+    if (root / ".agents/skills/project-memory/scripts/memory.py").is_file():
+        latest = max((r.get("at", "") for r in records), default="")
+        behind = _commits_since(root, latest or None)
+        if behind is not None and behind >= window:
+            since = f"since the last project-memory record ({latest[:16]})" if latest else "and project memory has no records"
+            item("MEMORY_STALE", f"{behind} commit(s) {since}.",
+                 "Capture a `checkpoint` (status + next_step + evidence) and an `implementation` record for the finished work with `memory.py capture -`.")
+        verified_recent = False
+        recent = run_git(root, "rev-list", f"-n{max(window, 1)}", "HEAD")
+        recent_heads = set(recent.stdout.split()) if recent is not None and recent.returncode == 0 else set()
+        for rec in records:
+            if rec["data"].get("kind") in {"review", "test-run", "release"} and (rec.get("snapshot") or {}).get("head") in recent_heads:
+                verified_recent = True
+                break
+        if done and not verified_recent:
+            item("NO_READY_EVIDENCE", f"{len(done)} task(s) are done but no `review` or `test-run` record exists for the last {window} commit(s).",
+                 "Run `review-change` and `ready-to-merge` for the slice, then record the verdict (`memory.py test ...` or a `review` record).")
+
+    lessons = [r for r in records if r["data"].get("kind") == "lesson"]
+    solutions_dir = root / "docs/solutions"
+    if lessons and not (solutions_dir.is_dir() and any(solutions_dir.glob("*.md"))):
+        notes.append({"id": "LESSONS_NOT_PROMOTED", "summary": f"{len(lessons)} lesson record(s) exist but `docs/solutions/` has no notes; promote lessons that change how code is written (and add standing rules to `docs/engineering/dev-guidelines.md`)."})
+
+    wiki_index = root / "docs/wiki/capabilities/_index.md"
+    if wiki_index.is_file() and done:
+        text = wiki_index.read_text(encoding="utf-8", errors="ignore")
+        if WIKI_PLANNED_RE.search(text) and not WIKI_LIVE_RE.search(text):
+            item("WIKI_NOT_SYNCED", f"{len(done)} task(s) are done but every capability in `docs/wiki/capabilities/_index.md` is still `Planned`.",
+                 "Run `project-wiki` to flip shipped capabilities to `Live` (or `Beta / Flagged`) and write their capability pages.")
+
+    findings: list[dict[str, str]] = []
+    check_agents_and_toolchain(root, findings, [])
+    check_context(root, findings)
+    for f in findings:
+        if f["id"] == "AGENTS_UNKNOWN_CMD":
+            item(f["id"], f["summary"], "Record the observed commands in `AGENTS.md` `## This repo` (one per line) and mirror them into `context/definition-of-done.md`.")
+        elif f["id"] == "CONTEXT_TEMPLATE_PLACEHOLDERS":
+            item(f["id"], f["summary"], "Replace the template placeholders with this repo's real values (definition-of-done gets the same commands as `AGENTS.md`).")
+
+    agents_file = root / "AGENTS.md"
+    if agents_file.is_file() and done:
+        agents_text = agents_file.read_text(encoding="utf-8", errors="ignore")
+        guarded = re.search(r"\*\*Guarded acceptance tests:\*\*\s*(.+)", agents_text)
+        if guarded and "(none)" in guarded.group(1):
+            notes.append({"id": "NO_GUARDED_TESTS", "summary": "`Guarded acceptance tests:` is `(none)`, so `acceptance_guard.py` protects nothing; ask the owner which test globs to guard."})
+
+    docs_dir = root / "docs"
+    if docs_dir.is_dir():
+        for md in sorted(docs_dir.rglob("*.md")):
+            try:
+                head = md.read_text(encoding="utf-8", errors="ignore")[:600]
+            except OSError:
+                continue
+            if not re.search(r"^type:\s*\"?evaluation\"?\s*$", head, re.M):
+                continue
+            rel = md.relative_to(root).as_posix()
+            behind = _commits_after_path(root, rel)
+            if behind is not None and behind >= window:
+                item("EVALUATION_LOG_STALE", f"`{rel}` (type: evaluation) was last updated {behind} commit(s) ago.",
+                     "Update its run-log rows and findings for the steps finished since then.")
+
+    return {
+        "root": root.as_posix(),
+        "status": "clean" if not items else "needs_closeout",
+        "window_commits": window,
+        "items": items,
+        "notes": notes,
+    }
+
 def classify_error(error_text: str) -> dict[str, str]:
     low = error_text.lower()
     if "acceptance_guard" in low or "guarded acceptance" in low:
@@ -1285,6 +1446,11 @@ def main() -> int:
     p_heal.add_argument("--apply", action="store_true", help="apply Tier 0 ephemeral fixes (dry-run without this flag)")
     p_heal.add_argument("--compact", action="store_true")
 
+    p_close = sub.add_parser("closeout", help="list end-of-slice bookkeeping still missing (tasks, coverage, memory, wiki, Ready evidence)")
+    p_close.add_argument("--root", type=Path, default=Path.cwd())
+    p_close.add_argument("--commits", type=int, default=CLOSEOUT_COMMIT_WINDOW, help="commit window before memory/logs count as stale (default: 3)")
+    p_close.add_argument("--compact", action="store_true")
+
     p_triage = sub.add_parser("triage", help="run check and classify an error signature")
     p_triage.add_argument("--error", required=True, help="error message or failure excerpt")
     p_triage.add_argument("--root", type=Path, default=Path.cwd())
@@ -1341,6 +1507,14 @@ def main() -> int:
         }
         print(dump(out, args.compact))
         return 0
+
+    if args.cmd == "closeout":
+        if args.commits < 1:
+            print("pack-doctor: --commits must be at least 1", file=sys.stderr)
+            return 2
+        out = run_closeout(root, window=args.commits)
+        print(dump(out, args.compact))
+        return 0 if out["status"] == "clean" else 1
 
     if args.cmd == "triage":
         report, _, _, _ = run_all_checks(root)

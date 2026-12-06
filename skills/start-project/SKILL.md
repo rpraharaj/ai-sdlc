@@ -41,12 +41,13 @@ If the stack is not decided yet, **do not silently pick one**. First confirm the
 Carry the idea or task's work ID into the new checkout. After scaffolding, use [project memory](../project-memory/SKILL.md) to capture the scaffold paths, link the brief, and bring forward any decisions that were recorded before the repo existed.
 
 1. Check `context/resources.yaml` (`package_registries` and `stack_boundaries`) before running any package-manager command. Never pull from public registries when `public_allowed: no`, and respect any pinned enterprise runtime/framework versions. When no pinned version is mandated, choose the **latest actively maintained stable/LTS versions** with lowest known vulnerability footprint and pin via lockfile.
-2. Prefer the official init for the confirmed toolchain and package manager. Run the ecosystem's vulnerability audit command (e.g., `npm audit`, `pip-audit`, `govulncheck`, `cargo audit`) if available, and record the confirmed stack, `license_policy`, and `audit_command` in `context/resources.yaml` (`stack_boundaries`).
+2. Prefer the official init for the confirmed toolchain and package manager. Run the ecosystem's vulnerability audit command (e.g., `npm audit`, `pip-audit`, `govulncheck`, `cargo audit`) if available; the scaffold must end with **zero critical or high advisories** (upgrade, or record a waiver with the advisory id), and record the confirmed stack, `license_policy`, and `audit_command` in `context/resources.yaml` (`stack_boundaries`).
 3. One entry point that runs. One test that fails if the entry is broken, in that toolchain’s runner.
 4. Add Install / Run / Test to the root `README` using commands you actually ran. Preserve existing project information.
-5. If `AGENTS.md` exists, fill its `## This repo` command fields from observed commands, respecting any managed block. Keep existing rules, context and skill pointers, and approval gates. Flag conflicting commands for the owner. Use `../explore-codebase/references/agents-template.md` only to create a missing `AGENTS.md`. Mark inapplicable checks `n/a` with a reason and unknown checks `(unknown)`.
-6. For multi-slice or full-stack projects (Tier M/L), offer to create `docs/engineering/dev-guidelines.md` from [references/dev-guidelines-template.md](references/dev-guidelines-template.md) capturing the stack's module boundaries, backend/API conventions, modern web/frontend guidance (Core Web Vitals, a11y, state, XSS/CSP), and testing rules — then link it from `docs/index.md` and `AGENTS.md`.
-7. Load `engineering-bar`. Climb Minimum path. No extra CI unless asked. No secrets.
+5. If `AGENTS.md` exists, fill its `## This repo` command fields from observed commands, respecting any managed block. **Fill every field on its own line** (Install, Run, Test, Lint, Typecheck, Build): do not fold lint or typecheck into the Test line while leaving their own field `(unknown)`. Keep existing rules, context and skill pointers, and approval gates. Flag conflicting commands for the owner. Use `../explore-codebase/references/agents-template.md` only to create a missing `AGENTS.md`. Mark inapplicable checks `n/a` with a reason and unknown checks `(unknown)`. Mirror the same commands into `context/definition-of-done.md` (replace its template placeholders) and ask the owner which test globs to list under `Guarded acceptance tests:` (or record `(none)` as their choice). Run `python3 .agents/skills/pack-doctor/scripts/doctor.py check` until `AGENTS_UNKNOWN_CMD` and `CONTEXT_TEMPLATE_PLACEHOLDERS` are gone.
+6. **Scaffold vs design baseline:** if `DESIGN.md` or a design system already names a styling approach, component library, or tokens, check that the scaffold actually installs and wires it (for example the CSS framework named in `DESIGN.md`). A mismatch is a blocking finding, not a later fix. Add `.DS_Store`, editor folders, local env files (`.env*.local`), and tool caches the stack creates (for example `.wrangler/`) to `.gitignore`.
+7. For multi-slice or full-stack projects (Tier M/L), create by default (or record the owner's decline in `docs/decisions/` or project memory) `docs/engineering/dev-guidelines.md` from [references/dev-guidelines-template.md](references/dev-guidelines-template.md) capturing the stack's module boundaries, backend/API conventions, modern web/frontend guidance (Core Web Vitals, a11y, state, XSS/CSP), and testing rules — then link it from `docs/index.md` and `AGENTS.md`.
+8. Load `engineering-bar`. Climb Minimum path. No extra CI unless asked. No secrets.
 
 ## Output
 
@@ -59,6 +60,9 @@ Carry the idea or task's work ID into the new checkout. After scaffolding, use [
 - [ ] Stack is user-named
 - [ ] Existing `AGENTS.md` rules and product context are preserved
 - [ ] Test command was run or marked unverified
+- [ ] Every `AGENTS.md` command field is filled on its own line, mirrored in `context/definition-of-done.md`, and `doctor.py check` shows no `AGENTS_UNKNOWN_CMD`
+- [ ] Dependency audit shows zero critical/high advisories or a recorded waiver
+- [ ] Scaffold matches the styling/component approach in `DESIGN.md` when one exists
 - [ ] No extra dependencies you were not asked for
 - [ ] No secrets committed
 

@@ -20,6 +20,8 @@ x-sdlc-work: "<work-or-issue-id>"
 - Work-graph & OKF (`work_graph.py validate`): pass | fail | n/a (<reason>)
 - Project memory blockers & `S1`/`S2` bugs (`memory.py check`): clear | blocked (<ids>) | n/a
 - Pack doctor (`doctor.py check`): ok | needs_attention | blocked | n/a
+- Slice close-out (`doctor.py closeout`): clean | needs_closeout (<item ids>) | n/a
+- Must coverage (`work_graph.py coverage`): traced <covered>/<total>, tested <tested>/<total>; untraced Must: <ids or none>; untested Must: <ids or none>
 - Engineering bar: pass | fails… | waivers…
 - Acceptance criteria: pass | fail | n/a
 - Dispatched passes: <security-pass / performance / production-pass / data-change / verify-ui / none>

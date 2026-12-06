@@ -557,6 +557,61 @@ class DoctorTests(unittest.TestCase):
             self.assertIn(fid, by_id, rep_bad)
             self.assertEqual(by_id[fid]["tier"], "tier2")
 
+    def install_memory_helpers(self) -> None:
+        scripts = self.repo / ".agents/skills/project-memory/scripts"
+        scripts.mkdir(parents=True)
+        for helper in WORK_GRAPH.parent.glob("*.py"):
+            shutil.copy2(helper, scripts / helper.name)
+
+    def test_closeout_lists_missing_bookkeeping_then_clears(self) -> None:
+        self.install_memory_helpers()
+        (self.repo / "docs/requirements").mkdir(parents=True)
+        (self.repo / "docs/tasks").mkdir(parents=True)
+        (self.repo / "docs/requirements/app.md").write_text(
+            "---\ntype: requirements\ntitle: \"App\"\ndescription: \"Reqs.\"\nstatus: draft\n---\n\n"
+            "| Id | Statement | Priority |\n| --- | --- | --- |\n| R-1 | Save a note | Must |\n",
+            encoding="utf-8",
+        )
+        batch = self.repo / "docs/tasks/slice1.md"
+        batch.write_text(
+            "---\ntype: task-batch\ntitle: \"Slice 1\"\ndescription: \"Tasks.\"\nstatus: review\n---\n\n"
+            "## Task 1 — Notes\n\n- **Id:** `TASK-APP-01`\n- **Priority:** high\n- **Status:** done\n"
+            "- **Traces to:** R-1\n- **Evidence:**\n",
+            encoding="utf-8",
+        )
+        for n in range(3):
+            (self.repo / "app.py").write_text(f"print({n})\n", encoding="utf-8")
+            self.git("add", ".")
+            self.git("commit", "-m", f"Slice work {n}")
+
+        code, report = self.run_doctor("closeout")
+        self.assertEqual(code, 1, report)
+        self.assertEqual(report["status"], "needs_closeout")
+        ids = {i["id"] for i in report["items"]}
+        self.assertTrue({"TASKS_INVALID", "MUST_NOT_TESTED", "MEMORY_STALE", "NO_READY_EVIDENCE"} <= ids, report)
+        self.assertNotIn("MUST_NOT_TRACED", ids)
+
+        batch.write_text(batch.read_text(encoding="utf-8").replace("- **Evidence:**\n", "- **Evidence:** commit abc1234; tests 3/3 pass\n"), encoding="utf-8")
+        (self.repo / "tests").mkdir()
+        (self.repo / "tests/test_notes.py").write_text("def test_r1_saves_note():\n    \"\"\"[R-1]\"\"\"\n", encoding="utf-8")
+        self.git("add", ".")
+        self.git("commit", "-m", "Close out slice 1")
+        for record in (
+            {"kind": "checkpoint", "work": "work:app", "summary": "Slice 1 closed", "status": "ready_for_review",
+             "next_step": "Start slice 2", "evidence": ["tests 3/3 pass"]},
+            {"kind": "review", "work": "work:app", "summary": "ready-to-merge: Ready for slice 1"},
+        ):
+            proc = subprocess.run(
+                [sys.executable, str(self.repo / ".agents/skills/project-memory/scripts/memory.py"), "capture", "-"],
+                cwd=self.repo, input=json.dumps(record), capture_output=True, text=True, timeout=20, env=FIXTURE_ENV,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+        code, report = self.run_doctor("closeout")
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["status"], "clean")
+        self.assertEqual(report["items"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

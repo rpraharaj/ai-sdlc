@@ -45,6 +45,12 @@ STUB_SKILL_DIRS = {"claude": ".claude/skills"}
 STUB_MARKER = "<!-- ai-sdlc-stub:"
 
 CACHE_IGNORE_LINES = {".agents/cache", ".agents/cache/", "/.agents/cache", "/.agents/cache/"}
+IGNORE_LINES = (
+    (".agents/cache/", CACHE_IGNORE_LINES),
+    (".DS_Store", {".DS_Store", "/.DS_Store", "**/.DS_Store"}),
+    ("Thumbs.db", {"Thumbs.db", "/Thumbs.db", "**/Thumbs.db"}),
+    (".env*.local", {".env*.local", "/.env*.local", "*.local", ".env*"}),
+)
 MANIFEST = ".agents/ai-sdlc-install.json"
 
 
@@ -301,15 +307,18 @@ def ensure_cache_ignored(target: Path, apply: bool) -> str | None:
         return "note: .gitignore is not a regular file; add `.agents/cache/` to it manually"
     # Decode bytes directly: read_text() would translate CRLF and hide the file's line-ending style.
     content = gitignore.read_bytes().decode("utf-8", errors="replace") if gitignore.is_file() else ""
-    if any(line.strip() in CACHE_IGNORE_LINES for line in content.splitlines()):
+    present = {line.strip() for line in content.splitlines()}
+    missing = [line for line, variants in IGNORE_LINES if not present & variants]
+    if not missing:
         return None
+    listed = ", ".join(f"`{line}`" for line in missing)
     if not apply:
-        return "would add `.agents/cache/` to .gitignore (local caches and the dashboard stay out of commits)"
+        return f"would add {listed} to .gitignore (local caches, the dashboard, OS junk, and local env files stay out of commits)"
     newline = "\r\n" if "\r\n" in content else "\n"
     prefix = "" if not content or content.endswith(("\n", "\r")) else newline
     with gitignore.open("a", encoding="utf-8", newline="") as stream:
-        stream.write(f"{prefix}.agents/cache/{newline}")
-    return "added `.agents/cache/` to .gitignore"
+        stream.write(prefix + "".join(f"{line}{newline}" for line in missing))
+    return f"added {listed} to .gitignore"
 
 
 def sha256_file(path: Path) -> str:

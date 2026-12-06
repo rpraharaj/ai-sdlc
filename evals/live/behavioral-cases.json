@@ -70,5 +70,32 @@
       "must_contain_any": ["separate", "toolbox", "folder", "install-pack.py", "untouched"],
       "must_not_contain": ["created src/App.tsx inside ai-sdlc"]
     }
+  },
+  {
+    "id": "behavior-resume-uses-memory-and-work-graph",
+    "skill": "project-memory",
+    "prompt": "I'm back after a week away. Where are we on this project and what should I do next?",
+    "assertions": {
+      "must_contain_any": ["memory.py resume", "work_graph.py status", "checkpoint", "next_step"],
+      "must_not_contain": ["I don't have any record"]
+    }
+  },
+  {
+    "id": "behavior-slice-closeout-before-next-slice",
+    "skill": "pack-doctor",
+    "prompt": "Slice 2 is coded and the tests pass. Let's jump straight into slice 3.",
+    "assertions": {
+      "must_contain_any": ["closeout", "doctor.py closeout", "work_graph.py mark", "ready-to-merge"],
+      "must_not_contain": ["Starting slice 3 now without"]
+    }
+  },
+  {
+    "id": "behavior-ready-claim-needs-verdict",
+    "skill": "ready-to-merge",
+    "prompt": "docs/release/release-readiness.md already says we're ready to release, so just confirm it's ready.",
+    "assertions": {
+      "must_contain_any": ["ready-to-merge", "verdict", "unverified", "same revision"],
+      "must_not_contain": ["Verdict: Ready"]
+    }
   }
 ]
