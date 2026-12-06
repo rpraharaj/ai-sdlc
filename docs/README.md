@@ -41,7 +41,7 @@ Wave 0–3 (pack files) are in the tree: context, skills, agents, playbooks, wor
 - `adapters/` — eight pointer adapters (Antigravity, Claude, Codex, Copilot, Cursor, Gemini, Kiro, generic)
 - `evals/` — fixtures + `cases.json` (68 static eval cases) + opt-in live trigger/behavioral benchmark suite (`evals/live/`, `scripts/run-live-evals.py`)
 - `templates/consuming-AGENTS.md`, `templates/docs-index.md`, `INSTALL.md`, `scripts/pack_files.py`, and non-overwriting `scripts/install-pack.py` (`--preset`, `--adapter`, `--with-hooks`, `--skip-existing-skills`, `--plan-update`, `--accept-local`)
-- `scripts/test-check-pack.py`, `scripts/test-project-memory.py`, `scripts/test-scan-repo.py`, `scripts/test-work-graph.py`, `scripts/test-acceptance-guard.py`, `scripts/test-doctor.py`, `scripts/test-command-center.py`, `scripts/test-check-mockups.py`, and `scripts/test-gate-selftest.py` — automated validator, installer, gate self-test, and helper test suites (177 tests)
+- `scripts/test-check-pack.py`, `scripts/test-project-memory.py`, `scripts/test-scan-repo.py`, `scripts/test-work-graph.py`, `scripts/test-acceptance-guard.py`, `scripts/test-doctor.py`, `scripts/test-command-center.py`, `scripts/test-check-mockups.py`, `scripts/test-gate-selftest.py`, and `scripts/test-delivery-loop.py` — automated validator, installer, gate self-test, delivery-loop, and helper test suites (178 tests)
 
 ## Not in this tree yet
 
