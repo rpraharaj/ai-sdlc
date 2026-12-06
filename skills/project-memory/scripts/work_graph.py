@@ -244,14 +244,20 @@ def posix_rel(path: Path, root: Path) -> str:
     return PurePosixPath(*path.relative_to(root).parts).as_posix()
 
 
-def load_memory_blockers(root: Path) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
-    """Read open blockers and open S1/S2 severe bugs from .agents/knowledge/records/ if present."""
+SEVERE_CLOSURE_RESOLUTIONS = frozenset({"wont_fix", "duplicate", "not_reproducible", "accepted_risk"})
+
+
+def task_target(ref: str) -> str:
+    """Map a typed task reference (`task:TASK-1`) to the bare ID tasks are keyed by; other refs pass through."""
+    return ref[5:] if isinstance(ref, str) and ref.startswith("task:") else ref
+
+
+def load_memory_records(root: Path) -> list[dict]:
+    """Read project-memory records leniently (structure only) so an older or newer helper's records still load."""
     store = root / ".agents/knowledge/records"
-    blocked_by: dict[str, list[str]] = defaultdict(list)
-    severe_bugs: dict[str, list[str]] = defaultdict(list)
+    records: list[dict] = []
     if not store.is_dir():
-        return blocked_by, severe_bugs
-    records = []
+        return records
     for path in sorted(store.glob("*.json")):
         if path.is_symlink() or not path.is_file():
             continue
@@ -261,34 +267,57 @@ def load_memory_blockers(root: Path) -> tuple[dict[str, list[str]], dict[str, li
                 records.append(rec)
         except (OSError, json.JSONDecodeError):
             continue
+    return records
+
+
+def load_memory_blockers(
+    root: Path, records: list[dict] | None = None,
+) -> tuple[dict[str, list[str]], dict[str, list[str]], dict[str, list[str]]]:
+    """Read open blockers, open S1/S2 bugs, and S1/S2 bugs closed without a labelled reason, keyed by target.
+
+    Targets are task IDs (a `task:` prefix is stripped so `task:TASK-1` gates `TASK-1`) or other work references.
+    """
+    if records is None:
+        records = load_memory_records(root)
+    blocked_by: dict[str, list[str]] = defaultdict(list)
+    severe_bugs: dict[str, list[str]] = defaultdict(list)
+    unlabelled: dict[str, list[str]] = defaultdict(list)
     resolved_ids = set()
+    labelled_ids = set()
     for rec in records:
         data = rec["data"]
-        if data.get("kind") == "review" or (data.get("kind") == "fix" and data.get("status") == "verified"):
+        kind = data.get("kind")
+        verified_fix = kind == "fix" and data.get("status") == "verified"
+        if kind == "review" or verified_fix:
             for target in data.get("resolves", []) or []:
                 resolved_ids.add(target)
-        if data.get("kind") == "decision" and data.get("status") == "accepted":
+                if verified_fix or data.get("resolution") in SEVERE_CLOSURE_RESOLUTIONS:
+                    labelled_ids.add(target)
+        if kind == "decision" and data.get("status") == "accepted":
             for sup in data.get("supersedes", []) or []:
                 resolved_ids.add(sup)
     for rec in records:
         rid = rec.get("id", "")
-        if rid in resolved_ids:
-            continue
         data = rec["data"]
         if data.get("kind") != "issue":
             continue
+        severe = data.get("severity") in {"S1", "S2"}
+        targets = {task_target(data.get("work", ""))} | {task_target(b) for b in data.get("blocks", []) or []}
+        for link in data.get("links", []) or []:
+            if isinstance(link, dict):
+                targets.add(task_target(link.get("to", "")))
+        targets.discard("")
+        if rid in resolved_ids:
+            if severe and rid not in labelled_ids:
+                for t in targets:
+                    unlabelled[t].append(rid)
+            continue
         for target in data.get("blocks", []) or []:
-            blocked_by[target].append(rid)
-        sev = data.get("severity")
-        if sev in {"S1", "S2"}:
-            targets = {data.get("work", "")} | set(data.get("blocks", []) or [])
-            for link in data.get("links", []) or []:
-                if isinstance(link, dict):
-                    targets.add(link.get("to", ""))
+            blocked_by[task_target(target)].append(rid)
+        if severe:
             for t in targets:
-                if t:
-                    severe_bugs[t].append(rid)
-    return blocked_by, severe_bugs
+                severe_bugs[t].append(rid)
+    return blocked_by, severe_bugs, unlabelled
 
 
 BATCH_HEADING_RE = re.compile(r"^ {0,3}(#{2,4})[ \t]+(.+?)[ \t]*#*[ \t]*$")
@@ -827,7 +856,7 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
             msg = f"{uniq[0]}: withdrawn ID {eid} is reused (withdrawn IDs must never be reused; withdrawn in {', '.join(whomes)})"
             (errors if is_strict else warnings).append(msg)
 
-    # Parse open decisions (`D-<AREA>-N`) tables across docs and cross-check project-memory questions/answers
+    # Parse open decisions (`D-<AREA>-N`) tables across docs and cross-check project-memory decisions/questions
     open_decisions: dict[str, dict] = {}
     resolved_decisions: set[str] = set()
     for rel, doc in sorted(docs.items()):
@@ -842,29 +871,33 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                 open_decisions.pop(did, None)
             elif did not in resolved_decisions:
                 open_decisions[did] = {"id": did, "source": rel, "status": "open"}
-    # Also inspect .agents/knowledge/records for unresolved `question` records mentioning D-* IDs
-    mem_store = root / ".agents/knowledge/records"
-    if mem_store.is_dir():
-        mem_recs = []
-        for mp in sorted(mem_store.glob("*.json")):
-            if mp.is_symlink() or not mp.is_file():
-                continue
-            try:
-                rec = json.loads(mp.read_text(encoding="utf-8"))
-                if isinstance(rec, dict) and isinstance(rec.get("data"), dict):
-                    mem_recs.append(rec)
-            except (OSError, json.JSONDecodeError):
-                continue
+    mem_recs = load_memory_records(root)
+    decision_drift: list[dict] = []
+    if mem_recs:
         answered_ids = set()
+        # Decisions whose topic is a `D-*` ID: the newest accepted record resolves it; a newer proposal reopens it.
+        topic_latest: dict[str, dict] = {}
+        topic_accepted: set[str] = set()
         for rec in mem_recs:
             rdata = rec["data"]
             if rdata.get("kind") in {"answer", "review", "decision"}:
                 for target in (rdata.get("resolves") or []):
                     answered_ids.add(target)
-                if rdata.get("kind") == "decision" and rdata.get("status") == "accepted":
-                    for did in DECISION_TOKEN_RE.findall(str(rdata.get("summary", ""))):
-                        if did not in open_decisions:
-                            resolved_decisions.add(did)
+            if rdata.get("kind") != "decision":
+                continue
+            status = rdata.get("status")
+            if status == "accepted":
+                for did in DECISION_TOKEN_RE.findall(str(rdata.get("summary", ""))):
+                    if did not in open_decisions:
+                        resolved_decisions.add(did)
+            topic = str(rdata.get("topic", ""))
+            if status in {"proposed", "accepted"} and DECISION_TOKEN_RE.fullmatch(topic):
+                rank = (str(rec.get("at", "")), 1 if status == "accepted" else 0)
+                if status == "accepted":
+                    topic_accepted.add(topic)
+                current = topic_latest.get(topic)
+                if current is None or rank > current["rank"]:
+                    topic_latest[topic] = {"rank": rank, "status": status, "id": rec.get("id", "")}
         for rec in mem_recs:
             rid = rec.get("id", "")
             rdata = rec["data"]
@@ -877,6 +910,22 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                         resolved_decisions.add(did)
                 elif did not in resolved_decisions:
                     open_decisions.setdefault(did, {"id": did, "source": f"memory:{rid}", "status": "open"})
+        for did, latest in sorted(topic_latest.items()):
+            if latest["status"] == "accepted":
+                table = open_decisions.get(did)
+                if table and not table["source"].startswith("memory:"):
+                    decision_drift.append({"id": did, "source": table["source"], "record": latest["id"]})
+                open_decisions.pop(did, None)
+                resolved_decisions.add(did)
+            elif did in topic_accepted:
+                resolved_decisions.discard(did)
+                open_decisions[did] = {"id": did, "source": f"memory:{latest['id']}", "status": "reopened"}
+            elif did not in resolved_decisions:
+                open_decisions.setdefault(did, {"id": did, "source": f"memory:{latest['id']}", "status": "open"})
+    for drift in decision_drift:
+        msg = (f"{drift['source']}: decision {drift['id']} is accepted in project memory ({drift['record']}) but still "
+               f"open in this spec table; mark the row accepted")
+        (errors if strict or doc_strict.get(drift["source"], False) else warnings).append(msg)
 
     # Collect threat IDs (TM-*, T-*) from threat-model documents and validate task x-sdlc-threats links
     known_threats: dict[str, str] = {}
@@ -895,7 +944,7 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                 (errors if t_strict else warnings).append(msg)
 
     # Validate task DAG edges, cycles, QA-required gates, and project-memory blockers
-    blocked_by, severe_bugs = load_memory_blockers(root)
+    blocked_by, severe_bugs, unlabelled_closures = load_memory_blockers(root, mem_recs)
     qa_gate_for: dict[str, list[str]] = defaultdict(list)
     for tid, t in sorted(tasks.items()):
         if t["kind"] in {"qa", "gate"} and t["status"] == "done":
@@ -917,6 +966,14 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
             if severe_bugs.get(tid) or (t["work"] and severe_bugs.get(t["work"])):
                 bugs = sorted(set(severe_bugs.get(tid, [])) | set(severe_bugs.get(t["work"], [])))
                 errors.append(f"{t['path']}: task {tid} cannot be 'done' while open S1/S2 bugs exist: {bugs}")
+            closed = sorted(set(unlabelled_closures.get(tid, [])) | set(unlabelled_closures.get(t["work"], []) if t["work"] else set()))
+            if closed:
+                if t_strict:
+                    errors.append(f"{t['path']}: task {tid} cannot be 'done' while open S1/S2 bugs exist: {closed} "
+                                  f"(closed by a review without a resolution)")
+                else:
+                    warnings.append(f"{t['path']}: S1/S2 bug(s) {closed} on task {tid} were closed by a review without "
+                                    f"a resolution (wont_fix, duplicate, not_reproducible, or accepted_risk with a source)")
             if t.get("qa_required") and t["kind"] not in {"qa", "gate"}:
                 has_qa = bool(qa_gate_for.get(tid) or (t["work"] and qa_gate_for.get(t["work"])))
                 if not has_qa:
@@ -965,6 +1022,8 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
         "resolved_decisions": sorted(resolved_decisions),
         "known_threats": known_threats,
         "severe_bugs": dict(severe_bugs),
+        "unlabelled_severe_closures": sorted({rid for ids in unlabelled_closures.values() for rid in ids}),
+        "decision_drift": decision_drift,
         "stale_docs": stale_docs,
         "stale_sources": stale_sources,
         "docs_without_frontmatter": len(legacy_docs),
@@ -2166,7 +2225,7 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
             try:
                 mem_data = json.loads(mem_raw)
                 memory_summary = {
-                    "open_blockers": mem_data.get("open_blockers", [])[:5],
+                    "open_blockers": dict(list((mem_data.get("open_blockers") or {}).items())[:5]),
                     "open_severe_bugs": mem_data.get("open_severe_bugs", [])[:5],
                     "decision_conflicts": mem_data.get("decision_conflicts", {}),
                     "stale_evidence": mem_data.get("stale_evidence", [])[:5],
@@ -2192,6 +2251,12 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
     landmines: list[str] = list(task.get("landmines") or [])
     for sol in solution_excerpts:
         landmines.append(f"{sol['title']} ({sol['path']})")
+    task_blockers = sorted(set(bundle.get("blocked_by", {}).get(task_id, [])))
+    task_severe = sorted(set(bundle.get("severe_bugs", {}).get(task_id, [])))
+    if task_blockers:
+        landmines.append(f"{len(task_blockers)} open blocker(s) on {task_id} in project memory: {', '.join(task_blockers[:3])}")
+    if task_severe:
+        landmines.append(f"{len(task_severe)} open S1/S2 bug(s) on {task_id} in project memory: {', '.join(task_severe[:3])}")
     if memory_summary:
         if memory_summary.get("open_blockers"):
             landmines.append(f"{len(memory_summary['open_blockers'])} open blocker(s) in project memory")
@@ -2320,8 +2385,8 @@ def compute_status(root: Path, bundle: dict) -> dict:
     except (OSError, subprocess.SubprocessError):
         branch = ""
 
-    severe_bug_count = sum(len(v) for v in bundle["severe_bugs"].values())
-    blocker_count = sum(len(v) for v in bundle["blocked_by"].values())
+    severe_bug_count = len({rid for ids in bundle["severe_bugs"].values() for rid in ids})
+    blocker_count = len({rid for ids in bundle["blocked_by"].values() for rid in ids})
     in_flight_count = sum(len(v) for v in nxt["in_flight"].values())
     done_count = sum(1 for t in bundle["tasks"].values() if t["status"] == "done")
     withdrawn_count = sum(1 for t in bundle["tasks"].values() if t["status"] == "withdrawn")
@@ -2494,6 +2559,8 @@ def main() -> int:
             "stale_docs": bundle["stale_docs"],
             "stale_sources": bundle["stale_sources"],
             "docs_without_frontmatter": bundle["docs_without_frontmatter"],
+            "decision_drift": bundle["decision_drift"],
+            "unlabelled_severe_closures": bundle["unlabelled_severe_closures"],
             "warnings": bundle["warnings"],
             "errors": bundle["errors"],
         }

@@ -1263,14 +1263,24 @@ def _run_helper_json(root: Path, script: Path, args: list[str]) -> dict | None:
 
 
 def _commits_since(root: Path, iso_time: str | None) -> int | None:
-    args = ["rev-list", "--count", "HEAD"] if not iso_time else ["rev-list", "--count", f"--since={iso_time}", "HEAD"]
-    proc = run_git(root, *args)
-    if proc is None or proc.returncode != 0:
-        return None
+    if not iso_time:
+        proc = run_git(root, "rev-list", "--count", "HEAD")
+        if proc is None or proc.returncode != 0:
+            return None
+        try:
+            return int(proc.stdout.strip())
+        except ValueError:
+            return None
     try:
-        return int(proc.stdout.strip())
+        cutoff = datetime.datetime.fromisoformat(iso_time).timestamp()
     except ValueError:
         return None
+    # `rev-list --since` works in whole seconds and includes the boundary, so commits made earlier in the same second
+    # as the record would count as newer; compare commit timestamps strictly after the record instead.
+    proc = run_git(root, "log", "--format=%ct", f"--since={int(cutoff)}", "HEAD")
+    if proc is None or proc.returncode != 0:
+        return None
+    return sum(1 for line in proc.stdout.split() if line.isdigit() and int(line) > cutoff)
 
 
 def _commits_after_path(root: Path, rel: str) -> int | None:
@@ -1388,6 +1398,28 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
                 item("SPEC_STATUS_DRIFT", summary, action)
             else:
                 notes.append({"id": "SPEC_STATUS_DRIFT", "summary": summary})
+
+    # DECISION_SPEC_DRIFT / SEVERE_CLOSURE_UNLABELLED: project memory and specs disagree, or a severe bug lacks a closure reason
+    if val:
+        drift = val.get("decision_drift") or []
+        if drift:
+            summary = ("Decision(s) accepted in project memory but still open in a spec table: "
+                       + ", ".join(f"{d['id']} ({d['source']})" for d in drift[:5]) + ".")
+            action = "Mark each row accepted in its `## Open decisions` table so the spec and memory agree."
+            if strict:
+                item("DECISION_SPEC_DRIFT", summary, action)
+            else:
+                notes.append({"id": "DECISION_SPEC_DRIFT", "summary": summary})
+        unlabelled = val.get("unlabelled_severe_closures") or []
+        if unlabelled:
+            summary = (f"{len(unlabelled)} S1/S2 bug(s) were closed by a review without a resolution: "
+                       + ", ".join(unlabelled[:5]) + ".")
+            action = ("Record a verified `fix`, or a `review` with `resolution` (wont_fix, duplicate, not_reproducible, "
+                      "accepted_risk) and a `source` naming the human decision.")
+            if strict:
+                item("SEVERE_CLOSURE_UNLABELLED", summary, action)
+            else:
+                notes.append({"id": "SEVERE_CLOSURE_UNLABELLED", "summary": summary})
 
     # TRACE_WARNINGS: two-way traceability mismatches or duplicate/reused-withdrawn ID warnings
     trace_msgs: list[str] = []
