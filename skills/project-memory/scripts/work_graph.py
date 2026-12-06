@@ -67,6 +67,9 @@ SC_ID_RE = re.compile(r"@(SC-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)\b")
 TC_TABLE_ID_RE = re.compile(r"^ {0,3}\|\s*(?:~~)?`?(TC-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)`?(?:~~)?\s*\|", re.M)
 TC_TAG_ID_RE = re.compile(r"@(TC-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)\b")
 BR_ID_RE = re.compile(r"^ {0,3}\|\s*(?:~~)?`?(BR-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)`?(?:~~)?\s*\|", re.M)
+DECISION_ID_TABLE_RE = re.compile(r"^ {0,3}\|\s*`?(D-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)`?\s*\|", re.M)
+DECISION_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_-])(D-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)(?![A-Za-z0-9_-])")
+RESOLVED_DECISION_CELLS = frozenset({"resolved", "accepted", "decided", "closed", "done", "withdrawn"})
 WITHDRAWN_HEADING_RE = re.compile(r"^ {0,3}#{2,4}\s+.*withdrawn\b", re.I)
 OUTLINE_HEADING_RE = re.compile(r"^ {0,3}#{2,4}\s+.*outline\b", re.I)
 DEFERRED_HEADING_RE = re.compile(r"^ {0,3}#{2,4}\s+.*deferred\b", re.I)
@@ -453,6 +456,17 @@ def parse_batch_tasks(body: str, body_offset: int) -> list[dict]:
                         files.append(tok)
         evidence_raw = fields.get("evidence", "").strip()
         evidence = [] if EMPTY_EVIDENCE_RE.match(evidence_raw) else [evidence_raw]
+        blocked_decisions = sorted(set(DECISION_TOKEN_RE.findall(fields.get("blocked by", ""))))
+        phase = fields.get("phase", "").replace("`", "").strip()
+        if phase.startswith("<") or phase.lower() in {"none", "n/a"}:
+            phase = ""
+        qa_req_raw = _first_choice(fields.get("qa required", ""))
+        qa_required = qa_req_raw in {"true", "yes", "required"}
+        read_first = [tok.strip() for tok in BACKTICK_TOKEN_RE.findall(fields.get("read first", "")) if tok.strip() and not tok.strip().startswith("<")]
+        verify_raw = (fields.get("verify", "") or fields.get("prove", "")).strip()
+        verify = [] if (not verify_raw or EMPTY_EVIDENCE_RE.match(verify_raw)) else [verify_raw]
+        landmines_raw = fields.get("landmines", "").strip()
+        landmines = [] if (not landmines_raw or EMPTY_EVIDENCE_RE.match(landmines_raw)) else [landmines_raw]
         out.append({
             "id": raw_id,
             "title": title or raw_id,
@@ -461,6 +475,12 @@ def parse_batch_tasks(body: str, body_offset: int) -> list[dict]:
             "priority": _first_choice(fields.get("priority", "")) or "medium",
             "kind": _first_choice(fields.get("kind", "")) or "dev",
             "track": _first_choice(fields.get("track", "")) or "fullstack",
+            "phase": phase,
+            "qa_required": qa_required,
+            "blocked_by_decisions": blocked_decisions,
+            "read_first": read_first,
+            "verify": verify,
+            "landmines": landmines,
             "depends_on": depends,
             "covers": covers,
             "files_to_touch": files,
@@ -659,6 +679,12 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                     "track": bt["track"],
                     "priority": bt["priority"],
                     "status": bt["status"],
+                    "phase": bt["phase"],
+                    "qa_required": bt["qa_required"],
+                    "blocked_by_decisions": bt["blocked_by_decisions"],
+                    "read_first": bt["read_first"],
+                    "verify": bt["verify"],
+                    "landmines": bt["landmines"],
                     "depends_on": bt["depends_on"],
                     "covers": bt["covers"],
                     "files_to_touch": bt["files_to_touch"],
@@ -682,6 +708,40 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
             evidence = meta.get("x-sdlc-evidence") or []
             if tstatus == "done" and (not isinstance(evidence, list) or not evidence):
                 errors.append(f"{rel}: task {tid} marked 'done' without x-sdlc-evidence")
+            blocked_raw = meta.get("x-sdlc-blocked-by") or []
+            if isinstance(blocked_raw, str):
+                blocked_raw = [blocked_raw]
+            body_blocked = []
+            for bl in body.splitlines():
+                bm = BATCH_FIELD_RE.match(bl)
+                if bm and bm.group("label").strip().lower() == "blocked by":
+                    body_blocked.extend(DECISION_TOKEN_RE.findall(bm.group("value")))
+            blocked_decisions = sorted(set(
+                d for item in list(blocked_raw) + body_blocked
+                for d in DECISION_TOKEN_RE.findall(str(item))
+            ))
+            tphase = str(meta.get("x-sdlc-phase") or "").strip()
+            tqa_req = bool(meta.get("x-sdlc-qa-required") is True)
+            tread_first = list(meta.get("x-sdlc-read-first") or []) if isinstance(meta.get("x-sdlc-read-first"), list) else []
+            tverify = list(meta.get("x-sdlc-verify") or []) if isinstance(meta.get("x-sdlc-verify"), list) else []
+            tlandmines = list(meta.get("x-sdlc-landmines") or []) if isinstance(meta.get("x-sdlc-landmines"), list) else []
+            for bline in strip_code_and_comments(body).splitlines():
+                fm_b = BATCH_FIELD_RE.match(bline)
+                if not fm_b:
+                    continue
+                fkey = fm_b.group(1).strip().lower()
+                fval = fm_b.group(2).strip()
+                if fkey == "read first":
+                    for tok in BACKTICK_TOKEN_RE.findall(fval):
+                        if tok.strip() and not tok.strip().startswith("<") and tok.strip() not in tread_first:
+                            tread_first.append(tok.strip())
+                elif fkey in {"verify", "prove"}:
+                    cleaned = fval.strip("`").strip()
+                    if cleaned and not EMPTY_EVIDENCE_RE.match(cleaned) and cleaned not in tverify:
+                        tverify.append(cleaned)
+                elif fkey == "landmines":
+                    if fval and not EMPTY_EVIDENCE_RE.match(fval) and fval not in tlandmines:
+                        tlandmines.append(fval)
             tasks[tid] = {
                 "id": tid,
                 "path": rel,
@@ -691,6 +751,12 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                 "track": meta.get("x-sdlc-track", "fullstack"),
                 "priority": tpriority,
                 "status": tstatus,
+                "phase": tphase,
+                "qa_required": tqa_req,
+                "blocked_by_decisions": blocked_decisions,
+                "read_first": tread_first,
+                "verify": tverify,
+                "landmines": tlandmines,
                 "depends_on": list(meta.get("x-sdlc-depends-on") or []),
                 "covers": list(meta.get("x-sdlc-covers") or []),
                 "files_to_touch": list(meta.get("x-sdlc-files-to-touch") or []),
@@ -742,8 +808,66 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
             msg = f"{uniq[0]}: withdrawn ID {eid} is reused (withdrawn IDs must never be reused; withdrawn in {', '.join(whomes)})"
             (errors if is_strict else warnings).append(msg)
 
-    # Validate task DAG edges, cycles, and project-memory blockers
+    # Parse open decisions (`D-<AREA>-N`) tables across docs and cross-check project-memory questions/answers
+    open_decisions: dict[str, dict] = {}
+    resolved_decisions: set[str] = set()
+    for rel, doc in sorted(docs.items()):
+        for line in strip_code_and_comments(doc["body"]).splitlines():
+            dm = DECISION_ID_TABLE_RE.match(line)
+            if not dm:
+                continue
+            did = dm.group(1)
+            cells = [c.strip().strip("*`").lower() for c in line.split("|")]
+            if any(c in RESOLVED_DECISION_CELLS for c in cells):
+                resolved_decisions.add(did)
+                open_decisions.pop(did, None)
+            elif did not in resolved_decisions:
+                open_decisions[did] = {"id": did, "source": rel, "status": "open"}
+    # Also inspect .agents/knowledge/records for unresolved `question` records mentioning D-* IDs
+    mem_store = root / ".agents/knowledge/records"
+    if mem_store.is_dir():
+        mem_recs = []
+        for mp in sorted(mem_store.glob("*.json")):
+            if mp.is_symlink() or not mp.is_file():
+                continue
+            try:
+                rec = json.loads(mp.read_text(encoding="utf-8"))
+                if isinstance(rec, dict) and isinstance(rec.get("data"), dict):
+                    mem_recs.append(rec)
+            except (OSError, json.JSONDecodeError):
+                continue
+        answered_ids = set()
+        for rec in mem_recs:
+            rdata = rec["data"]
+            if rdata.get("kind") in {"answer", "review", "decision"}:
+                for target in (rdata.get("resolves") or []):
+                    answered_ids.add(target)
+                if rdata.get("kind") == "decision" and rdata.get("status") == "accepted":
+                    for did in DECISION_TOKEN_RE.findall(str(rdata.get("summary", ""))):
+                        if did not in open_decisions:
+                            resolved_decisions.add(did)
+        for rec in mem_recs:
+            rid = rec.get("id", "")
+            rdata = rec["data"]
+            if rdata.get("kind") != "question":
+                continue
+            dids = DECISION_TOKEN_RE.findall(str(rdata.get("summary", "")))
+            for did in dids:
+                if rid in answered_ids:
+                    if did not in open_decisions:
+                        resolved_decisions.add(did)
+                elif did not in resolved_decisions:
+                    open_decisions.setdefault(did, {"id": did, "source": f"memory:{rid}", "status": "open"})
+
+    # Validate task DAG edges, cycles, QA-required gates, and project-memory blockers
     blocked_by, severe_bugs = load_memory_blockers(root)
+    qa_gate_for: dict[str, list[str]] = defaultdict(list)
+    for tid, t in sorted(tasks.items()):
+        if t["kind"] in {"qa", "gate"} and t["status"] == "done":
+            for dep in t["depends_on"]:
+                qa_gate_for[dep].append(tid)
+            if t["work"]:
+                qa_gate_for[t["work"]].append(tid)
     for tid, t in sorted(tasks.items()):
         t_strict = strict or doc_strict.get(t["path"], False)
         for dep in t["depends_on"]:
@@ -758,6 +882,11 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
             if severe_bugs.get(tid) or (t["work"] and severe_bugs.get(t["work"])):
                 bugs = sorted(set(severe_bugs.get(tid, [])) | set(severe_bugs.get(t["work"], [])))
                 errors.append(f"{t['path']}: task {tid} cannot be 'done' while open S1/S2 bugs exist: {bugs}")
+            if t.get("qa_required") and t["kind"] not in {"qa", "gate"}:
+                has_qa = bool(qa_gate_for.get(tid) or (t["work"] and qa_gate_for.get(t["work"])))
+                if not has_qa:
+                    msg = f"{t['path']}: task {tid} has x-sdlc-qa-required: true and is 'done' without a completed QA/gate task"
+                    (errors if t_strict else warnings).append(msg)
 
     # Cycle detection (Kahn's algorithm)
     indeg = {tid: 0 for tid in tasks}
@@ -797,6 +926,8 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
         "task_sections": task_sections,
         "by_sdlc_id": by_sdlc_id,
         "blocked_by": dict(blocked_by),
+        "open_decisions": open_decisions,
+        "resolved_decisions": sorted(resolved_decisions),
         "severe_bugs": dict(severe_bugs),
         "stale_docs": stale_docs,
         "stale_sources": stale_sources,
@@ -1044,6 +1175,9 @@ def compute_next(bundle: dict, track: str | None = None, claims: dict[str, dict]
             for dep in t["depends_on"]:
                 unblocks_count[dep] += 1
 
+    open_decisions = bundle.get("open_decisions") or {}
+    resolved_decisions = set(bundle.get("resolved_decisions") or [])
+    blocked_by_open_decisions: list[dict] = []
     candidates = []
     for tid, t in sorted(tasks.items()):
         if t["status"] != "ready":
@@ -1051,6 +1185,13 @@ def compute_next(bundle: dict, track: str | None = None, claims: dict[str, dict]
         if track and t["track"] != track:
             continue
         if blocked_by.get(tid):
+            continue
+        unresolved_d = [
+            d for d in (t.get("blocked_by_decisions") or [])
+            if d in open_decisions or d not in resolved_decisions
+        ]
+        if unresolved_d:
+            blocked_by_open_decisions.append({"task": tid, "decisions": unresolved_d})
             continue
         if any(tasks.get(dep, {}).get("status") != "done" for dep in t["depends_on"]):
             continue
@@ -1083,12 +1224,15 @@ def compute_next(bundle: dict, track: str | None = None, claims: dict[str, dict]
         key=lambda c: (not c["parallel_safe"], PRIORITY_RANK.get(c["priority"], 1), -c["unblocks_count"], c["id"])
     )
 
-    return {
+    out_next = {
         "in_flight": dict(in_flight_by_track),
         "active_claims": claims,
         "ready": candidates,
         "recommended": [c for c in candidates if c["parallel_safe"]],
     }
+    if blocked_by_open_decisions:
+        out_next["blocked_by_open_decisions"] = blocked_by_open_decisions
+    return out_next
 
 
 def claim_task(root: Path, bundle: dict, owner: str, ttl_minutes: int = 120,
@@ -1941,6 +2085,30 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
             except json.JSONDecodeError:
                 memory_summary = None
 
+    path_scoped = [d for d in ctx_for["docs"] if d["path"] != task["path"]]
+    read_first: list[str] = []
+    for item in list(task.get("read_first") or []) + [u["path"] for u in upstream_excerpts] + [d["path"] for d in path_scoped]:
+        if item and item not in read_first:
+            read_first.append(item)
+
+    verify_cmds: list[str] = list(task.get("verify") or [])
+    agents_md = root / "AGENTS.md"
+    if not verify_cmds and agents_md.is_file() and not agents_md.is_symlink():
+        agents_txt = agents_md.read_text(encoding="utf-8", errors="ignore")
+        for m in re.finditer(r"^\s*-\s*\*\*(Test|Lint|Typecheck|Build):\*\*\s*`([^`]+)`", agents_txt, re.M):
+            cmd_val = m.group(2).strip()
+            if cmd_val and cmd_val != "(unknown)":
+                verify_cmds.append(f"{m.group(1)}: `{cmd_val}`")
+
+    landmines: list[str] = list(task.get("landmines") or [])
+    for sol in solution_excerpts:
+        landmines.append(f"{sol['title']} ({sol['path']})")
+    if memory_summary:
+        if memory_summary.get("open_blockers"):
+            landmines.append(f"{len(memory_summary['open_blockers'])} open blocker(s) in project memory")
+        if memory_summary.get("open_severe_bugs"):
+            landmines.append(f"{len(memory_summary['open_severe_bugs'])} open S1/S2 bug(s) in project memory")
+
     return {
         "task": {
             "id": task["id"],
@@ -1950,6 +2118,9 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
             "track": task["track"],
             "kind": task["kind"],
             "status": task["status"],
+            "phase": task.get("phase", ""),
+            "qa_required": bool(task.get("qa_required")),
+            "blocked_by_decisions": task.get("blocked_by_decisions", []),
             "work": task["work"],
             "depends_on": task["depends_on"],
             "covers": task["covers"],
@@ -1958,8 +2129,11 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
             "updates": task["updates"],
             "body": _trim_to_tokens(body, max(300, budget_tokens // 2)),
         },
+        "read_first": read_first,
+        "verify": verify_cmds,
+        "landmines": landmines,
         "upstream_specs": upstream_excerpts,
-        "path_scoped_docs": [d for d in ctx_for["docs"] if d["path"] != task["path"]],
+        "path_scoped_docs": path_scoped,
         "matching_solutions": solution_excerpts,
         "repo_map": repo_map_text,
         "memory": memory_summary,
@@ -1979,8 +2153,33 @@ def render_packet_markdown(packet: dict) -> str:
     ]
     if t["key_links"]:
         lines.append(f"- **Key wiring links:** {', '.join(f'`{k}`' for k in t['key_links'])}")
+    if t.get("phase"):
+        lines.append(f"- **Phase:** `{t['phase']}`")
+    if t.get("qa_required"):
+        lines.append("- **QA gate required:** `true`")
+    if t.get("blocked_by_decisions"):
+        lines.append(f"- **Blocked by decisions:** {', '.join(f'`{d}`' for d in t['blocked_by_decisions'])}")
     if t["updates"]:
         lines.append(f"- **Delta targets to sync (`x-sdlc-updates`):** {', '.join(f'`{u}`' for u in t['updates'])}")
+
+    lines.extend(["", "## Read first"])
+    if packet.get("read_first"):
+        lines.extend(f"- `{p}`" for p in packet["read_first"])
+    else:
+        lines.append("- (no linked upstream docs or path-scoped guides)")
+
+    lines.extend(["", "## Verify"])
+    if packet.get("verify"):
+        lines.extend(f"- {v}" for v in packet["verify"])
+    else:
+        lines.append("- Run the repository test/lint/typecheck commands in `AGENTS.md`.")
+
+    lines.extend(["", "## Landmines"])
+    if packet.get("landmines"):
+        lines.extend(f"- {lm}" for lm in packet["landmines"])
+    else:
+        lines.append("- (none recorded)")
+
     lines.extend(["", "## Task specification", "", t["body"]])
 
     if packet["upstream_specs"]:
@@ -2083,6 +2282,21 @@ def compute_status(root: Path, bundle: dict) -> dict:
         "active_claims": list(claims.values()),
         "top_ready": nxt["recommended"][:3],
         "recommended_next_action": recommendation,
+        **(
+            {
+                "by_phase": {
+                    ph: {
+                        "total": sum(1 for t in bundle["tasks"].values() if (t.get("phase") or "(unassigned)") == ph and t["status"] != "withdrawn"),
+                        "done": sum(1 for t in bundle["tasks"].values() if (t.get("phase") or "(unassigned)") == ph and t["status"] == "done"),
+                        "in_flight": sum(1 for t in bundle["tasks"].values() if (t.get("phase") or "(unassigned)") == ph and t["status"] in IN_FLIGHT),
+                        "ready": sum(1 for t in bundle["tasks"].values() if (t.get("phase") or "(unassigned)") == ph and t["status"] == "ready"),
+                    }
+                    for ph in sorted({t.get("phase") or "(unassigned)" for t in bundle["tasks"].values() if t["status"] != "withdrawn"})
+                }
+            }
+            if any(t.get("phase") for t in bundle["tasks"].values())
+            else {}
+        ),
     }
 
 
@@ -2093,6 +2307,9 @@ def render_status_text(st: dict) -> str:
         f"Coverage: {st['requirements_covered']}/{st['requirements_total']} traced to tasks, {st['requirements_tested']}/{st['requirements_total']} named in tests, {st['must_untested']} Must untested",
         f"Health: {st['validation_errors']} error(s), {st['validation_warnings']} warning(s), {st['stale_docs']} stale doc(s), {st['stale_sources']} stale source(s), {st['open_severe_bugs']} S1/S2 bug(s), {st['open_blockers']} blocker(s)",
     ]
+    if st.get("by_phase"):
+        parts = [f"{ph}: {v['done']}/{v['total']} done" for ph, v in st["by_phase"].items()]
+        lines.append("Phases: " + " | ".join(parts))
     if st["active_claims"]:
         claim_str = ", ".join(f"{c['task_id']} ({c['owner']})" for c in st["active_claims"][:5])
         lines.append(f"Active claims: {claim_str}")

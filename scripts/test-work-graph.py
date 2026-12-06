@@ -1205,5 +1205,111 @@ def test_split():
             self.assertEqual(doc_text2.count("<!-- ai-sdlc:coverage:start -->"), 1)
 
 
+    def test_open_decisions_qa_required_phases_and_packet_sections(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "docs/requirements/auth.md", """---
+type: requirements
+title: "Auth"
+status: draft
+---
+# Auth
+
+## Open decisions
+| Id | Question | Status |
+| --- | --- | --- |
+| D-AUTH-1 | OAuth vs OIDC? | open |
+| D-AUTH-2 | Token TTL? | resolved |
+""")
+            write(repo / "docs/solutions/auth-gotcha.md", """---
+type: solution
+title: "Auth gotcha"
+status: draft
+x-sdlc-applies-to: ["src/auth.py"]
+---
+# Auth gotcha
+Always rotate refresh tokens.
+""")
+            write(repo / "docs/tasks/TASK-AUTH-01.md", """---
+type: task
+title: "Auth API"
+status: draft
+x-sdlc-id: "TASK-AUTH-01"
+x-sdlc-kind: "dev"
+x-sdlc-phase: "phase-1"
+x-sdlc-qa-required: true
+x-sdlc-task-status: "done"
+x-sdlc-blocked-by: [D-AUTH-2]
+x-sdlc-files-to-touch: [src/auth.py]
+x-sdlc-evidence: ["commit abc1234: pytest pass"]
+---
+# TASK-AUTH-01
+
+- **Read first:** `docs/requirements/auth.md`
+- **Verify:** `pytest tests/test_auth.py`
+- **Landmines:** Watch clock skew on JWT exp
+""")
+            write(repo / "docs/tasks/TASK-AUTH-02.md", """---
+type: task
+title: "SSO login"
+status: draft
+x-sdlc-id: "TASK-AUTH-02"
+x-sdlc-kind: "dev"
+x-sdlc-phase: "phase-2"
+x-sdlc-task-status: "ready"
+x-sdlc-blocked-by: [D-AUTH-1]
+---
+# TASK-AUTH-02
+""")
+            # Open decision D-AUTH-1 blocks TASK-AUTH-02 in `next`
+            nxt = json.loads(run_wg(repo, "next", "--compact").stdout)
+            self.assertEqual(nxt["ready"], [])
+            self.assertEqual(len(nxt["blocked_by_open_decisions"]), 1)
+            self.assertEqual(nxt["blocked_by_open_decisions"][0]["task"], "TASK-AUTH-02")
+            self.assertEqual(nxt["blocked_by_open_decisions"][0]["decisions"], ["D-AUTH-1"])
+
+            # x-sdlc-qa-required warns by default, errors under --strict
+            val = json.loads(run_wg(repo, "validate", "--json").stdout)
+            self.assertEqual(val["errors"], [])
+            self.assertTrue(any("x-sdlc-qa-required" in w for w in val["warnings"]), val["warnings"])
+            val_s = run_wg(repo, "validate", "--strict", "--json")
+            self.assertEqual(val_s.returncode, 1)
+            self.assertTrue(any("x-sdlc-qa-required" in e for e in json.loads(val_s.stdout)["errors"]))
+
+            # Adding a completed gate task clears the x-sdlc-qa-required warning
+            write(repo / "docs/tasks/TASK-AUTH-GATE.md", """---
+type: task
+title: "Auth QA Gate"
+status: draft
+x-sdlc-id: "TASK-AUTH-GATE"
+x-sdlc-kind: "gate"
+x-sdlc-phase: "phase-1"
+x-sdlc-task-status: "done"
+x-sdlc-depends-on: [TASK-AUTH-01]
+x-sdlc-evidence: ["ready-to-merge: Ready"]
+---
+# TASK-AUTH-GATE
+""")
+            val_ok = run_wg(repo, "validate", "--strict", "--json")
+            self.assertEqual(val_ok.returncode, 0, val_ok.stdout)
+
+            # Status reports phase progress
+            st = json.loads(run_wg(repo, "status", "--format", "json", "--compact").stdout)
+            self.assertIn("phase-1", st["by_phase"])
+            self.assertEqual(st["by_phase"]["phase-1"]["done"], 2)
+            self.assertEqual(st["by_phase"]["phase-2"]["ready"], 1)
+
+            # Packet includes Read first, Verify, Landmines
+            pkt = json.loads(run_wg(repo, "packet", "TASK-AUTH-01", "--compact").stdout)
+            self.assertIn("docs/requirements/auth.md", pkt["read_first"])
+            self.assertIn("pytest tests/test_auth.py", pkt["verify"])
+            self.assertTrue(any("clock skew" in x for x in pkt["landmines"]), pkt["landmines"])
+            self.assertTrue(any("auth-gotcha.md" in x for x in pkt["landmines"]), pkt["landmines"])
+            pkt_md = run_wg(repo, "packet", "TASK-AUTH-01", "--format", "markdown").stdout
+            self.assertIn("## Read first", pkt_md)
+            self.assertIn("## Verify", pkt_md)
+            self.assertIn("## Landmines", pkt_md)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -16,7 +16,10 @@ x-sdlc-work: "<work-or-issue-id>"
 x-sdlc-kind: "dev"
 x-sdlc-track: "backend"
 x-sdlc-priority: "medium"
+x-sdlc-phase: ""
+x-sdlc-qa-required: false
 x-sdlc-task-status: "draft"
+x-sdlc-blocked-by: []
 x-sdlc-depends-on: []
 x-sdlc-covers: []
 x-sdlc-files-to-touch: []
@@ -69,6 +72,9 @@ Check **Core 6** on every task; check **Extended** categories when applicable or
 
 ## 4. Implementation notes & subgraph
 
+- **Read first:** `<upstream-spec-or-contract-path>` (also surfaced by `work_graph.py packet <TASK-ID>`)
+- **Verify:** `<focused test / lint / typecheck command>`
+- **Landmines:** <known traps, past `docs/solutions/` notes, or `none`>
 - **Subgraph to read:** run `work_graph.py packet <TASK-ID> --compact` (or load linked requirements/design, contracts, ADRs, `work_graph.py context-for`, `scan_repo.py map --focus`, and `memory.py context --active-only`).
 - **Out of scope:** <what must not sneak into this task>
 

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -126,6 +127,30 @@ class AcceptanceGuardTests(unittest.TestCase):
             res2 = run_guard(repo, "check", "--base", "main")
             self.assertEqual(res2.returncode, 1, res2.stdout + res2.stderr)
             self.assertIn("tests/acceptance/test_checkout.py: acceptance test deleted", res2.stderr)
+
+
+    def test_pending_summary_groups_by_task_and_requirement(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.init_repo(Path(tmp))
+            (repo / "tests/acceptance/test_pending.py").write_text(
+                "import pytest\n\n"
+                "@pytest.mark.xfail(strict=True, reason='TASK-PAY-01 R-PAY-001')\n"
+                "def test_charge_pending():\n"
+                "    assert False\n\n"
+                "@pytest.mark.skip(reason='TASK-PAY-02 SC-PAY-01')\n"
+                "def test_refund_pending():\n"
+                "    assert True\n",
+                encoding="utf-8",
+            )
+            res = run_guard(repo, "pending-summary", "--compact")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            data = json.loads(res.stdout)
+            # 3 markers from init_repo (test_checkout.py + login.spec.ts) + 2 from test_pending.py
+            self.assertEqual(data["total_pending"], 5)
+            self.assertIn("TASK-PAY-01", data["by_task"])
+            self.assertIn("TASK-PAY-02", data["by_task"])
+            self.assertIn("R-PAY-001", data["by_requirement"])
+            self.assertIn("SC-PAY-01", data["by_requirement"])
 
 
 if __name__ == "__main__":

@@ -50,6 +50,18 @@ Use [project memory](../project-memory/SKILL.md) to retrieve the work ID and acc
 5. Put tests next to existing ones of the same kind. Run the focused file **before** the fix/feature to record RED failure proof, then after to prove GREEN, then run repo **Test** if known. Keep output.
 6. **Put the requirement id in the test name or tag** (for example `it("[R-16] rejects a split that does not sum to the total")`, `def test_r16_split_must_sum()`, or `@pytest.mark.req("SC-03")`). Test-case ids of your own (`TC-xx`) may sit next to it but never replace it: `work_graph.py coverage` scans test files for R-/SC- ids, and a test that names only `TC-xx` counts as untested. Record each behavior/test's source as artifact path + requirement/defect id and revision, or the named shaped-work acceptance check. List uncovered applicable Must items as gaps; do not invent ids. Test authorship needs `implementer`; a `verifier` runs existing tests and writes reports only.
 
+### Pending-test recipes per runner (for skeleton tasks)
+
+When writing acceptance skeletons before implementation, mark unimplemented tests with one of the runner markers recognized by `acceptance_guard.py` (never delete assertions later — only remove the pending marker once implemented; inspect remaining pending items with `acceptance_guard.py pending-summary`):
+
+- **pytest:** `@pytest.mark.xfail(strict=True, reason="TASK-...")` or `@pytest.mark.skip(reason="TASK-...")`
+- **unittest:** `@unittest.skip("TASK-...")`
+- **Playwright:** `test("[R-...] ...", { tag: "@pending" }, async () => { test.fail(); ... })`
+- **Vitest / Jest:** `it.skip("[R-...] ...", ...)` or `test.skip(...)`
+- **Go:** `t.Skip("TASK-...")`
+- **Rust:** `#[ignore = "TASK-..."]`
+- **Kotlin / Kotest:** `Pending` or `NamedTag("pending")`
+
 ### Anti-rationalization guard
 
 | Excuse to reject | Required discipline |

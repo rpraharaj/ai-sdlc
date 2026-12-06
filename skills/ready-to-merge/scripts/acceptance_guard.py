@@ -17,11 +17,14 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import difflib
+import fnmatch
+import json
 import os
 import re
 import subprocess
 import sys
-from pathlib import Path
+from collections import defaultdict
+from pathlib import Path, PurePosixPath
 
 if sys.version_info < (3, 9):
     sys.exit("acceptance_guard.py needs Python 3.9 or newer (on Windows, run it with `py -3`).")
@@ -188,6 +191,81 @@ def configure_stdio() -> None:
             reconfigure(encoding="utf-8", errors="replace")
 
 
+PENDING_SKIP_DIRS = {".git", "node_modules", "vendor", "dist", "build", "target", "__pycache__", ".venv", "venv"}
+TASK_ID_RE = re.compile(r"(?<![A-Za-z0-9_-])(TASK-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)(?![A-Za-z0-9_-])")
+REQ_ID_RE = re.compile(r"(?<![A-Za-z0-9_-])((?:R|SC|TC)-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)(?![A-Za-z0-9_])")
+TEST_FILE_EXTS = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".kt", ".java", ".go", ".rs", ".rb", ".cs", ".swift", ".feature"}
+
+
+def _glob_matches(rel_posix: str, pattern: str) -> bool:
+    pat = pattern[len(":(glob)"):] if pattern.startswith(":(glob)") else pattern
+    pat = pat.lstrip("./")
+    if fnmatch.fnmatch(rel_posix, pat):
+        return True
+    if pat.startswith("**/") and fnmatch.fnmatch(rel_posix, pat[3:]):
+        return True
+    return False
+
+
+def collect_pending_summary(repo: Path, guarded: list[str], all_tests: bool = False) -> dict:
+    """List pending or skipped acceptance/QA tests grouped by task and requirement ID."""
+    entries: list[dict] = []
+    by_task: dict[str, list[dict]] = defaultdict(list)
+    by_req: dict[str, list[dict]] = defaultdict(list)
+    files_scanned = 0
+
+    for dirpath, dirnames, filenames in os.walk(repo):
+        dirnames[:] = sorted(
+            d for d in dirnames
+            if d not in PENDING_SKIP_DIRS and not d.startswith(".") and not (Path(dirpath) / d).is_symlink()
+        )
+        rel_dir = Path(dirpath).relative_to(repo)
+        if rel_dir.parts and rel_dir.parts[0] in {"docs", "context"}:
+            continue
+        for fname in sorted(filenames):
+            rel_posix = PurePosixPath(*rel_dir.parts, fname).as_posix()
+            fpath = Path(dirpath) / fname
+            if fpath.is_symlink() or not fpath.is_file():
+                continue
+            if fpath.suffix.lower() not in TEST_FILE_EXTS:
+                continue
+            if not all_tests and not any(_glob_matches(rel_posix, g) for g in guarded):
+                continue
+            files_scanned += 1
+            try:
+                lines = fpath.read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+            for idx, line in enumerate(lines):
+                m = PENDING_TOKEN.search(line)
+                if not m:
+                    continue
+                window = "\n".join(lines[max(0, idx - 2): min(len(lines), idx + 3)])
+                tasks_found = sorted(set(TASK_ID_RE.findall(window)))
+                reqs_found = sorted(set(REQ_ID_RE.findall(window)))
+                entry = {
+                    "file": rel_posix,
+                    "line": idx + 1,
+                    "marker": m.group(0),
+                    "tasks": tasks_found,
+                    "requirements": reqs_found,
+                    "excerpt": line.strip()[:140],
+                }
+                entries.append(entry)
+                for tid in tasks_found or ["(unassigned)"]:
+                    by_task[tid].append({"file": rel_posix, "line": idx + 1, "marker": m.group(0), "requirements": reqs_found})
+                for rid in reqs_found or ["(unassigned)"]:
+                    by_req[rid].append({"file": rel_posix, "line": idx + 1, "marker": m.group(0), "tasks": tasks_found})
+
+    return {
+        "files_scanned": files_scanned,
+        "total_pending": len(entries),
+        "by_task": dict(sorted(by_task.items())),
+        "by_requirement": dict(sorted(by_req.items())),
+        "entries": entries,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -199,9 +277,21 @@ def main(argv: list[str] | None = None) -> int:
     chk.add_argument("--paths", help="comma-separated glob patterns (overrides AGENTS.md Guarded acceptance tests)")
     chk.add_argument("--waived-by", help="explicit human approval/waiver reference from context/decision-rights.md")
     chk.add_argument("--labels", default=os.environ.get("PR_LABELS", ""), help="comma-separated PR labels (qa-approved waives)")
-    args = parser.parse_args(argv)
 
+    ps = sub.add_parser("pending-summary", help="list pending or skipped acceptance tests grouped by task and requirement")
+    ps.add_argument("--paths", help="comma-separated glob patterns (overrides AGENTS.md Guarded acceptance tests)")
+    ps.add_argument("--all-tests", action="store_true", help="scan all test files instead of only guarded acceptance paths")
+    ps.add_argument("--compact", action="store_true")
+
+    args = parser.parse_args(argv)
     repo = args.repo.resolve()
+
+    if args.cmd == "pending-summary":
+        guarded = discover_guarded_paths(repo, args.paths)
+        summary = collect_pending_summary(repo, guarded, all_tests=args.all_tests)
+        print(json.dumps(summary, separators=(",", ":") if args.compact else None, indent=None if args.compact else 2))
+        return 0
+
     labels = {item.strip() for item in args.labels.split(",") if item.strip()}
     waived = args.waived_by or ("label:qa-approved" if "qa-approved" in labels else None)
     guarded = discover_guarded_paths(repo, args.paths)

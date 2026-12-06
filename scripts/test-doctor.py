@@ -657,5 +657,46 @@ class DoctorTests(unittest.TestCase):
         self.assertIn("TRACE_WARNINGS", item_ids, report_s)
 
 
+    def test_closeout_review_loop_limit_warns_then_blocks_in_strict(self) -> None:
+        self.install_memory_helpers()
+        for idx in (1, 2):
+            rec = {
+                "kind": "review",
+                "work": "work:app",
+                "task": "TASK-APP-01",
+                "verdict": "changes_requested",
+                "summary": f"Review round {idx}: still failing edge case",
+            }
+            proc = subprocess.run(
+                [sys.executable, str(self.repo / ".agents/skills/project-memory/scripts/memory.py"), "capture", "-"],
+                cwd=self.repo, input=json.dumps(rec), capture_output=True, text=True, timeout=20, env=FIXTURE_ENV,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+        # Default mode: note, exit 0
+        code, rep = self.run_doctor("closeout")
+        self.assertEqual(code, 0, rep)
+        self.assertIn("REVIEW_LOOP_LIMIT", {n["id"] for n in rep["notes"]}, rep)
+        # Strict mode: blocking item, exit 1
+        code_s, rep_s = self.run_doctor("closeout", "--strict")
+        self.assertEqual(code_s, 1, rep_s)
+        self.assertIn("REVIEW_LOOP_LIMIT", {i["id"] for i in rep_s["items"]}, rep_s)
+        # An approved review resets the consecutive counter
+        approve = {
+            "kind": "review",
+            "work": "work:app",
+            "task": "TASK-APP-01",
+            "verdict": "approved",
+            "summary": "All edge cases resolved",
+        }
+        proc = subprocess.run(
+            [sys.executable, str(self.repo / ".agents/skills/project-memory/scripts/memory.py"), "capture", "-"],
+            cwd=self.repo, input=json.dumps(approve), capture_output=True, text=True, timeout=20, env=FIXTURE_ENV,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        code_ok, rep_ok = self.run_doctor("closeout", "--strict")
+        self.assertEqual(code_ok, 0, rep_ok)
+        self.assertNotIn("REVIEW_LOOP_LIMIT", {i["id"] for i in rep_ok["items"]})
+
+
 if __name__ == "__main__":
     unittest.main()

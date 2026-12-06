@@ -39,4 +39,12 @@ x-sdlc-work: "<work-or-issue-id>"
 | --- | --- | --- | --- | --- | --- | --- |
 | | | pass / fail / not applicable / unknown / not run | | | | |
 
+## Gap triage
+
+Classify any uncovered requirement, pending test, or failed non-waived check as `fix now`, `defer`, `withdraw`, or `accept` (revision-bound human waiver):
+
+| Gap / ID | Disposition (`fix now` / `defer` / `withdraw` / `accept`) | Target / Owner / Waiver ref |
+| --- | --- | --- |
+| | | |
+
 Required unknown, unrun, or failed checks block Ready without an authorized, revision-bound waiver. Retain the fields above for older consumers; this table adds evidence to them.

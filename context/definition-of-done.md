@@ -13,6 +13,16 @@ Commands and observations, not slogans. Copy the exact commands from this consum
 
 Record each applicable check as pass, fail, not applicable (with reason), unknown, or not run. Unknown and not-run required checks block completion. Waivers and approvals follow `context/decision-rights.md` and apply only to the recorded revision. Name any required format, build, or other checks in addition to those below.
 
+## Definition of ready (before implementation)
+
+A slice or task is ready to implement when all of the following are true:
+
+- [ ] Goal, in-scope, and out-of-scope boundaries are explicit (tasks touching 6+ files or 2+ subsystems are split)
+- [ ] Acceptance checks are yes/no and every Must requirement ID (`R-`/`SC-`) is named
+- [ ] Open blocking decisions (`D-*` table and project-memory questions) are resolved
+- [ ] Required contracts, schema changes, or mockups are linked (or marked `n/a — <reason>`)
+- [ ] Verification commands and test cases (`TC-` / `R-` / `SC-`) are known before coding starts
+
 ## Story / slice
 
 A slice is done when all of the following are true:
