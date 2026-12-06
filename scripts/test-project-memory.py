@@ -191,6 +191,56 @@ class ProjectMemoryTests(unittest.TestCase):
         self.assertEqual(view["by_id"][record["id"]]["source_status"], "changed")
         self.assertIn("docs/booking.md", view["unlinked_changes"])
 
+    def test_appending_to_a_cited_ledger_keeps_the_decision_current(self):
+        self.write("context/decision-rights.md", "# Decision rights\n\n| Decision | Owner |\n| --- | --- |\n| Governance | Owner |\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "ledger")
+        record = self.capture("decision", "Solo governance mode.", topic="governance", status="accepted",
+                              source="file:context/decision-rights.md")
+        self.write("context/decision-rights.md", (self.root / "context/decision-rights.md").read_text(encoding="utf-8")
+                   + "| PRD v0.2 approval | Owner |\n")
+        view = self.context()
+        self.assertEqual(view["by_id"][record["id"]]["source_status"], "appended")
+        self.assertNotIn(record["id"], view["stale_evidence"])
+        # A record saved before source_size existed is matched against the file's committed history.
+        path = self.root / ".agents/knowledge/records" / (record["id"].split(":")[1] + ".json")
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload.pop("source_size")
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        self.assertEqual(self.context()["by_id"][record["id"]]["source_status"], "appended")
+        # Rewriting the cited row is still a real change.
+        self.write("context/decision-rights.md", "# Decision rights\n\n| Decision | Owner |\n| --- | --- |\n| Governance | Team |\n")
+        view = self.context()
+        self.assertEqual(view["by_id"][record["id"]]["source_status"], "changed")
+        self.assertIn(record["id"], view["stale_evidence"])
+
+    def test_capture_errors_name_the_field_and_redact_masks_pii(self):
+        for summary in ("Slice 1-4 done: 46/46 tests, build 436ms on 2026-12-06 at 21:30.",
+                        "Commit 65f14bf2 changed 20 files, 261 insertions (+80 deletions).",
+                        "Upgraded vitest 3.2.4 -> 4.0.15 and node 22.11.0."):
+            with self.subTest(summary=summary):
+                self.capture("checkpoint", summary, status="in_progress")
+        rejected = self.memory("capture", "-", status=1, data={
+            "work": WORK, "kind": "checkpoint", "summary": "Ping alice@example.com about it.",
+        })
+        self.assertIn("summary looks like personal data (email 'al", rejected.stderr)
+        self.assertNotIn("alice@example.com", rejected.stderr)
+        redacted = json.loads(self.memory("capture", "--redact", "-", data={
+            "work": WORK, "kind": "checkpoint", "summary": "Ping alice@example.com or +1 555-123-4567.",
+            "status": "in_progress", "next_step": "Resume slice 3.",
+            "evidence": ["npm test 46/46 pass", "typecheck exit 0"],
+        }).stdout)
+        self.assertEqual(redacted["data"]["summary"], "Ping [redacted] or [redacted].")
+        self.assertEqual(redacted["data"]["evidence"], ["npm test 46/46 pass", "typecheck exit 0"])
+        wrong = self.memory("capture", "-", status=1, data={
+            "work": WORK, "kind": "checkpoint", "summary": "Paused.", "severity": "S3",
+        })
+        self.assertIn("unsupported field(s) for checkpoint record: severity", wrong.stderr)
+        self.assertIn("checkpoint accepts evidence, next_step, status", wrong.stderr)
+        unknown = self.memory("capture", "-", status=1, data={
+            "work": WORK, "kind": "checkpoint", "summary": "Paused.", "notes": "x",
+        })
+        self.assertIn("unknown capture field(s): notes", unknown.stderr)
     def test_check_that_changes_its_inputs_is_unverified(self):
         attempt = self.run_check("open('app.py', 'w', encoding='utf-8').write('balance = 9\\n')", 2)
         self.assertEqual(self.context()["by_id"][attempt]["state"], "unverified")

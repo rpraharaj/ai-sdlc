@@ -93,10 +93,22 @@ Write `n/a — backend/CLI only` if unused.
 - **Async race safety, optimism & input forgiveness:** cancel stale requests (`AbortController` / query keys) on rapid input or navigation; lock submit buttons while in flight; back any optimistic UI with truthful rollback and server reconciliation; validate on blur/submit (clearing errors as fixed), preserve user input across errors, prefer Undo over modal nags for reversible deletes, and use verb-first action labels; wrap routes/widgets in Error Boundaries and handle empty, loading skeleton, error, partial-failure, and degraded/offline states explicitly.
 - **Core Web Vitals & layout stability:** guard LCP, INP, and CLS (reserve media/embed/skeleton dimensions to prevent hydration shifts and layout jumps, preserve scroll anchoring on prepends, code-split heavy routes/charts/editors, paginate or virtualize lists >100 rows, lazy-load below-the-fold assets).
 - **Accessibility, security & i18n:** native controls, full keyboard traversal, visible focus rings, `aria-describedby` form errors; zero unsanitized HTML injection (`innerHTML`/`dangerouslySetInnerHTML`); enforce CSP/SameSite; audit public client env vars so server secrets never enter client bundles; respect light/dark tokens and locale/timezone formatting.
+- **Server/client bundle boundary:** keep server-only modules (database clients, auth secrets, Node built-ins such as `Buffer`, `fs`, `crypto`) in a server-only folder or files the client cannot import (for example `*.server.ts` or a `server/` directory, plus the framework's server-only guard). Add a check that fails when the client bundle pulls one in; a polyfill warning during the client build is a bug, not noise.
 
 ## 8. Testing & dependency policy
 
 - **Test pyramid & runner:** <unit / integration / acceptance commands from `AGENTS.md`>
 - **Determinism:** control clocks, randomness, and external network calls (use test doubles or sandboxes from `context/resources.yaml`); synthetic/anonymized fixtures only — never live PII.
+- **Test database isolation:** integration tests use their own database (separate file, schema, or container), never the dev database, and reset it per run. If test files share that database, disable cross-file parallelism (for example `fileParallelism: false` in Vitest or `--runInBand` in Jest) or give each worker its own database.
+- **Runtime and tooling gotchas:** record each environment trap that cost time (a local runtime that hangs, a test runner that needs a flag, a dev server that needs a port) here and in `docs/solutions/<slug>.md` with the working command.
+- **Requirement ids in tests:** name each test that proves a requirement with its R-/SC- id (for example `it("[R-16] ...")`) so `work_graph.py coverage` can count it.
 - **Guarded acceptance tests:** never delete, skip, or weaken guarded tests (`acceptance_guard.py`) without an explicit human waiver.
-- **Dependency, registry & CVE gate:** obey `context/resources.yaml` (`package_registries` and `stack_boundaries`) — never pull from public registries when `public_allowed: no` and never bump pinned enterprise versions without an ADR. Prefer actively maintained, open-source, latest stable/LTS, low-CVE packages; pin lockfiles; verify OSS license compatibility and run the recorded `audit_command` (`npm audit`, `pip-audit`, `govulncheck`, etc.) before merging.
+- **Dependency, registry & CVE gate:** obey `context/resources.yaml` (`package_registries` and `stack_boundaries`) — never pull from public registries when `public_allowed: no` and never bump pinned enterprise versions without an ADR. Prefer actively maintained, open-source, latest stable/LTS, low-CVE packages; pin lockfiles; verify OSS license compatibility and run the recorded `audit_command` (`npm audit`, `pip-audit`, `govulncheck`, etc.) before merging; critical or high advisories block merge unless waived with the advisory id.
+
+## 9. Lessons promoted from delivery
+
+Add one line per lesson that changed how code is written in this repo, with a link to its `docs/solutions/<slug>.md` note. Promote a project-memory `lesson` here the same day it proves to be a standing rule.
+
+| Lesson | Rule | Solution note |
+| --- | --- | --- |
+| | | |

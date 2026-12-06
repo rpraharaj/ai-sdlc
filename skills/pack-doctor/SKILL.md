@@ -4,8 +4,8 @@ description: >
   Diagnose and recover unexpected AI SDLC pack, context, OKF work-graph,
   project-memory, cache, adapter, or workflow deadlock failures automatically.
   Use when a pack helper fails unexpectedly, a workflow hits a retry/review
-  loop cap, context or docs look broken or drifted, or the user says something
-  broke or feels stuck. Do not replace product debugging or bypass human gates.
+  loop cap, context or docs look broken or drifted, a slice is finishing and
+  needs its close-out check, or the user says something broke or feels stuck. Do not replace product debugging or bypass human gates.
 license: MIT
 metadata:
   pack: ai-sdlc
@@ -52,7 +52,8 @@ Open `references/recovery-playbook.md` when `doctor.py` reports a non-`ok` statu
 4. **Handle Tier 1 findings (1-click guided recovery for tracked files).** Explain the root cause in two plain-English sentences, show the exact minimal fix from `references/recovery-playbook.md`, and ask one clear yes/no question before editing any git-tracked file (in `planner` for docs/context/AGENTS or `implementer` for build/toolchain config).
 5. **Enforce Tier 2 hard stops.** For git conflicts, secret files in the working tree, unresolved S1/S2 severe bugs, tampered guarded acceptance tests, or missing approvals, stop immediately, show the exact evidence, and route to the specialist skill (`resolve-conflicts`, `debug`, `fix-ci`, `incident-triage`) or named human owner.
 6. **Run the 4-point Forensic Snapshot for "unknown unknowns".** If `doctor.py check` returns `status: "ok"` yet the agent is still stuck or hit a loop limit, gather the read-only snapshot defined in `references/recovery-playbook.md` (recent git mutations, active project-memory slice, failing stderr + runtime versions, and `scan_repo.py impact --compact`), classify whether it is an environment/state problem or a product bug, and route accordingly.
-7. **Prevent recurrence.** After recovering from a repo-specific gotcha (for example, a required local runtime step or env setup), record a `kind: "lesson"` entry via `project-memory` when authorized so future sessions avoid the same trap.
+7. **Slice close-out (`closeout`).** At the end of each delivered slice (or when `deliver-slice` / `idea-to-production` reach their close-out step), run `python3 .agents/skills/pack-doctor/scripts/doctor.py closeout --compact`. It exits 1 with `needs_closeout` and one item per missing piece of bookkeeping: `TASKS_INVALID` (work graph errors such as `done` without evidence), `MUST_NOT_TRACED` / `MUST_NOT_TESTED` (from `work_graph.py coverage`), `MEMORY_STALE` (3+ commits since the last project-memory record; `--commits N` changes the window), `NO_READY_EVIDENCE` (done tasks but no `review` / `test-run` record on recent commits), `WIKI_NOT_SYNCED`, `AGENTS_UNKNOWN_CMD`, `CONTEXT_TEMPLATE_PLACEHOLDERS`, and `EVALUATION_LOG_STALE`. Each item names its fix; work through them and re-run until it prints `clean`. Closeout is read-only.
+8. **Prevent recurrence.** After recovering from a repo-specific gotcha (for example, a required local runtime step or env setup), record a `kind: "lesson"` entry via `project-memory` when authorized so future sessions avoid the same trap.
 
 ## Output
 

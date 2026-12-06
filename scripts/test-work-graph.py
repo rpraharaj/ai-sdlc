@@ -730,6 +730,212 @@ x-sdlc-task-status: "ready"
                 finally:
                     subprocess.run(["git", "-C", str(repo), "worktree", "remove", "--force", str(wt)], capture_output=True, env=env)
 
+    BATCH = """---
+type: task-batch
+title: "Slice 1 — foundation"
+description: "Ordered foundation tasks."
+status: review
+sources:
+  - path: "docs/requirements/hub.md"
+    revision: "unknown"
+x-sdlc-id: "BATCH-HUB-01"
+x-sdlc-work: "work:hub"
+---
+
+# Dev tasks: Slice 1
+
+- **Status:** review
+
+## Goal
+
+Foundation.
+
+## Task 1 — Database schema
+
+- **Id:** `TASK-HUB-01`
+- **Kind:** skeleton
+- **Track:** data
+- **Priority:** high
+- **Status:** done
+- **Depends on:** none
+- **Traces to:** R-1, R-3 partially
+- **Likely files (`files_to_touch`):** `src/db/schema.ts` — domain tables; `tests/db/schema.test.ts` — new
+- **Evidence:** commit abc1234; vitest tests/db 4/4 pass
+
+## Task 2 — Setup wizard
+
+- **Id:** `TASK-HUB-02`
+- **Kind:** dev
+- **Track:** fullstack
+- **Priority:** high
+- **Status:** done
+- **Depends on:** `TASK-HUB-01` (parallel-safe with TASK-HUB-09)
+- **Traces to:** R-2/R-10; SC-01 prerequisite
+- **Evidence:** n/a yet
+
+## Task 3 — <title>
+
+- **Id:** `TASK-<AREA>-03`
+- **Status:** draft | ready | done
+
+## Task 4 — Shell
+
+- **Id:** `TASK-HUB-04`
+- **Priority:** medium
+- **Status:** ready
+- **Depends on:** `TASK-HUB-01`
+- **Traces to:** R-2
+- **Evidence:**
+"""
+    REQS = """---
+type: requirements
+title: "Hub requirements"
+description: "Testable hub behavior."
+status: draft
+---
+
+# Hub requirements
+
+| Id | Statement | Priority | Traces to | Acceptance | Accountable |
+| --- | --- | --- | --- | --- | --- |
+| R-1 | Persist expenses | Must | G-1 | row stored | owner |
+| R-2 | Members share a household | Must | G-1 | same household | owner |
+| R-3 | Currency is configurable | Must | G-1 | ISO code | owner |
+| R-10 | Search notes | Should | G-2 | narrows list | owner |
+
+```gherkin
+@SC-01 @R-1
+Scenario: Persist
+  Given a household
+```
+"""
+
+    def test_task_batch_sections_are_tracked_tasks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "docs/requirements/hub.md", self.REQS)
+            write(repo / "docs/tasks/slice1.md", self.BATCH)
+            val = json.loads(run_wg(repo, "validate", "--json").stdout)
+            self.assertEqual(val["tasks_checked"], 3)
+            self.assertEqual(
+                val["errors"],
+                ["docs/tasks/slice1.md: task TASK-HUB-02 marked 'done' without an **Evidence:** entry (commit SHA + check output)"],
+            )
+            tasks = json.loads(run_wg(repo, "view", "--format", "json").stdout)["tasks"]
+            self.assertEqual(sorted(tasks), ["TASK-HUB-01", "TASK-HUB-02", "TASK-HUB-04"])
+            one = tasks["TASK-HUB-01"]
+            self.assertEqual((one["title"], one["kind"], one["track"], one["status"]), ("Database schema", "skeleton", "data", "done"))
+            self.assertEqual(one["covers"], ["R-1", "R-3"])
+            self.assertEqual(one["files_to_touch"], ["src/db/schema.ts", "tests/db/schema.test.ts"])
+            self.assertEqual(one["evidence"], ["commit abc1234; vitest tests/db 4/4 pass"])
+            # Backticked IDs win over prose mentions, so "parallel-safe with TASK-HUB-09" is not a dependency.
+            self.assertEqual(tasks["TASK-HUB-02"]["depends_on"], ["TASK-HUB-01"])
+            self.assertEqual(tasks["TASK-HUB-02"]["covers"], ["R-2", "R-10", "SC-01"])
+            self.assertEqual(tasks["TASK-HUB-02"]["evidence"], [])
+            self.assertEqual(tasks["TASK-HUB-04"]["kind"], "dev")
+
+            nxt = json.loads(run_wg(repo, "next", "--compact").stdout)
+            self.assertEqual([t["id"] for t in nxt["recommended"]], ["TASK-HUB-04"])
+            pkt = run_wg(repo, "packet", "TASK-HUB-04", "--budget", "512")
+            self.assertEqual(pkt.returncode, 0, pkt.stderr)
+            self.assertIn("## Task 4 — Shell", pkt.stdout)
+            self.assertNotIn("Database schema", pkt.stdout)
+
+    def test_task_file_without_frontmatter_is_an_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "docs/tasks/slice4.md", "# Slice 4\n\n## TASK-X-1 — thing\n- **Id:** `TASK-X-1`\n- **Status:** done\n")
+            write(repo / "docs/notes/legacy.md", "# Old note\n")
+            proc = run_wg(repo, "validate", "--json")
+            self.assertEqual(proc.returncode, 1)
+            errors = json.loads(proc.stdout)["errors"]
+            self.assertEqual(len(errors), 1)
+            self.assertIn("docs/tasks/slice4.md: task file has no OKF frontmatter", errors[0])
+
+    def test_coverage_counts_ids_named_in_tests(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "docs/requirements/hub.md", self.REQS)
+            write(repo / "docs/tasks/slice1.md", self.BATCH)
+            write(repo / "tests/db/schema.test.ts", 'it("TC-01 [R-1] persists rows", () => {});\n// R-10 is not R-1\n')
+            write(repo / "src/app.spec.ts", 'describe("R-3 currency", () => {});\n')
+            write(repo / "src/app.ts", "// R-2 mentioned in product code does not count\n")
+            write(repo / "node_modules/pkg/tests/x.test.js", "// R-2\n")
+            cov = json.loads(run_wg(repo, "coverage", "--compact").stdout)
+            rows = {r["id"]: r for r in cov["items"]}
+            self.assertEqual(rows["R-1"]["tested_in"], ["tests/db/schema.test.ts"])
+            self.assertEqual(rows["R-3"]["tested_in"], ["src/app.spec.ts"])
+            self.assertEqual(rows["R-10"]["tested_in"], ["tests/db/schema.test.ts"])
+            self.assertEqual(rows["R-2"]["tested_in"], [])
+            self.assertTrue(rows["R-1"]["must"])
+            self.assertFalse(rows["R-10"]["must"])
+            self.assertEqual(cov["must_untested"], ["R-2"])
+            self.assertEqual(cov["covered"], 5)
+            self.assertEqual(rows["R-1"]["verified_by"], ["TASK-HUB-01"])
+            st = json.loads(run_wg(repo, "status", "--format", "json").stdout)
+            self.assertEqual((st["requirements_tested"], st["must_untested"]), (3, 1))
+
+    def test_mark_updates_batch_and_task_files_and_verifies_the_write(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "docs/requirements/hub.md", self.REQS)
+            write(repo / "docs/tasks/slice1.md", self.BATCH)
+            write(repo / "docs/tasks/TASK-ONE.md", """---
+type: task
+title: "One"
+status: draft
+x-sdlc-id: "TASK-ONE"
+x-sdlc-task-status: "ready"
+x-sdlc-evidence: []
+---
+# One
+""")
+            refused = run_wg(repo, "mark", "TASK-HUB-04", "--status", "done")
+            self.assertEqual(refused.returncode, 1)
+            self.assertIn("without evidence", refused.stderr)
+
+            done = run_wg(repo, "mark", "TASK-HUB-04", "--status", "done", "--evidence", "commit def5678; npm test 12/12")
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertTrue(json.loads(done.stdout)["verified_write"])
+            fixed = run_wg(repo, "mark", "TASK-HUB-02", "--status", "done", "--evidence", "commit 1111111: pytest pass")
+            self.assertEqual(fixed.returncode, 0, fixed.stderr)
+            text = (repo / "docs/tasks/slice1.md").read_text(encoding="utf-8")
+            self.assertIn("- **Status:** done\n- **Depends on:** `TASK-HUB-01`\n- **Traces to:** R-2\n- **Evidence:** commit def5678; npm test 12/12", text)
+            self.assertIn("- **Evidence:** commit 1111111: pytest pass", text)
+            self.assertIn("- **Status:** draft | ready | done", text)
+
+            one = run_wg(repo, "mark", "TASK-ONE", "--status", "done", "--evidence", "commit 2222222: lint, test pass")
+            self.assertEqual(one.returncode, 0, one.stderr)
+            tasks = json.loads(run_wg(repo, "view", "--format", "json").stdout)["tasks"]
+            self.assertEqual(tasks["TASK-ONE"]["status"], "done")
+            self.assertEqual(tasks["TASK-ONE"]["evidence"], ["commit 2222222: lint, test pass"])
+            self.assertEqual(tasks["TASK-HUB-04"]["status"], "done")
+            self.assertEqual(run_wg(repo, "validate").returncode, 0)
+
+            missing = run_wg(repo, "mark", "TASK-NOPE", "--status", "done", "--evidence", "x")
+            self.assertEqual(missing.returncode, 1)
+            self.assertIn("task not found", missing.stderr)
+
+    def test_eval_fixtures_tracked_vs_untracked_batches(self) -> None:
+        fixtures = ROOT / "evals/fixtures"
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "docs/requirements/hub.md", (fixtures / "task-batch-requirements.md").read_text(encoding="utf-8"))
+            write(repo / "docs/tasks/slice2.md", (fixtures / "task-batch-good.md").read_text(encoding="utf-8"))
+            write(repo / "tests/server/expenses.test.ts", 'it("TC-03 [R-1] stores an expense", () => {});\n')
+            good = run_wg(repo, "validate", "--json")
+            self.assertEqual(good.returncode, 0, good.stdout)
+            self.assertEqual(json.loads(good.stdout)["tasks_checked"], 2)
+            cov = json.loads(run_wg(repo, "coverage", "--compact").stdout)
+            self.assertEqual((cov["must_uncovered"], cov["must_untested"]), ([], ["R-2"]))
+
+            write(repo / "docs/tasks/slice3.md", (fixtures / "task-batch-untracked.md").read_text(encoding="utf-8"))
+            bad = run_wg(repo, "validate", "--json")
+            self.assertEqual(bad.returncode, 1)
+            errors = json.loads(bad.stdout)["errors"]
+            self.assertTrue(any("slice3.md: invalid OKF 'status' ('active')" in e for e in errors), errors)
+            self.assertTrue(any("slice3.md: invalid or missing OKF 'type'" in e for e in errors), errors)
+
 
 if __name__ == "__main__":
     unittest.main()

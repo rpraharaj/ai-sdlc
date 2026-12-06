@@ -447,5 +447,14 @@
       "Anti-rationalization guard",
       "Mock only external I/O"
     ]
-  }
+  },
+  {"id":"write-dev-tasks-requires-tracked-batch-format","skill":"write-dev-tasks","assert":"skill_contains","needles":["type: task-batch","work_graph.py validate` must exit 0","work_graph.py mark"]},
+  {"id":"write-tests-names-requirement-ids","skill":"write-tests","assert":"skill_contains","needles":["Put the requirement id in the test name or tag","counts as untested"]},
+  {"id":"ready-to-merge-blocks-untraced-or-untested-must-per-slice","skill":"ready-to-merge","assert":"skill_contains","needles":["must_uncovered","must_untested","Run this per slice","doctor.py closeout"]},
+  {"id":"start-project-fills-every-command-and-mirrors-dod","skill":"start-project","assert":"skill_contains","needles":["Fill every field on its own line","context/definition-of-done.md","AGENTS_UNKNOWN_CMD","zero critical or high advisories","Scaffold vs design baseline"]},
+  {"id":"shape-work-baseline-delta-check","skill":"shape-work","assert":"skill_contains","needles":["Baseline-delta check","x-sdlc-updates","Mockup: n/a"]},
+  {"id":"pack-doctor-documents-slice-closeout","skill":"pack-doctor","assert":"skill_contains","needles":["doctor.py closeout","MUST_NOT_TESTED","MEMORY_STALE","clean"]},
+  {"id":"task-batch-good-is-labeled","fixture":"evals/fixtures/task-batch-good.md","assert":"file_contains","needles":["type: task-batch","<!-- eval-pass: tracked-task-batch -->","- **Evidence:** commit"]},
+  {"id":"task-batch-untracked-is-labeled","fixture":"evals/fixtures/task-batch-untracked.md","assert":"file_contains","needles":["<!-- eval-fail: invented-frontmatter -->","<!-- eval-fail: done-without-evidence -->","status: active"]},
+  {"id":"task-batch-untracked-must-not-look-good","fixture":"evals/fixtures/task-batch-untracked.md","assert":"file_lacks","needles":["type: task-batch","<!-- eval-pass"]}
 ]

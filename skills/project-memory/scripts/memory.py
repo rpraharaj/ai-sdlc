@@ -36,7 +36,10 @@ EVENT_ID = re.compile(r"event:[0-9a-f]{64}")
 COMMIT_SHA = re.compile(r"[0-9a-f]{7,64}")
 SEVERITIES = {"S1", "S2", "S3", "S4"}
 SINCE_REL = re.compile(r"^(\d+)([hdw])$")
-PII_RE = re.compile(r"[\w.+-]+@[\w-]+\.[a-z]{2,}|\+\d[\d ()-]{8,}\d|\b\d{3}[ -]\d{3}[ -]\d{4}\b")
+EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")
+PHONE_CANDIDATE_RE = re.compile(r"(?<![\w./:#@-])\+?\(?\d[\d ().-]{7,}\d(?![\w/:-])")
+NANP_PHONE_RE = re.compile(r"^\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}$")
+ISO_DATE_IN_TEXT_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 ANSI_ESC_RE = re.compile(
     r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"
     r"|\x1b[PX^_][^\x1b\x07]*(?:\x07|\x1b\\)"
@@ -219,24 +222,74 @@ def list_field(value: dict, name: str) -> list:
     return items
 
 
-def capture_payload(raw: object) -> dict:
+def find_pii(value: str) -> list[tuple[str, str]]:
+    """Return (kind, match) pairs for emails and phone numbers; dates, counts, SHAs, and versions are not phones."""
+    hits = [("email", m.group(0)) for m in EMAIL_RE.finditer(value)]
+    for m in PHONE_CANDIDATE_RE.finditer(value):
+        cand = m.group(0).strip()
+        digits = sum(ch.isdigit() for ch in cand)
+        if not 10 <= digits <= 15 or ISO_DATE_IN_TEXT_RE.search(cand):
+            continue
+        if cand.startswith("+") or NANP_PHONE_RE.match(cand):
+            hits.append(("phone", cand))
+    return hits
+
+
+def mask(value: str) -> str:
+    return value[:2] + "*" * max(1, len(value) - 4) + value[-2:] if len(value) > 4 else "*" * len(value)
+
+
+def guard_pii(field: str, value: str, redact: bool) -> str:
+    hits = find_pii(value)
+    if not hits:
+        return value
+    if redact:
+        for _, match in hits:
+            value = value.replace(match, "[redacted]")
+        return value
+    kind, match = hits[0]
+    raise ValueError(
+        f"{field} looks like personal data ({kind} {mask(match)!r}); remove it, "
+        "or re-run `memory.py capture --redact` to mask it"
+    )
+
+
+def reject_extra(raw: dict, restricted: set[str], allowed: set[str], kind: str) -> None:
+    extra = sorted(set(raw) & (restricted - allowed))
+    if extra:
+        accepted = ", ".join(sorted(allowed)) or "no kind-specific fields"
+        raise ValueError(
+            f"unsupported field(s) for {kind} record: {', '.join(extra)} "
+            f"({kind} accepts {accepted} besides work, kind, summary, source, paths, artifacts, and links)"
+        )
+
+
+def evidence_field(raw: dict, redact: bool) -> list[str]:
+    items = list_field(raw, "evidence")
+    if len(items) > 20:
+        raise ValueError("evidence must list at most 20 entries")
+    return [guard_pii("evidence", text(item, "evidence entry", 300), redact) for item in items]
+
+def capture_payload(raw: object, redact: bool = False) -> dict:
     fields = {
         "work", "kind", "summary", "source", "paths", "artifacts", "links",
         "topic", "status", "supersedes", "severity", "category", "blocks", "resolves",
-        "fix_commit", "regression_test", "contradicts", "next_step", "discovered_from", "compacts",
+        "fix_commit", "regression_test", "contradicts", "next_step", "discovered_from", "compacts", "evidence",
     }
     restricted = {
         "topic", "status", "supersedes", "severity", "category", "blocks",
         "resolves", "fix_commit", "regression_test", "contradicts", "next_step", "discovered_from", "compacts",
+        "evidence",
     }
-    if not isinstance(raw, dict) or set(raw) - fields:
-        raise ValueError("expected an object with documented capture fields")
+    if not isinstance(raw, dict):
+        raise ValueError("expected a JSON object with documented capture fields")
+    unknown = sorted(set(raw) - fields)
+    if unknown:
+        raise ValueError(f"unknown capture field(s): {', '.join(unknown)} (documented fields: {', '.join(sorted(fields))})")
     kind = raw.get("kind")
     if not isinstance(kind, str) or kind not in KINDS:
-        raise ValueError("unknown record kind")
-    summary = text(raw.get("summary"), "summary")
-    if PII_RE.search(summary):
-        raise ValueError("summary looks like personal data (email or phone); omit PII from project memory")
+        raise ValueError(f"unknown record kind {kind!r} (expected one of {', '.join(sorted(KINDS))})")
+    summary = guard_pii("summary", text(raw.get("summary"), "summary"), redact)
     data = {"kind": kind, "work": work_ref(raw.get("work")), "summary": summary}
     if "source" in raw:
         data["source"] = source_ref(raw["source"])
@@ -252,11 +305,9 @@ def capture_payload(raw: object) -> dict:
             if status != "accepted" or not isinstance(item, str) or not EVENT_ID.fullmatch(item):
                 raise ValueError("only accepted decisions may supersede decision event IDs")
         data["supersedes"] = sorted(set(raw.get("supersedes", [])))
-        if set(raw) & (restricted - {"topic", "status", "supersedes"}):
-            raise ValueError("unsupported fields for decision record")
+        reject_extra(raw, restricted, {"topic", "status", "supersedes"}, kind)
     elif kind == "issue":
-        if set(raw) & (restricted - {"severity", "category", "blocks", "discovered_from"}):
-            raise ValueError("unsupported fields for issue record")
+        reject_extra(raw, restricted, {"severity", "category", "blocks", "discovered_from"}, kind)
         if "severity" in raw:
             sev = raw["severity"]
             if sev not in SEVERITIES:
@@ -272,13 +323,11 @@ def capture_payload(raw: object) -> dict:
         if "discovered_from" in raw:
             data["discovered_from"] = reference(raw["discovered_from"])
     elif kind == "task":
-        if set(raw) & (restricted - {"discovered_from"}):
-            raise ValueError("unsupported fields for task record")
+        reject_extra(raw, restricted, {"discovered_from"}, kind)
         if "discovered_from" in raw:
             data["discovered_from"] = reference(raw["discovered_from"])
     elif kind == "fix":
-        if set(raw) & (restricted - {"status", "fix_commit", "regression_test", "resolves"}):
-            raise ValueError("unsupported fields for fix record")
+        reject_extra(raw, restricted, {"status", "fix_commit", "regression_test", "resolves"}, kind)
         if "status" in raw:
             if raw["status"] not in ("fixed", "verified"):
                 raise ValueError("fix status must be fixed or verified")
@@ -296,28 +345,28 @@ def capture_payload(raw: object) -> dict:
                     raise ValueError("resolves must contain event:<sha256> IDs")
             data["resolves"] = sorted(set(raw["resolves"]))
     elif kind in {"review", "answer"}:
-        if set(raw) & (restricted - {"resolves"}):
-            raise ValueError(f"unsupported fields for {kind} record")
+        reject_extra(raw, restricted, {"resolves"}, kind)
         if "resolves" in raw:
             for item in list_field(raw, "resolves"):
                 if not isinstance(item, str) or not EVENT_ID.fullmatch(item):
                     raise ValueError("resolves must contain event:<sha256> IDs")
             data["resolves"] = sorted(set(raw["resolves"]))
     elif kind == "checkpoint":
-        if set(raw) & (restricted - {"status", "next_step"}):
-            raise ValueError("unsupported fields for checkpoint record")
+        reject_extra(raw, restricted, {"status", "next_step", "evidence"}, kind)
         if "status" in raw:
             if raw["status"] not in CHECKPOINT_STATUSES:
                 raise ValueError("checkpoint status must be in_progress, blocked, ready_for_review, or handoff")
             data["status"] = raw["status"]
         if "next_step" in raw:
-            nxt = text(raw["next_step"], "next_step")
-            if PII_RE.search(nxt):
-                raise ValueError("next_step looks like personal data (email or phone); omit PII from project memory")
-            data["next_step"] = nxt
+            data["next_step"] = guard_pii("next_step", text(raw["next_step"], "next_step"), redact)
+        if "evidence" in raw:
+            data["evidence"] = evidence_field(raw, redact)
+    elif kind == "implementation":
+        reject_extra(raw, restricted, {"evidence"}, kind)
+        if "evidence" in raw:
+            data["evidence"] = evidence_field(raw, redact)
     elif kind == "lesson":
-        if set(raw) & (restricted - {"topic", "contradicts"}):
-            raise ValueError("unsupported fields for lesson record")
+        reject_extra(raw, restricted, {"topic", "contradicts"}, kind)
         data["topic"] = text(raw.get("topic"), "lesson topic")
         if "contradicts" in raw:
             for item in list_field(raw, "contradicts"):
@@ -325,8 +374,7 @@ def capture_payload(raw: object) -> dict:
                     raise ValueError("contradicts must contain lesson event:<sha256> IDs")
             data["contradicts"] = sorted(set(raw["contradicts"]))
     elif kind == "rollup":
-        if set(raw) & (restricted - {"compacts"}):
-            raise ValueError("unsupported fields for rollup record")
+        reject_extra(raw, restricted, {"compacts"}, kind)
         comp = list_field(raw, "compacts")
         if not comp:
             raise ValueError("rollup requires a non-empty compacts list of event:<sha256> IDs")
@@ -334,8 +382,8 @@ def capture_payload(raw: object) -> dict:
             if not isinstance(item, str) or not EVENT_ID.fullmatch(item):
                 raise ValueError("compacts must contain event:<sha256> IDs")
         data["compacts"] = sorted(set(comp))
-    elif set(raw) & restricted:
-        raise ValueError("topic, status, supersedes, severity, category, blocks, resolves, fix_commit, regression_test, contradicts, next_step, discovered_from, and compacts are restricted fields")
+    else:
+        reject_extra(raw, restricted, set(), kind)
     data["paths"] = sorted({relpath(value) for value in list_field(raw, "paths")})
     artifacts = {}
     for item in list_field(raw, "artifacts"):
@@ -414,6 +462,9 @@ def save(root: Path, data: dict, state: dict, basis: dict) -> dict:
               "data": data, "paths": files, "source_state": file_state(root, source[5:]) if source.startswith("file:") else None,
               "snapshot": {field: state[field] for field in ("head", "branch", "fingerprint", "dirty")}}
     record["id"] = record_id(record)
+    if source.startswith("file:") and record["source_state"] and record["source_state"][:2] in {"f:", "x:"}:
+        # Lets a later check tell an append-only edit (approval ledgers, logs) from a rewrite of the cited text.
+        record["source_size"] = (root / source[5:]).stat().st_size
     store = store_path(root)
     store.mkdir(parents=True, exist_ok=True)
     destination = store / f"{record['id'].split(':', 1)[1]}.json"
@@ -438,8 +489,8 @@ def save(root: Path, data: dict, state: dict, basis: dict) -> dict:
     return record
 
 
-def capture(root: Path, raw: object) -> dict:
-    data = capture_payload(raw)
+def capture(root: Path, raw: object, redact: bool = False) -> dict:
+    data = capture_payload(raw, redact)
     state = snapshot(root)
     key = {}
     if data["paths"] or data["artifacts"] or data["kind"] in {"review", "checkpoint", "release"}:
@@ -512,6 +563,38 @@ def markdown_requirement_ids(path: Path) -> set[str] | None:
     return ids if found_table or ids else None
 
 
+SOURCE_HISTORY_LIMIT = 50
+SOURCE_BYTES_LIMIT = 8 * 1024 * 1024
+
+
+def source_only_appended(root: Path, filename: str, record: dict, current: str) -> bool:
+    """True when the cited file still starts with the exact bytes the record saw, so only new text was added after it."""
+    original = record.get("source_state")
+    if not isinstance(original, str) or original[:2] not in {"f:", "x:"} or current[:2] != original[:2]:
+        return False
+    path = root / filename
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > SOURCE_BYTES_LIMIT:
+        return False
+    data = path.read_bytes()
+    want = original[2:]
+    size = record.get("source_size")
+    if isinstance(size, int) and 0 < size <= len(data):
+        return hashlib.sha256(data[:size]).hexdigest() == want
+    # Records written before source_size existed: look for the cited version in the file's Git history.
+    try:
+        shas = git(root, "log", f"-n{SOURCE_HISTORY_LIMIT}", "--format=%H", "--", filename).decode().split()
+    except ValueError:
+        return False
+    for sha in shas:
+        try:
+            blob = git(root, "show", f"{sha}:{filename}")
+        except ValueError:
+            continue
+        if blob and len(blob) < len(data) and data.startswith(blob) and hashlib.sha256(blob).hexdigest() == want:
+            return True
+    return False
+
+
 def project_view(root: Path, state: dict, records: list[dict], checks: list[dict]) -> dict:
     nodes: dict[str, dict] = {}
     edges = []
@@ -561,7 +644,12 @@ def project_view(root: Path, state: dict, records: list[dict], checks: list[dict
             if source.startswith("file:"):
                 original = record.get("source_state")
                 current = file_state(root, source[5:])
-                status = "missing" if current is None else "current" if current == original else "changed"
+                if current is None:
+                    status = "missing"
+                elif current == original:
+                    status = "current"
+                else:
+                    status = "appended" if source_only_appended(root, source[5:], record, current) else "changed"
                 node(ref, source_status=status)
         head = record["snapshot"].get("head")
         if head and (record["paths"] or item["kind"] in {"test-run", "review", "release"}):
@@ -1373,6 +1461,7 @@ def main() -> int:
     new_id.add_argument("kind")
     entry = commands.add_parser("capture", help="capture a durable event from a JSON file or stdin (-)")
     entry.add_argument("input")
+    entry.add_argument("--redact", action="store_true", help="mask emails and phone numbers in summary, next_step, and evidence instead of rejecting them")
     ls = commands.add_parser("lessons", help="list confirmed repo micro-skills (lessons) ready for promotion")
     ls.add_argument("--promotable", action="store_true", help="only return lessons meeting confirmation threshold")
     ls.add_argument("--min-confirmations", type=int, default=3)
@@ -1429,7 +1518,7 @@ def main() -> int:
         root = Path(os.fsdecode(git(Path.cwd(), "rev-parse", "--show-toplevel")).strip()).resolve()
         if args.action == "capture":
             raw = json.load(sys.stdin) if args.input == "-" else json.loads(Path(args.input).read_text(encoding="utf-8"))
-            print(json.dumps(capture(root, raw), indent=2))
+            print(json.dumps(capture(root, raw, args.redact), indent=2))
             return 0
         if args.action == "lessons":
             if args.min_confirmations < 1:

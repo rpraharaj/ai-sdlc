@@ -33,7 +33,7 @@ Why or how is still open — `shape-initiative` or `design-initiative`. Do not s
    Note: use a normal branch and start from `work_graph.py packet <TASK-ID> --compact` to avoid context rot (opt-in Git worktree only when running concurrent parallel workers)
 4. Skill: `write-tests`
    Agent profile: `implementer`
-   Note: capture RED-before-GREEN failure proof for new behavior or bug fixes
+   Note: capture RED-before-GREEN failure proof for new behavior or bug fixes; name each test after the R-/SC- id it proves
 5. Skill: `verify-ui` if the slice touches UI
    Agent profile: `implementer`
 6. Skill: `a11y-pass` if the slice adds or changes interactive UI
@@ -46,6 +46,10 @@ Why or how is still open — `shape-initiative` or `design-initiative`. Do not s
 9. Skill: `ready-to-merge`
    Agent profile: `verifier`
    Stop if: any required check is failed, unknown, or not run without an authorized revision-bound waiver; rerun affected checks and approvals after edits
+10. Skill: `pack-doctor` (slice close-out: `doctor.py closeout`)
+    Agent profile: `verifier`
+    Note: mark finished tasks with `work_graph.py mark <TASK-ID> --status done --evidence "<sha>: <check output>"`, capture a project-memory `checkpoint` and `implementation` record, sync `project-wiki` capability status, and update any `type: evaluation` run log; repeat until `closeout` prints `clean`
+    Stop if: `closeout` still lists items and no human recorded why they stay open
 
 ## Failure
 
@@ -56,3 +60,4 @@ Missing command output → not ready. Deleted or weakened acceptance test (`acce
 - [ ] Acceptance checks pass
 - [ ] `ready-to-merge` printed Ready with command output
 - [ ] Reviewer did not edit the author’s diff
+- [ ] `doctor.py closeout` prints `clean` (task statuses, Must coverage, memory, wiki, and Ready evidence are current) before the next slice starts

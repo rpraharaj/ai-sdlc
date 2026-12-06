@@ -118,7 +118,7 @@ Legend:
 | `project-memory` | Core | anyone | Durable work records, resume briefs, and zero-conflict logs |
 | `project-wiki` | Core | anyone | Living visual Project Wiki (`docs/wiki/`), per-capability functional guides, `BR-*` business rules, and persona entry guides |
 | `command-center` | Core | anyone | Offline single-file HTML Software Factory Command Center dashboard (`.agents/cache/command-center.html`) |
-| `pack-doctor` | Core | anyone (auto-triggered) | Automatic diagnosis, Tier 0 ephemeral self-heal (`doctor.py`), and recovery routing |
+| `pack-doctor` | Core | anyone (auto-triggered) | Automatic diagnosis, Tier 0 ephemeral self-heal (`doctor.py`), recovery routing, and the read-only slice close-out check (`doctor.py closeout`) |
 
 ## Wave 1 — implemented (twelve)
 

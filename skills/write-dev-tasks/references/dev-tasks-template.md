@@ -15,7 +15,7 @@ x-sdlc-work: "<work-or-issue-id>"
 
 # Dev tasks: <initiative>
 
-Keep every heading. Write `n/a — <reason>` when a section does not apply. Copy the Task block once per task (or create per-task OKF spec files using `references/task-item-template.md` for multi-track DAG execution with `work_graph.py`). Do not invent files or acceptance.
+Keep every heading. Write `n/a — <reason>` when a section does not apply. Keep `type: task-batch` frontmatter and the `- **Id:**` / `- **Status:**` / `- **Evidence:**` bullets exactly as shown: `work_graph.py` parses them, and `work_graph.py validate` must exit 0. Change task status with `work_graph.py mark <TASK-ID> --status <s> --evidence "<sha>: <check output>"`. Copy the Task block once per task (or create per-task OKF spec files using `references/task-item-template.md` for multi-track DAG execution with `work_graph.py`). Do not invent files or acceptance.
 
 - **Status:** draft | review | stable | deprecated
 - **Date:** <YYYY-MM-DD>

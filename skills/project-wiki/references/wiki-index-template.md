@@ -33,7 +33,7 @@ flowchart LR
 
 ## Start here by role (Persona guides)
 
-Replace backticked paths below with relative Markdown links as each guide is created:
+Keep these as backticked paths until each guide exists; replace a path with a relative Markdown link only in the change that creates that guide (a link to a missing page fails `work_graph.py validate`):
 
 | If you are… | Start with | What you will find |
 | --- | --- | --- |
