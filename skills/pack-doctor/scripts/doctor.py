@@ -884,14 +884,14 @@ def parse_resources_yaml(text: str) -> tuple[dict[str, object], list[str]]:
                 data[key] = rest
                 current_section = None
             elif key in RESOURCE_SECTIONS:
-                if rest == "[]":
+                if rest == "[]" or rest.lower() == "not configured":
                     data[key] = []
                     current_section = None
                 elif rest == "":
                     data[key] = []
                     current_section = key
                 else:
-                    errors.append(f"line {lineno}: section {key!r} must be `[]` or a YAML list")
+                    errors.append(f"line {lineno}: section {key!r} must be `[]`, `not configured`, or a YAML list")
                     current_section = None
             else:
                 errors.append(f"line {lineno}: unknown top-level section {key!r}")
@@ -970,20 +970,23 @@ def check_resources_yaml(root: Path, findings: list[dict[str, str]]) -> None:
             for k, v in item.items():
                 if k.lower() in SECRET_KEY_NAMES and v and v.lower() not in {"none", "n/a", "(none)"}:
                     secret_keys_found.append(f"{label}.{k}")
+            def _is_not_configured(val: str) -> bool:
+                return val.strip().lower() == "not configured"
+
             mode = item.get("mode", "")
-            if mode and mode not in VALID_RESOURCE_MODES:
+            if mode and not _is_not_configured(mode) and mode not in VALID_RESOURCE_MODES:
                 schema_errors.append(f"{label}: invalid mode {mode!r} (allowed: {', '.join(sorted(VALID_RESOURCE_MODES))})")
             trust = item.get("trust", "")
-            if trust and trust not in VALID_RESOURCE_TRUST:
+            if trust and not _is_not_configured(trust) and trust not in VALID_RESOURCE_TRUST:
                 schema_errors.append(f"{label}: invalid trust {trust!r} (allowed: {', '.join(sorted(VALID_RESOURCE_TRUST))})")
             policy = item.get("policy", "")
-            if policy and policy not in VALID_STACK_POLICIES:
+            if policy and not _is_not_configured(policy) and policy not in VALID_STACK_POLICIES:
                 schema_errors.append(f"{label}: invalid policy {policy!r} (allowed: {', '.join(sorted(VALID_STACK_POLICIES))})")
             lic_policy = item.get("license_policy", "")
-            if lic_policy and lic_policy not in VALID_LICENSE_POLICIES:
+            if lic_policy and not _is_not_configured(lic_policy) and lic_policy not in VALID_LICENSE_POLICIES:
                 schema_errors.append(f"{label}: invalid license_policy {lic_policy!r} (allowed: {', '.join(sorted(VALID_LICENSE_POLICIES))})")
             pub_allowed = item.get("public_allowed", "")
-            if pub_allowed and pub_allowed.lower() not in VALID_YES_NO:
+            if pub_allowed and not _is_not_configured(pub_allowed) and pub_allowed.lower() not in VALID_YES_NO:
                 schema_errors.append(f"{label}: invalid public_allowed {pub_allowed!r} (allowed: yes, no)")
 
             if section == "datastores":
@@ -1003,7 +1006,7 @@ def check_resources_yaml(root: Path, findings: list[dict[str, str]]) -> None:
             # Local path freshness checks
             for path_field in ("schema_path", "location"):
                 loc = item.get(path_field, "").strip()
-                if not loc or loc.lower() in {"none", "n/a"}:
+                if not loc or loc.lower() in {"none", "n/a", "not configured"}:
                     continue
                 if loc.startswith(("http://", "https://", "ssh://", "git@", "s3://", "gs://")):
                     continue

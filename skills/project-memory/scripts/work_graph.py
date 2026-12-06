@@ -1118,7 +1118,48 @@ def _rewrite_batch_section(lines: list[str], start: int, end: int, status: str, 
     return lines[:start] + section + lines[end:]
 
 
-def mark_task(root: Path, bundle: dict, task_id: str, status: str, evidence: list[str]) -> dict:
+CITED_SHA_RE = re.compile(
+    r"(?:\b(?:commit|sha|rev)\s+([0-9a-f]{7,40})\b|^([0-9a-f]{7,40})(?=[:;\s]))",
+    re.IGNORECASE,
+)
+
+
+def _check_evidence_commit_shas(root: Path, evidence: list[str]) -> list[str]:
+    """Return any cited Git commit SHAs that do not exist when `root` is a Git repository."""
+    if not evidence:
+        return []
+    shas: list[str] = []
+    for item in evidence:
+        for m in CITED_SHA_RE.finditer(item):
+            sha = (m.group(1) or m.group(2) or "").strip()
+            if sha and sha not in shas:
+                shas.append(sha)
+    if not shas:
+        return []
+    try:
+        inside = subprocess.run(
+            ["git", "--no-optional-locks", "-C", str(root), "rev-parse", "--git-dir"],
+            capture_output=True, text=True, timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if inside.returncode != 0:
+        return []
+    missing: list[str] = []
+    for sha in shas:
+        try:
+            chk = subprocess.run(
+                ["git", "--no-optional-locks", "-C", str(root), "cat-file", "-e", f"{sha}^{{commit}}"],
+                capture_output=True, text=True, timeout=5,
+            )
+            if chk.returncode != 0:
+                missing.append(sha)
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return missing
+
+
+def mark_task(root: Path, bundle: dict, task_id: str, status: str, evidence: list[str], strict: bool = False) -> dict:
     """Set a task's status (and append evidence) in its file, then re-read the file to prove the write landed."""
     if status not in VALID_TASK_STATUS:
         raise ValueError(f"invalid status {status!r}; expected one of {sorted(VALID_TASK_STATUS)}")
@@ -1131,6 +1172,15 @@ def mark_task(root: Path, bundle: dict, task_id: str, status: str, evidence: lis
         raise ValueError(f"task not found: {task_id} (run `work_graph.py validate` to see which tasks are tracked)")
     if status == "done" and not (task["evidence"] or evidence):
         raise ValueError(f"task {task_id} cannot be marked done without evidence; pass --evidence \"<commit SHA + check output>\"")
+    doc_meta = (bundle.get("docs", {}).get(task["path"]) or {}).get("meta") or {}
+    effective_strict = strict or bool(doc_meta.get("x-sdlc-strict") is True)
+    missing_shas = _check_evidence_commit_shas(root, evidence)
+    mark_warnings: list[str] = []
+    if missing_shas:
+        msg = f"cited commit SHA(s) not found in Git history: {', '.join(missing_shas)}"
+        if effective_strict:
+            raise ValueError(msg)
+        mark_warnings.append(msg)
     path = root / task["path"]
     if path.is_symlink() or not path.is_file():
         raise ValueError(f"task file is not a regular file: {task['path']}")
@@ -1149,7 +1199,7 @@ def mark_task(root: Path, bundle: dict, task_id: str, status: str, evidence: lis
         _atomic_write(path, original)
         raise ValueError(f"write to {task['path']} did not land for {task_id}; the file was restored unchanged")
     task_errors = [e for e in after["errors"] if e.startswith(f"{task['path']}:") and task_id in e]
-    return {
+    res_mark = {
         "task": task_id,
         "path": task["path"],
         "previous_status": task["status"],
@@ -1158,6 +1208,9 @@ def mark_task(root: Path, bundle: dict, task_id: str, status: str, evidence: lis
         "verified_write": True,
         "task_errors": task_errors,
     }
+    if mark_warnings:
+        res_mark["warnings"] = mark_warnings
+    return res_mark
 
 def compute_next(bundle: dict, track: str | None = None, claims: dict[str, dict] | None = None,
                  owner: str | None = None) -> dict:
@@ -2362,6 +2415,7 @@ def main() -> int:
             p.add_argument("id", help="task ID to update")
             p.add_argument("--status", required=True, choices=sorted(VALID_TASK_STATUS))
             p.add_argument("--evidence", action="append", default=[], help="one-line evidence (commit SHA + check output); repeatable")
+            p.add_argument("--strict", action="store_true", help="fail if a cited commit SHA in --evidence does not exist in Git")
             p.add_argument("--compact", action="store_true")
         elif name == "context-for":
             p.add_argument("paths", nargs="+", help="repo-relative file paths to match against x-sdlc-applies-to and links")
@@ -2450,10 +2504,12 @@ def main() -> int:
 
     if args.cmd == "mark":
         try:
-            out = mark_task(root, bundle, args.id, args.status, args.evidence)
+            out = mark_task(root, bundle, args.id, args.status, args.evidence, strict=args.strict)
         except ValueError as exc:
             print(f"work-graph: {exc}", file=sys.stderr)
             return 1
+        for w in out.get("warnings") or []:
+            print(f"work-graph warning: {w}", file=sys.stderr)
         print(dump(out))
         return 0
 

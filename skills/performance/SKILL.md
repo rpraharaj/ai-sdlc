@@ -43,8 +43,8 @@ Do not rewrite on a hunch. Guess-caching is a fail.
 
 ## Output
 
-- Path: reply
-- Template: `references/performance-template.md`
+- Path: reply (and optional durable baseline at `docs/testing/perf-baseline.md`)
+- Template: `references/performance-template.md` (and `references/perf-baseline-template.md` for `docs/testing/perf-baseline.md`)
 
 ## Quality bar
 

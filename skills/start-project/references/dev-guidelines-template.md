@@ -27,6 +27,16 @@ Project constitution for humans and AI coding agents. Loaded on demand during bu
 - **Stack:** <user-chosen languages, frameworks, runtime versions>
 - **Related:** `AGENTS.md`, `DESIGN.md` (if UI), `docs/data/logical-model.md`, `docs/security/threat-model.md`, `context/resources.yaml`
 
+## 0. Precedence order (when sources conflict)
+
+When two documents or comments disagree, follow the highest source that applies and update the stale lower source in the same change:
+
+1. `context/decision-rights.md` and `context/compliance-privacy.md` (human approvals, safety, regulatory rules)
+2. Canonical contracts (`docs/contracts/`, OpenAPI/schemas) and stable requirements (`docs/requirements/`)
+3. Accepted ADRs (`docs/decisions/`) and this engineering guidelines file (`docs/engineering/dev-guidelines.md`)
+4. Task specs (`docs/tasks/`) and `AGENTS.md` working notes
+5. Ephemeral chat or PR comments
+
 ## 1. Non-negotiable project principles (constitution)
 
 - **Smallest complete change (evaluate before coding):** climb `Need? → Already here? → House component / stdlib / native platform? → Already installed? → Clear one-liner? → Minimum code`. A **house component beats a native widget**, and both beat adding a new dependency.
@@ -95,9 +105,18 @@ Write `n/a — backend/CLI only` if unused.
 - **Accessibility, security & i18n:** native controls, full keyboard traversal, visible focus rings, `aria-describedby` form errors; zero unsanitized HTML injection (`innerHTML`/`dangerouslySetInnerHTML`); enforce CSP/SameSite; audit public client env vars so server secrets never enter client bundles; respect light/dark tokens and locale/timezone formatting.
 - **Server/client bundle boundary:** keep server-only modules (database clients, auth secrets, Node built-ins such as `Buffer`, `fs`, `crypto`) in a server-only folder or files the client cannot import (for example `*.server.ts` or a `server/` directory, plus the framework's server-only guard). Add a check that fails when the client bundle pulls one in; a polyfill warning during the client build is a bug, not noise.
 
-## 8. Testing & dependency policy
+## 8. Testing, check tiers & dependency policy
+
+### Check tiers (fast, full, release)
+
+| Tier | When to run | Commands | Max target duration |
+| --- | --- | --- | --- |
+| `fast` | Every edit / inner dev loop | <focused unit tests + typecheck/lint for changed package> | <e.g. <= 30s or `not configured`> |
+| `full` | Before opening PR / `ready-to-merge` | <full unit + integration + acceptance + `acceptance_guard.py` + `work_graph.py validate`> | <e.g. <= 5m or `not configured`> |
+| `release` | Release gate / tag | <full suite + `work_graph.py coverage --strict` + security/CVE audit + perf baseline check> | <or `not configured`> |
 
 - **Test pyramid & runner:** <unit / integration / acceptance commands from `AGENTS.md`>
+- **Test world:** link `docs/testing/test-world.md` (seeded personas, clock/network doubles, test DB reset) or `not configured`.
 - **Determinism:** control clocks, randomness, and external network calls (use test doubles or sandboxes from `context/resources.yaml`); synthetic/anonymized fixtures only — never live PII.
 - **Test database isolation:** integration tests use their own database (separate file, schema, or container), never the dev database, and reset it per run. If test files share that database, disable cross-file parallelism (for example `fileParallelism: false` in Vitest or `--runInBand` in Jest) or give each worker its own database.
 - **Runtime and tooling gotchas:** record each environment trap that cost time (a local runtime that hangs, a test runner that needs a flag, a dev server that needs a port) here and in `docs/solutions/<slug>.md` with the working command.
@@ -105,7 +124,26 @@ Write `n/a — backend/CLI only` if unused.
 - **Guarded acceptance tests:** never delete, skip, or weaken guarded tests (`acceptance_guard.py`) without an explicit human waiver.
 - **Dependency, registry & CVE gate:** obey `context/resources.yaml` (`package_registries` and `stack_boundaries`) — never pull from public registries when `public_allowed: no` and never bump pinned enterprise versions without an ADR. Prefer actively maintained, open-source, latest stable/LTS, low-CVE packages; pin lockfiles; verify OSS license compatibility and run the recorded `audit_command` (`npm audit`, `pip-audit`, `govulncheck`, etc.) before merging; critical or high advisories block merge unless waived with the advisory id.
 
-## 9. Lessons promoted from delivery
+## 9. Anti-patterns & required doc-change table
+
+### Anti-patterns (do not ship)
+
+| Anti-pattern | Why it breaks this repo | Preferred pattern |
+| --- | --- | --- |
+| *(e.g. Ad-hoc `WHERE` without tenant scope)* | Cross-tenant data leak | Use shared repository tenant scope helper |
+| *(e.g. Direct `fetch()` inside UI component)* | Bypasses auth/error mapping | Use typed API client |
+
+### Doc-change table (update in the same commit)
+
+| When this code area changes | Also update |
+| --- | --- |
+| Public API / request / response / error codes | `docs/contracts/` + error-code registry |
+| Database schema / indexes / migrations | `docs/data/logical-model.md` |
+| AuthN / AuthZ / tenant boundary / trust zone | `docs/security/threat-model.md` |
+| Reusable primitive / shared hook / build command | `docs/engineering/dev-guidelines.md` + `AGENTS.md` |
+| Test fixtures / seeded personas / test DB reset | `docs/testing/test-world.md` |
+
+## 10. Lessons promoted from delivery
 
 Add one line per lesson that changed how code is written in this repo, with a link to its `docs/solutions/<slug>.md` note. Promote a project-memory `lesson` here the same day it proves to be a standing rule.
 

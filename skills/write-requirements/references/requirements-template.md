@@ -128,6 +128,22 @@ Point at `write-nfr` output. Do not hide SLOs here.
 
 List entities/fields touched, sensitivity classification (public / internal / confidential / PII / restricted), retention, and link `docs/data/logical-model.md` if present (or `n/a` / `unknown`).
 
+## Deferred requirements
+
+Track requirements intentionally deferred to a later slice (`@deferred`). `work_graph.py coverage` reports these separately instead of flagging them as missing coverage.
+
+| Id | Statement / summary | Target slice | Owner & reason |
+| --- | --- | --- | --- |
+| | | | |
+
+## Withdrawn requirements
+
+Retired requirements stay recorded here for audit history. **Never reuse a withdrawn ID.**
+
+| Id | Reason | Replaced by | Date |
+| --- | --- | --- | --- |
+| | | | |
+
 ## Open questions
 
 - Blocking:
