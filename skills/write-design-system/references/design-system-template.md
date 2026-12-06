@@ -29,14 +29,18 @@ Single visual source of truth for humans, HTML mockups (`docs/mockups/tokens.css
 - **Brand / aesthetic mood:** <e.g. calm editorial workspace, crisp dense enterprise console, high-contrast minimal utility>
 - **Information density:** compact | balanced | spacious
 - **Color modes:** light-only | dark-only | light + dark (respect `prefers-color-scheme` + explicit toggle)
-- **Depth strategy:** tonal surface ladder + 1px hairlines | subtle elevation shadows | hybrid
+- **Depth strategy:** tonal surface ladder + 1px hairlines | subtle elevation shadows | flat grouped-inset lists | hybrid
+- **Icon system:** <single open-source inline SVG family, e.g. Phosphor, Lucide, or Heroicons — consistent stroke/size; never emoji as UI icons and never hand-rolled primitive paths>
 - **Component library / CSS foundation:** <human-chosen library or native CSS/Tailwind — never invent an unapproved dependency>
 - **Accent scarcity rule:** <name the exact surfaces where `--accent-primary` is allowed (e.g. primary CTA, active focus ring, active nav indicator) and where it is forbidden (e.g. card fills, section backgrounds)>
+- **Semantic / category color discipline:** <where confident color is allowed — e.g. 18%-tint category icon chips, status badges, progress bars — while keeping structural chrome calm>
 - **Do (positive visual discipline):**
   - <e.g. Step surfaces cleanly along the surface ladder (`--bg-canvas` -> `--bg-surface` -> `--bg-elevated`) rather than adding arbitrary shadows>
   - <e.g. Use `tabular-nums` (`tnum`) on every table column, price, counter, and timestamp>
+  - <e.g. Design Desktop and Non-Desktop (Tablet/Mobile) as idiomatic peer layouts — never stretch a narrow mobile column across 1440px or squish a desktop sidebar into 375px>
 - **Do not (anti-slop rules):**
   - <e.g. No unrequested neon gradients, decorative glassmorphism, or hardcoded hex colors outside tokens>
+  - <e.g. No emoji as UI chrome/navigation icons; no mixed icon stroke weights>
   - <e.g. Never invent a second button/modal/table pattern or exceed the documented radius ceiling>
 
 ## 2. Semantic design tokens
@@ -101,21 +105,58 @@ Define semantic roles first so light/dark theming, HTML mockups (`docs/mockups/t
 
 - **Touch targets:** Interactive controls hold `>= 40px` height on desktop/compact controls where appropriate and `>= 44px × 44px` tap targets on touch/mobile viewports.
 
-## 3. Application shell & low-fi wireframes
+## 3. Application shells, dual-viewport wireframes & responsive contract
 
-Sketch the primary layout shell and core screen archetypes using clean ASCII or Mermaid so layout hierarchy is unmistakable before mockups or coding.
+Sketch **BOTH** the **Desktop (`>= 1024px`)** and **Non-Desktop (Mobile `< 640px` / Tablet `640px–1023px`)** shells using clean ASCII or Mermaid so neither platform becomes an afterthought (write `n/a — <reason>` on a shell only for strictly single-platform tools).
+
+### Desktop shell (`>= 1024px`)
 
 ```text
-+------------------------------------------------------------------+
-| Top Bar: [Logo] [Global Search / Context]        [Actions][User] |
-+----------------+-------------------------------------------------+
-| Sidebar Nav    | Page Header: Title + Primary CTA                |
-| - Dashboard    | +---------------------------------------------+ |
-| - Items        | | Main Content / Filter Bar / Data Table      | |
-| - Settings     | | (empty, loading skeleton, error fallback)   | |
-|                | +---------------------------------------------+ |
-+----------------+-------------------------------------------------+
++----------------------------------------------------------------------+
+| [Centered max-width container or full-bleed workspace]               |
++------------------+---------------------------------------------------+
+| Sidebar (220px)  | Page Header: Context / Filters       [Secondary]  |
+| - Brand          | +-----------------------------------------------+ |
+| - [Primary CTA]  | | Hero / Summary Banner (full width)            | |
+| - Nav item 1     | +-----------------------+-----------------------+ |
+| - Nav item 2     | | Primary Column (1.15) | Secondary Column (1fr)| |
+| - Nav item 3     | | Dense list / table    | Detail / recent feed  | |
+|                  | | (full rows visible)   |                       | |
+| [User footer]    | +-----------------------+-----------------------+ |
++------------------+---------------------------------------------------+
 ```
+
+### Non-Desktop shell — Mobile (`< 640px`) & Tablet (`640px–1023px`)
+
+```text
++----------------------------------+
+| < Context / Title        [User]  |  compact top bar
+| +------------------------------+ |
+| | Hero / Summary Card          | |  single dense column
+| +------------------------------+ |
+| +------------------------------+ |
+| | Primary Group (top N items)  | |  progressive disclosure
+| | [Row 1 - full-width >=44px]  | |  (inset hairlines)
+| | [Row 2 - full-width >=44px]  | |
+| +------------------------------+ |
+| +------------------------------+ |
+| | Secondary Group              | |
+| +------------------------------+ |
++----------------------------------+
+| Tab1   Tab2  [(+)]  Tab3   Tab4  |  bottom tab bar / drawer
++----------------------------------+
+```
+
+### Responsive adaptation contract
+
+| Surface | Desktop (`>= 1024px`) | Tablet (`640px–1023px`) | Mobile (`< 640px`) |
+| --- | --- | --- | --- |
+| **Navigation** | Persistent left sidebar (or top bar) | Collapsible drawer or compact rail | Bottom tab bar (<= 5 slots) or slide-over drawer |
+| **Primary CTA** | Inline button in header or sidebar (never duplicated) | Inline button or compact FAB | Thumb-zone FAB or sticky bottom CTA |
+| **Layout & density** | Centered max-width container (`1080–1280px`) + multi-column (`2-up` / `3-up` / split pane) | Wider single column (`560–720px`) or `2-up` grid | Single column; progressive disclosure (top N + "See all") |
+| **Overlays & forms** | Centered modal (`480–560px`) or right side drawer | Centered modal or sheet | Bottom sheet (rounded top) or full-screen step flow |
+| **Tables & lists** | Dense multi-column table with inline actions | Compact table or 2-line rows | Stacked grouped list rows (`>= 44px` tap targets) |
+| **Chrome deduplication** | User/brand lives in sidebar only — hidden from page header | Header avatar shown when sidebar is collapsed | Header avatar + compact title; sidebar hidden |
 
 ## 4. Core component primitives & states
 

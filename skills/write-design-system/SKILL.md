@@ -10,7 +10,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.2.0"
+  version: "0.3.0"
   stage: "30-design"
 ---
 
@@ -41,9 +41,9 @@ If the product's audience and core journeys are still unknown, **stop** and name
 
 ## Human decisions (do not invent)
 
-- Visual aesthetic direction and brand personality (propose 2–3 clear options with trade-offs; let the human choose)
-- Color palette, light/dark mode support, and density (compact enterprise vs. spacious consumer)
-- Target WCAG level (default recommendation: WCAG 2.1 AA) and supported viewports/breakpoints
+- Visual aesthetic direction, icon family, and brand personality (propose 2–3 clear options with trade-offs; let the human choose)
+- Color palette, light/dark mode support, and density (compact enterprise vs. spacious consumer, plus whether desktop stays compact/dense or opens up)
+- Target WCAG level (default recommendation: WCAG 2.1 AA) and supported viewports/breakpoints (Desktop vs. Tablet vs. Mobile shells)
 - Adoption of an existing UI component library vs. custom primitives
 
 ## Procedure
@@ -55,10 +55,10 @@ Use [project memory](../project-memory/SKILL.md) to check existing UI/design dec
 3. Otherwise, if no visual direction is decided yet, propose a concrete recommendation (with 1–2 alternatives and trade-offs covering layout density, color mood, surface/elevation style, typography pairing, and component library) and get human confirmation.
 4. Open [references/design-system-template.md](references/design-system-template.md). Fill every section cleanly (write `n/a — <reason>` if truly inapplicable):
    - OKF v0.3 frontmatter (`type: design-system`, `x-sdlc-id: DESIGN-SYS-01`, `sources` pointing to the PRD/brief)
-   - Aesthetic direction, accent-scarcity & token-grounded Do/Don't rules (anti-slop constraints), and light/dark mode policy
+   - Aesthetic direction, **visual craft primitives** (consistent inline SVG icon family — never emoji as UI icons — typography pairing, confident semantic chip/status colors), accent-scarcity & token-grounded Do/Don't rules (anti-slop constraints), and light/dark mode policy
    - Semantic design tokens (colors, surface ladder & elevation levels 0–4, typography scale with letter-spacing/`tabular-nums`/font substitutes, spacing, radius, and breakpoints with collapsing strategy & touch targets)
-   - Application shell & navigation layout + low-fi ASCII or Mermaid wireframes for primary views
-   - Core component primitives with concrete token/sizing recipes & interactive states (buttons, forms, tables, modals/drawers, feedback/toasts, empty/error states)
+   - **Dual-viewport application shells & Responsive Adaptation Contract:** explicit low-fi wireframes for **BOTH Desktop (`>= 1024px`) AND Non-Desktop (Mobile `< 640px` / Tablet `640px–1023px`)** — write `n/a — <reason>` only for strictly single-platform tools — plus a table locking how navigation, primary CTA, grids/density, overlays (modal/drawer vs. bottom sheet), tables/lists, and header chrome adapt across viewports without stretched mobile voids or squished desktop chrome
+   - Core component primitives with concrete token/sizing recipes & interactive states (buttons, forms, tables, modals/drawers/sheets, feedback/toasts, empty/error states)
    - Accessibility (WCAG), responsive collapsing rules, motion/reduced-motion, copy/i18n conventions, plus an Iteration Guide and Known Gaps
 5. Save to `DESIGN.md` (repo root) or `docs/ui/design-system.md` (matching the repo's existing docs home), link it in `docs/index.md`, and offer in one line to register it in `context/resources.yaml` (`design_and_ui`) followed by `doctor.py check --compact`.
 6. Validate OKF frontmatter with `work_graph.py validate` and capture the artifact link in `project-memory`. If the user wants to visually inspect or validate the look-and-feel in a browser before coding, offer `create-mockup`.
@@ -72,9 +72,9 @@ Use [project memory](../project-memory/SKILL.md) to check existing UI/design dec
 ## Quality bar
 
 - [ ] Aesthetic direction, palette/mode, and component-library choices were confirmed by a human or extracted from existing repo/Figma tokens
-- [ ] Semantic design tokens (colors, surface ladder/elevation, typography with letter-spacing & font substitutes, spacing, radius, breakpoints & collapsing strategy) are concrete enough that two engineers produce matching UI
-- [ ] Primary application shell and core views include clear low-fi wireframes (ASCII or Mermaid)
-- [ ] Accessibility baseline (keyboard, focus, contrast, touch targets, reduced motion) and token-grounded Do/Don't rules (including accent scarcity) are explicit
+- [ ] Semantic design tokens (colors, surface ladder/elevation, typography with letter-spacing & font substitutes, icon system, spacing, radius, breakpoints & collapsing strategy) are concrete enough that two engineers produce matching UI
+- [ ] Primary application shell includes explicit low-fi wireframes for BOTH Desktop and Non-Desktop (Mobile/Tablet) viewports (or `n/a — <reason>` for single-platform apps) plus a Responsive Adaptation Contract covering nav, CTA, grid density, overlays, and chrome deduplication
+- [ ] Accessibility baseline (keyboard, focus, contrast, touch targets, reduced motion) and token-grounded Do/Don't rules (including accent scarcity and banning emoji as UI chrome) are explicit
 - [ ] Registered in `docs/index.md` and `context/resources.yaml` (`design_and_ui`) when confirmed
 
 ## Done

@@ -321,6 +321,9 @@
       "DESIGN.md",
       "context/resources.yaml",
       "design-system-template.md",
+      "Responsive Adaptation Contract",
+      "Desktop",
+      "Non-Desktop",
       "WCAG",
       "stop"
     ]
@@ -415,6 +418,10 @@
     "needles": [
       "Design Guide mockup",
       "Full-App clickable mockup",
+      "Direction-First Gate",
+      "html[data-vp=",
+      "ResizeObserver",
+      "check_mockups.py",
       "docs/mockups/tokens.css",
       "Lorem ipsum",
       "mockup-blueprint.md",
