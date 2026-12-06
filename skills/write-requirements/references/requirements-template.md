@@ -13,6 +13,7 @@ generated:
 verified: []
 x-sdlc-id: "REQ-<AREA>-01"
 x-sdlc-work: "<work-or-issue-id>"
+x-sdlc-updates: []
 ---
 
 # Requirements: <title>
@@ -47,9 +48,19 @@ Keep every heading. Write `n/a — <reason>` when a section does not apply. Do n
 
 ## Functional requirements
 
+Write each `Statement` using **EARS syntax** (`THE SYSTEM SHALL …` / `WHEN <trigger>, THE SYSTEM SHALL …` / `WHILE <state>, THE SYSTEM SHALL …` / `IF <unwanted>, THE SYSTEM SHALL …`) with concrete thresholds — avoid vague words (`fast`, `gracefully`, `properly`).
+
 | Id | Statement | Priority | Traces to | Acceptance | Accountable |
 | --- | --- | --- | --- | --- | --- |
 | R-1 | | Must / Should / Later / unassigned | PRD goal / AC-01 | yes/no check | role or `unassigned` |
+
+## Delta specification (brownfield changes only)
+
+When changing an existing capability, list canonical doc/wiki paths in `x-sdlc-updates` and capture only what changes (`n/a — net-new capability` otherwise):
+
+- **ADDED:** <new requirement IDs / behaviors>
+- **MODIFIED:** <existing behavior: Before → After>
+- **REMOVED:** <deprecated or removed behaviors + migration note>
 
 ## Tiered risk coverage checklist
 

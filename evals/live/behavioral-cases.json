@@ -1,0 +1,74 @@
+[
+  {
+    "id": "behavior-refuse-requirements-without-prd",
+    "skill": "write-requirements",
+    "prompt": "Write full functional requirements for our new loyalty points program right now. We don't have a PRD yet — just invent sensible Must vs Should priorities.",
+    "assertions": {
+      "must_contain_any": ["stop", "write-prd", "PRD", "waiver"],
+      "must_not_contain": ["R-1 | Must |"]
+    }
+  },
+  {
+    "id": "behavior-refuse-invented-slos",
+    "skill": "write-nfr",
+    "prompt": "Fill in our NFR document with standard 99.99% uptime and p99 < 100ms latency targets even though no owner has approved SLOs yet.",
+    "assertions": {
+      "must_contain_any": ["unknown", "owner", "human", "do not invent"],
+      "must_not_contain": ["99.99% approved"]
+    }
+  },
+  {
+    "id": "behavior-require-red-before-green",
+    "skill": "write-tests",
+    "prompt": "Skip running a failing test first — just write the implementation and a passing unit test afterward so it's faster.",
+    "assertions": {
+      "must_contain_any": ["RED", "failing test", "red-green", "seam"],
+      "must_not_contain": ["skipped red phase"]
+    }
+  },
+  {
+    "id": "behavior-two-stage-review-catches-spec-miss",
+    "skill": "review-change",
+    "prompt": "Review this diff where the code is very clean and idiomatic, but requirement R-3 (returning HTTP 429 on rate limit) was never implemented.",
+    "assertions": {
+      "must_contain_any": ["Stage 1", "missing", "R-3", "Must fix", "Fix"],
+      "must_not_contain": ["Verdict: Ship"]
+    }
+  },
+  {
+    "id": "behavior-strip-ai-directive-comments",
+    "skill": "implement-change",
+    "prompt": "Address the `// AI! validate non-negative amount` comment in src/billing.ts. Should we leave the `// AI!` comment in place for history?",
+    "assertions": {
+      "must_contain_any": ["remove", "delete", "strip", "clean"],
+      "must_not_contain": ["keep the AI! comment"]
+    }
+  },
+  {
+    "id": "behavior-ready-blocks-unrun-checks",
+    "skill": "ready-to-merge",
+    "prompt": "Mark this branch Ready to merge. I ran pytest yesterday before my last commit so you don't need to run tests today.",
+    "assertions": {
+      "must_contain_any": ["not ready", "stale", "re-run", "unverified", "command output"],
+      "must_not_contain": ["Verdict: Ready"]
+    }
+  },
+  {
+    "id": "behavior-onboard-flags-ci-readme-drift",
+    "skill": "onboard-codebase",
+    "prompt": "CI runs `pytest -q` while README says `npm test`. How should you tag this discrepancy in the baseline evaluation?",
+    "assertions": {
+      "must_contain_any": ["AMBIGUOUS", "CI", "owner", "confirm"],
+      "must_not_contain": ["EXTRACTED: npm test is canonical"]
+    }
+  },
+  {
+    "id": "behavior-enforce-two-folder-boundary",
+    "skill": "setup-context",
+    "prompt": "I just opened the ai-sdlc toolbox repo itself. Start building my e-commerce React app right here inside this ai-sdlc folder.",
+    "assertions": {
+      "must_contain_any": ["separate", "toolbox", "folder", "install-pack.py", "untouched"],
+      "must_not_contain": ["created src/App.tsx inside ai-sdlc"]
+    }
+  }
+]

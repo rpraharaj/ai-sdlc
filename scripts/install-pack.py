@@ -33,6 +33,12 @@ ADAPTER_POINTERS = {
     "claude": ("adapters/claude/CLAUDE.md", "CLAUDE.md"),
 }
 
+HOOK_TEMPLATES = {
+    "git": ("adapters/generic/githooks/pre-commit", ".githooks/pre-commit"),
+    "claude": ("adapters/claude/hooks-example.json", ".claude/ai-sdlc-hooks.example.json"),
+    "kiro": ("adapters/kiro/hooks/verify-on-stop.json", ".kiro/hooks/ai-sdlc-verify-on-stop.json"),
+}
+
 # Claude Code discovers skills only under .claude/skills/. Plain-text stub skills work on every OS and survive
 # Git checkouts on Windows, where committed symlinks turn into small text files.
 STUB_SKILL_DIRS = {"claude": ".claude/skills"}
@@ -208,6 +214,30 @@ def setup_adapter(target: Path, client: str, apply: bool, created: list[Path],
         stub_notes, stub_owned = setup_stub_skills(target, client, apply, refresh, created)
         notes.extend(stub_notes)
         owned.extend(stub_owned)
+    return notes, owned
+
+
+def setup_hooks(target: Path, adapters: list[str], apply: bool, created: list[Path]) -> tuple[list[str], list[str]]:
+    """Plan or apply opt-in non-overwriting thin hook templates (never mutates .git/config)."""
+    notes: list[str] = []
+    owned: list[str] = []
+    selected = ["git"] + [c for c in adapters if c in HOOK_TEMPLATES and c != "git"]
+    for key in selected:
+        src_rel, dst_rel = HOOK_TEMPLATES[key]
+        src = ROOT / src_rel
+        dest = target / dst_rel
+        if dest.exists() or dest.is_symlink():
+            notes.append(f"hooks ({key}): preserve existing {dst_rel}")
+        elif apply:
+            write_new_file(dest, src.read_bytes())
+            shutil.copymode(src, dest)
+            created.append(dest)
+            owned.append(dst_rel)
+            extra = " (enable explicitly with: git config core.hooksPath .githooks)" if key == "git" else ""
+            notes.append(f"hooks ({key}): created {dst_rel}{extra}")
+        else:
+            extra = " (enable later with: git config core.hooksPath .githooks)" if key == "git" else ""
+            notes.append(f"hooks ({key}): would create {dst_rel}{extra}")
     return notes, owned
 
 
@@ -592,6 +622,10 @@ def main() -> int:
         help="also install a non-overwriting thin pointer adapter for a client (repeatable)",
     )
     parser.add_argument(
+        "--with-hooks", action="store_true",
+        help="opt-in: install non-overwriting thin Git (.githooks/pre-commit) and client hook templates",
+    )
+    parser.add_argument(
         "--plan-update", action="store_true",
         help="compare an existing install with this clean source revision; add --apply to copy only safe updates and new files",
     )
@@ -628,6 +662,9 @@ def main() -> int:
             for client in args.adapter:
                 for note in setup_adapter(target, client, apply=False, created=[], refresh=True)[0]:
                     print(f"  {note}")
+            if args.with_hooks:
+                for note in setup_hooks(target, args.adapter, apply=False, created=[])[0]:
+                    print(f"  {note}")
             if not args.apply:
                 print("No files written. Repeat with --apply to copy new and unchanged files; local edits are never overwritten.")
                 return 0
@@ -637,6 +674,10 @@ def main() -> int:
                 adapter_notes, adapter_owned = setup_adapter(target, client, apply=True, created=created, refresh=True)
                 notes.extend(adapter_notes)
                 owned.update(adapter_owned)
+            if args.with_hooks:
+                hook_notes, hook_owned = setup_hooks(target, args.adapter, apply=True, created=created)
+                notes.extend(hook_notes)
+                owned.update(hook_owned)
             inventory["adapter_files"] = sorted(owned)
             cache_note = ensure_cache_ignored(target, apply=True)
             if cache_note:
@@ -673,6 +714,9 @@ def main() -> int:
             for client in args.adapter:
                 for note in setup_adapter(target, client, apply=False, created=[])[0]:
                     print(f"  {note}")
+            if args.with_hooks:
+                for note in setup_hooks(target, args.adapter, apply=False, created=[])[0]:
+                    print(f"  {note}")
             cache_note = ensure_cache_ignored(target, apply=False)
             if cache_note:
                 print(f"  {cache_note}")
@@ -695,6 +739,10 @@ def main() -> int:
             adapter_notes, adapter_owned = setup_adapter(target, client, apply=True, created=created)
             notes.extend(adapter_notes)
             owned.extend(adapter_owned)
+        if args.with_hooks:
+            hook_notes, hook_owned = setup_hooks(target, args.adapter, apply=True, created=created)
+            notes.extend(hook_notes)
+            owned.extend(hook_owned)
         write_inventory(target, {
             "format": 2,
             "source": provenance,

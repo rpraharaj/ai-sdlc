@@ -4,6 +4,7 @@
 - Runner / command:
 - Files added or edited:
 - Behaviors covered:
+- RED-phase failure proof: <command + failing assertion excerpt before fix, or `n/a — characterization test`>
 - Result: pass | fail | unverified
 
 ## Coverage evidence

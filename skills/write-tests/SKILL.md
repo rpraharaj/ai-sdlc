@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.5.1"
+  version: "0.6.0"
   stage: "40-build"
 ---
 
@@ -25,7 +25,7 @@ Match **this** repository. Do not introduce a new test framework or folder layou
 | Find why a test is red | `debug` |
 | Behavior-preserving cleanup | `refactor-safely` |
 
-Red-green: one failing test at a confirmed seam, then only enough code to pass. Do not write a bulk suite then implement.
+Red-green rule: for every bug fix and new behavior, write one failing test at a confirmed seam first, run it, and capture the **RED failure output** before writing only enough code to pass (**GREEN**). Do not write a bulk suite then implement. (If writing a characterization test for existing legacy behavior, record `RED n/a — characterization test` explicitly.)
 
 ## Required inputs
 
@@ -47,8 +47,17 @@ Use [project memory](../project-memory/SKILL.md) to retrieve the work ID and acc
 2. Name the **seam** (public boundary a caller already uses) in one line. Prefer an existing seam.
 3. Smallest set that would have failed before the change: happy, edge, error if the change handles failure.
 4. Do not add tautologies, private-method tests, or “does not throw” only. Expected values are independent literals or spec examples. Mock only external I/O boundaries, never internal helpers or the standard library; mocking 3+ dependencies in one unit test is a red flag that the seam is wrong or the unit is doing too much. Skip unit tests for trivial getters/setters, pure pass-through wrappers, and static config objects. Reject **vacuously true** runs: confirm the runner actually executed >0 real test cases/assertions (not an empty filter or zero-match glob).
-5. Put tests next to existing ones of the same kind. Run the focused file, then repo **Test** if known. Keep output.
+5. Put tests next to existing ones of the same kind. Run the focused file **before** the fix/feature to record RED failure proof, then after to prove GREEN, then run repo **Test** if known. Keep output.
 6. Record each behavior/test's source as artifact path + requirement/defect id and revision, or the named shaped-work acceptance check. List uncovered applicable Must items as gaps; do not invent ids. Test authorship needs `implementer`; a `verifier` runs existing tests and writes reports only.
+
+### Anti-rationalization guard
+
+| Excuse to reject | Required discipline |
+| --- | --- |
+| *"This change is too small to test first."* | Small changes still regress. One focused RED test takes seconds. |
+| *"I already know the test would fail before my fix."* | Run it and capture the actual RED error line — untested assertions often pass vacuously. |
+| *"Mocking the internal helper is faster."* | Mock only external I/O boundaries; 3+ mocks signals a bad seam. |
+| *"The runner exited 0, so tests passed."* | Verify `>0` real cases ran; a 0-test filter match is unverified. |
 
 ## Output
 
@@ -59,7 +68,7 @@ Use [project memory](../project-memory/SKILL.md) to retrieve the work ID and acc
 
 - [ ] Seam named
 - [ ] Runner is this repo’s
-- [ ] Command output recorded (or unverified)
+- [ ] Command output recorded including RED-before-GREEN failure proof (or explicit `n/a` reason for characterization tests)
 - [ ] No new framework
 - [ ] Tests trace to the named requirement, defect, or shaped-work acceptance; coverage gaps are explicit
 

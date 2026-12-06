@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.3.0"
+  version: "0.4.0"
   stage: "20-shape"
 ---
 
@@ -55,11 +55,14 @@ Use [project memory](../project-memory/SKILL.md) to recover the work ID and upst
 5. Open [references/requirements-template.md](references/requirements-template.md). Copy every heading. Write `n/a` when unused.
 6. Each requirement:
    - id `R-…`
+   - phrased using crisp **EARS sentence patterns** (`Ubiquitous: THE SYSTEM SHALL …`, `Event-driven: WHEN <trigger>, THE SYSTEM SHALL …`, `State-driven: WHILE <state>, THE SYSTEM SHALL …`, `Unwanted: IF <failure>, THE SYSTEM SHALL …`) — no unquantified words like *"fast"*, *"gracefully"*, or *"user-friendly"*
    - traces to a **PRD goal** (or a named PRD section)
    - acceptance that a stranger can check (command, UI observation, or API response)
    - priority only if the user or the PRD already set it; otherwise `unassigned` and stop for Must vs Should
-7. Systems named must appear in `context/systems-of-record.md` or be marked `not in systems-of-record`.
-8. No database-table design, framework choice, or folder layout (that is `write-design`). The requirements template's evidence tables are required. No secrets.
+   - **Brownfield Delta Spec mode:** when modifying an existing capability rather than creating a net-new product, list `x-sdlc-updates: ["docs/wiki/capabilities/<slug>.md", ...]` in frontmatter and record only `ADDED`, `MODIFIED` (`Before` → `After`), and `REMOVED` deltas in the template's Delta section instead of rewriting unchanged behavior.
+7. **Ambiguity clarify pass:** before finalizing, scan every `R-` statement and acceptance check for vague adjectives, missing error paths, or implicit assumptions (and run `work_graph.py analyze --compact` if installed); ask targeted clarifying questions and fold the owner's answers back into the doc.
+8. Systems named must appear in `context/systems-of-record.md` or be marked `not in systems-of-record`.
+9. No database-table design, framework choice, or folder layout (that is `write-design`). The requirements template's evidence tables are required. No secrets.
 
 ## Output
 

@@ -1,0 +1,44 @@
+#!/usr/bin/env sh
+# Optional AI SDLC Git pre-commit guard (pointer-only; enable explicitly via:
+#   git config core.hooksPath .githooks
+# Never silently enabled by the installer.)
+set -eu
+
+# 1. Block committing obvious secret filenames
+staged_files="$(git diff --cached --name-only --diff-filter=ACM)"
+if [ -z "$staged_files" ]; then
+  exit 0
+fi
+
+for f in $staged_files; do
+  base="$(basename "$f")"
+  case "$base" in
+    .env|.env.*)
+      if [ "$base" != ".env.example" ]; then
+        echo "ai-sdlc pre-commit: refusing to commit secret file '$f'" >&2
+        exit 1
+      fi
+      ;;
+    *.pem|*.p12|*.pfx|*.key|*.keystore|id_rsa|id_ed25519|id_ecdsa|id_dsa|credentials.json|secrets.json)
+      echo "ai-sdlc pre-commit: refusing to commit key/credential file '$f'" >&2
+      exit 1
+      ;;
+  esac
+done
+
+# 2. Block leftover unresolved AI! directive markers in added lines
+if git diff --cached -U0 --diff-filter=ACM | grep -E '^\+.*(//|#|/\*)[[:space:]]*AI!' >/dev/null 2>&1; then
+  echo "ai-sdlc pre-commit: leftover 'AI!' inline directive comment detected in staged diff; resolve or remove it before committing." >&2
+  exit 1
+fi
+
+# 3. Validate OKF docs/tasks when docs/ or context/ changed
+if printf '%s\n' "$staged_files" | grep -E '^(docs/|context/|DESIGN\.md$)' >/dev/null 2>&1; then
+  if [ -f ".agents/skills/project-memory/scripts/work_graph.py" ]; then
+    if command -v python3 >/dev/null 2>&1; then
+      python3 .agents/skills/project-memory/scripts/work_graph.py validate --compact >/dev/null
+    elif command -v py >/dev/null 2>&1; then
+      py -3 .agents/skills/project-memory/scripts/work_graph.py validate --compact >/dev/null
+    fi
+  fi
+fi

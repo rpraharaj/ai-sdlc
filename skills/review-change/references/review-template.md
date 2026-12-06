@@ -5,9 +5,16 @@
 - **What this change does:** <two or three plain-English sentences>
 - **Assumed load:** <single-user CLI / batch job / concurrent multi-tenant service — from README/deploy config>
 
+## Spec
+
+**Stage 1 — Spec & Scope Compliance (blocking gate):** `pass` | `fail (missing / extra / wrong)` | `n/a — <reason>`
+
+- Acceptance / `R-*` / `SC-*` coverage: `<each check mapped to diff evidence, or gap>`
+- Goal-backward wiring (`artifacts` / `key_links` / no stubs): `<verified | gap | n/a>`
+
 ## Issues
 
-Number findings continuously across **Must fix** (`bug`), **Should fix** (`suggestion`), and **Nice to have** (`nit`) so the owner can say *"fix 1 and 3"*. Omit empty groups. Every finding requires a concrete failing case.
+**Stage 2 — Engineering Quality & Assumed-Load Audit:** number findings continuously across **Must fix** (`bug`), **Should fix** (`suggestion`), and **Nice to have** (`nit`) so the owner can say *"fix 1 and 3"*. Omit empty groups. Every finding requires a concrete failing case.
 
 ### Issue 1 — Must fix (Severity: bug | suggestion | nit)
 
@@ -21,10 +28,6 @@ Number findings continuously across **Must fix** (`bug`), **Should fix** (`sugge
 ## Bar
 
 <engineering-bar & `docs/engineering/dev-guidelines.md` summary; note any `shortcut:` ceilings checked>
-
-## Spec
-
-n/a | missing | extra | wrong
 
 ## Verdict
 

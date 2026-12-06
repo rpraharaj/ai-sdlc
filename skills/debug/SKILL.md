@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.4.1"
+  version: "0.5.0"
   stage: "40-build"
 ---
 
@@ -39,13 +39,22 @@ If you have neither a repro nor that evidence, **stop**.
 
 Look up prior fixes, open bugs (`memory.py log --kind bugs --open-only --compact`), and the issue ID with [project memory](../project-memory/SKILL.md). Capture newly discovered bugs (`kind: "issue"`, `category: "bug"`, `severity`), failed approaches (`lesson`), the observed root cause and changed paths, and a `verified` `fix` (`fix_commit`, `regression_test`, `resolves`) once proven. Use separate test attempts for the failing reproduction and the verified fix when the repo can record them.
 
-1. Read `AGENTS.md`. Redact secrets (`<REDACTED>`).
+1. Read `AGENTS.md` and check `work_graph.py context-for <suspected-files> --compact` (when installed) to pull any matching past `docs/solutions/*.md` notes or gotchas before theorising. Redact secrets (`<REDACTED>`).
 2. Pin expected / actual / repro. Write them down.
 3. Build a **tight red loop** — one command you have already run that asserts the user’s symptom. Tests at a public seam first. If you cannot build a loop, list what you tried and stop.
 4. Confirm it is the user’s failure. Minimise inputs until every leftover piece is load-bearing.
 5. Write 3–5 falsifiable hypotheses, then test **one** at a time. **Loop limit:** cap at 3 failed fix attempts or 5 failed hypotheses → stop, mark the task `blocked`, and escalate to the human with root-cause options.
 6. Fix the shared cause (every caller) and sweep sibling modules/surfaces for the same defect class rather than patching only the reported instance. Do not delete the failing test. Load `engineering-bar`. Prefer a failing test at the seam **before** the fix (`write-tests`).
 7. Re-run the original loop. Remove tagged debug logs. Run focused tests and repo **Test** if cheap.
+8. **Compound the solution:** if the bug was non-trivial (required >1 hypothesis or uncovered an environment, integration, or architecture trap), offer to capture a concise reusable note in `docs/solutions/<slug>.md` from [references/solution-note-template.md](references/solution-note-template.md) (with `x-sdlc-applies-to` path globs so future `shape-work`, `debug`, and `work_graph.py packet` runs recall it automatically) alongside the `project-memory` `fix` / `lesson` record.
+
+### Anti-rationalization guard
+
+| Excuse to reject | Required discipline |
+| --- | --- |
+| *"I see the bug just by reading; no repro needed."* | Build and run a red-loop command first; unconfirmed theories cause shotgun edits. |
+| *"Let me tweak one more thing and re-run."* | Two identical errors or 3 failed fixes = stop, minimize, or escalate. |
+| *"Fixing this one call site resolves the ticket."* | Sweep sibling modules and callers for the same defect class. |
 
 ## Output
 

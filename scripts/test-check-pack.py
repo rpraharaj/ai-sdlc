@@ -1088,6 +1088,41 @@ class PackChecks(unittest.TestCase):
                 finally:
                     target.write_bytes(original)
 
+    def test_with_hooks_installs_non_overwriting_thin_hooks(self) -> None:
+        product = Path(self.temp.name) / "hook-product"
+        product.mkdir()
+        dry = self.install(product, "--preset", "minimal", "--adapter", "claude", "--adapter", "kiro", "--with-hooks")
+        self.assertEqual(dry.returncode, 0, dry.stdout + dry.stderr)
+        self.assertIn("would create .githooks/pre-commit", dry.stdout)
+        self.assertIn("would create .claude/ai-sdlc-hooks.example.json", dry.stdout)
+        self.assertIn("would create .kiro/hooks/ai-sdlc-verify-on-stop.json", dry.stdout)
+        self.assertFalse((product / ".githooks/pre-commit").exists())
+
+        applied = self.install(
+            product, "--preset", "minimal", "--adapter", "claude", "--adapter", "kiro", "--with-hooks", "--apply"
+        )
+        self.assertEqual(applied.returncode, 0, applied.stdout + applied.stderr)
+        self.assertTrue((product / ".githooks/pre-commit").is_file())
+        self.assertTrue((product / ".claude/ai-sdlc-hooks.example.json").is_file())
+        self.assertTrue((product / ".kiro/hooks/ai-sdlc-verify-on-stop.json").is_file())
+        self.assertIn("git config core.hooksPath .githooks", applied.stdout)
+
+    def test_live_eval_harness_dry_run_and_html_report(self) -> None:
+        html_out = Path(self.temp.name) / "live-eval-report.html"
+        proc = subprocess.run(
+            [sys.executable, str(self.root / "scripts/run-live-evals.py"), "--dry-run", "--preset", "full",
+             "--html", str(html_out), "--compact"],
+            cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        data = json.loads(proc.stdout)
+        self.assertEqual(data["catalog_size"], 77)
+        self.assertEqual(data["summary"]["behavioral_passed"], data["summary"]["behavioral_total"])
+        self.assertGreaterEqual(data["summary"]["triggers_total"], 15)
+        html_text = html_out.read_text(encoding="utf-8")
+        self.assertIn("AI SDLC Behavioral", html_text)
+        self.assertNotIn("https://", html_text)
+
 
 if __name__ == "__main__":
     unittest.main()

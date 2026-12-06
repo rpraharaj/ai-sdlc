@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.4.2"
+  version: "0.4.3"
   stage: "40-build"
 ---
 

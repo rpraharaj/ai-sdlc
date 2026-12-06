@@ -1,0 +1,15 @@
+{
+  "_comment": "Optional Claude Code hook template (thin pointer to AI SDLC stdlib helpers; merge into .claude/settings.json only if desired).",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .agents/skills/project-memory/scripts/work_graph.py validate --compact"
+          }
+        ]
+      }
+    ]
+  }
+}

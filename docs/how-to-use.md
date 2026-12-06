@@ -66,7 +66,7 @@ For a live repository with hundreds of files, multiple services, or undocumented
 
    Existing `AGENTS.md`, `CLAUDE.md`, `context/`, and product files are never overwritten; merge the starter `AGENTS.md` pointers into any existing instructions file.
 
-2. **Map the codebase first (`onboard-codebase`).** Open the repo in your AI tool and say: *"Onboard this codebase and give me an honest baseline evaluation."* The agent runs `.agents/skills/onboard-codebase/scripts/scan_repo.py` to build a zero-dependency structural graph (modules, God Nodes, clusters, surprising cross-module edges, CI-vs-README drift, and git hotspots) and writes `docs/architecture/baseline-evaluation.md` with explicit `EXTRACTED` / `INFERRED` / `AMBIGUOUS` confidence tags — never guessing undocumented rules.
+2. **Map the codebase first (`onboard-codebase`).** Open the repo in your AI tool and say: *"Onboard this codebase and give me an honest baseline evaluation."* The agent runs `.agents/skills/onboard-codebase/scripts/scan_repo.py` (automatically respecting `.gitignore` and optional `.agentsignore`) to build a zero-dependency structural graph (modules, key tooling/config files, God Nodes, clusters, surprising cross-module edges, CI-vs-README drift, and git hotspots) and writes `docs/architecture/baseline-evaluation.md` with explicit `EXTRACTED` / `INFERRED` / `AMBIGUOUS` confidence tags — never guessing undocumented rules. For a focused token-budgeted symbol outline of any area, it can also run `scan_repo.py map --focus <paths...> --budget 2048`.
 
 3. **Certify context (`setup-context`).** Tell your agent: *"Set up project context from the baseline evaluation."* It fills `context/*.md` and `docs/index.md` using what was discovered and asks you to resolve only the gaps and unknowns (domain glossary disambiguations, real decision owners, environments, and verified check commands).
 
@@ -95,6 +95,8 @@ You do not pick a “PM agent” or “BA agent,” and you do not need to memor
 - “Write an opportunity brief for …” → `write-opportunity`
 - “Write a PRD for this feature” → `write-prd`
 - “Turn this PRD into requirements” → `write-requirements`
+- “Create an HTML mockup for this flow / screen” → `create-mockup` (`docs/mockups/`)
+- “Address my `AI:` / `AI!` comments in the code” → `implement-change` (applies each scoped instruction and removes the markers cleanly)
 - “Where did we leave off? / Show open bugs & decisions” → `project-memory` (`memory.py resume` / `log`)
 - “Document how this product works / update the wiki” → `project-wiki` (`docs/wiki/`)
 - “Open my Command Center dashboard” → `command-center` (`.agents/cache/command-center.html`)

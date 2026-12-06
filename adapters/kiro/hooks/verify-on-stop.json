@@ -1,0 +1,10 @@
+{
+  "version": "v1",
+  "name": "AI SDLC — Validate OKF docs and task graph on stop",
+  "description": "Thin pointer invoking AI SDLC's stdlib work_graph.py validator.",
+  "trigger": "Stop",
+  "action": {
+    "type": "command",
+    "command": "python3 .agents/skills/project-memory/scripts/work_graph.py validate --compact"
+  }
+}

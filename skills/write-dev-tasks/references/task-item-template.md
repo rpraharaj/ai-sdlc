@@ -20,6 +20,8 @@ x-sdlc-task-status: "draft"
 x-sdlc-depends-on: []
 x-sdlc-covers: []
 x-sdlc-files-to-touch: []
+x-sdlc-key-links: []
+x-sdlc-updates: []
 x-sdlc-evidence: []
 ---
 
@@ -59,9 +61,15 @@ Check **Core 6** on every task; check **Extended** categories when applicable or
 | --- | --- | --- |
 | DC-01 | | TC-01 |
 
+### 3.1 Goal-backward verification (must-haves)
+
+- **Observable truths:** <end-to-end runtime behaviors that must hold when this slice is done>
+- **Required artifacts (non-stub):** <concrete files that must exist and contain real implementation>
+- **Key wiring links (`x-sdlc-key-links`):** `<from_file -> to_file>` (e.g., route registered in app router, UI calls real API module; write `n/a — isolated module` if none)
+
 ## 4. Implementation notes & subgraph
 
-- **Subgraph to read:** linked requirements/design, contracts, ADRs, `scan_repo.py impact` on target files, and `memory.py context --active-only`.
+- **Subgraph to read:** run `work_graph.py packet <TASK-ID> --compact` (or load linked requirements/design, contracts, ADRs, `work_graph.py context-for`, `scan_repo.py map --focus`, and `memory.py context --active-only`).
 - **Out of scope:** <what must not sneak into this task>
 
 ## 5. Likely files (`files_to_touch`)

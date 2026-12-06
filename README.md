@@ -70,8 +70,9 @@ Once installed, you never need to invoke internal skill names or scripts. Just t
 | --- | --- |
 | *"I have an idea for an app that…"* | Asks one focused question at a time with recommendations & trade-offs, then writes a clear brief and PRD (`shape-idea` → `setup-context` → `write-prd`) |
 | *"Understand my existing repo and set this up"* | Runs a read-only deterministic graph scan (`scan_repo.py`) to find God Nodes, clusters, and CI drift, summarizes it in plain English, and asks *only* for facts code can't prove (`onboard-codebase` → `setup-context`) |
-| *"Break this down into tasks"* | Checks the end-to-end user journey for missing seams first (Journey Gap Triage), then writes ordered, independently testable tasks (`write-dev-tasks`) |
-| *"Let's build the next feature"* | Picks the next unblocked task (`work_graph.py next`), loads only its relevant subgraph, writes tests first, and implements cleanly (`implement-change` → `write-tests`) |
+| *"Mock up my app / create an HTML mockup of X"* | Asks whether you want a full-app walkthrough or key sample screens, aligns with `DESIGN.md`, and writes self-contained, interactive HTML mockups under `docs/mockups/` (`create-mockup`) |
+| *"Break this down into tasks"* | Checks the end-to-end user journey for missing seams first (Journey Gap Triage), then writes ordered, priority-ranked, independently testable tasks (`write-dev-tasks`) |
+| *"Let's build the next feature" / "Address my `AI:` comments"* | Picks the next unblocked task (`work_graph.py next`), loads only its relevant subgraph (`scan_repo.py map --focus`), writes tests first, implements cleanly, and strips resolved `AI:`/`AI!` markers (`implement-change` → `write-tests`) |
 | *"Review this and tell me if it's ready to merge"* | Runs your repo's real lint/typecheck/test commands, checks guarded acceptance tests (`acceptance_guard.py`), scans for secrets, and shows real output (`review-change` → `ready-to-merge`) |
 | *"Something is broken"* | Builds a minimal reproduction first, tests hypotheses, fixes the shared cause, and stops to escalate after 3 failed attempts (`debug`) |
 | *"Where did we leave off?" / "Show build, bug, or decision logs"* | Fuses live Git commits (including non-AI teammates), dirty WIP, upstream sync warnings, checkpoints, open bugs/issues/questions, and active decisions with zero merge conflicts (`project-memory`: `memory.py resume` / `log`) |
@@ -231,7 +232,7 @@ This compares SHA-256 digests against `.agents/ai-sdlc-install.json` and classif
 │              decision-rights, environments}.md + resources.yaml      │
 ├──────────────────────────────────────────────────────────────────────┤
 │  2. Skills (on-demand Agent Skills in .agents/skills/<name>/)        │
-│     77 procedures · 64 OKF artifact templates · 6 stdlib helpers     │
+│     77 procedures · 65 OKF artifact templates · 6 stdlib helpers     │
 ├──────────────────────────────────────────────────────────────────────┤
 │  3. Agent Profiles (9 permission envelopes in agents/)               │
 │     explore · planner · shaper · implementer · reviewer · verifier   │
@@ -260,16 +261,16 @@ All six helpers ship in `.agents/skills/` across **every preset** and support `-
 
 | Helper | Path in product repo | What agents run automatically |
 | --- | --- | --- |
-| **Codebase Grapher** | `.agents/skills/onboard-codebase/scripts/scan_repo.py` | `report`, `scan --compact`, `impact <file> --compact`, `path <A> <B>`, `mermaid` (Python, JS/TS + `tsconfig.json` `@/*` + monorepo workspaces, Kotlin, Java, Go, Rust, C#, Ruby, PHP, plus non-secret `resource_clues`) |
-| **Project Memory & Logs** | `.agents/skills/project-memory/scripts/memory.py` | `resume --compact`, `log --kind build\|decisions\|issues\|bugs --open-only`, `context <WORK> --active-only --compact`, `capture -`, `test --work ... -- <cmd>`, `check`, `graph --format mermaid`, `lessons --promotable` (PII guard, team sync warnings, `S1`–`S4` bug/blocker tracking) |
-| **OKF & Task DAG Engine** | `.agents/skills/project-memory/scripts/work_graph.py` | `validate [--strict-okf]`, `next [--track T] --compact`, `coverage`, `impact <ID>`, `view --format mermaid` (enforces `type: wiki` & pre-commit working-tree `stale_sources` drift detection) |
+| **Codebase Grapher** | `.agents/skills/onboard-codebase/scripts/scan_repo.py` | `map --focus <files> --budget 2048` (Personalized PageRank symbol outlines), `report`, `scan --compact`, `impact <file> --compact`, `path <A> <B>`, `mermaid` (Python, JS/TS + `tsconfig.json` `@/*` + monorepo workspaces, Kotlin, Java, Go, Rust, C#, Ruby, PHP; respects `.gitignore` & optional `.agentsignore`; extracts `important_configs` & non-secret `resource_clues`) |
+| **Project Memory & Logs** | `.agents/skills/project-memory/scripts/memory.py` | `resume --compact`, `log --kind build\|decisions\|issues\|bugs --open-only`, `context <WORK> --active-only --compact`, `capture -`, `compact --before YYYY-MM-DD`, `test --work ... -- <cmd>`, `check`, `graph --format mermaid`, `lessons --promotable` (PII guard, untrusted-text sanitization, `discovered_from` provenance, team sync warnings, `S1`–`S4` bug/blocker tracking) |
+| **OKF & Task DAG Engine** | `.agents/skills/project-memory/scripts/work_graph.py` | `status`, `validate [--strict-okf]`, `analyze --compact` (orphans, duplicate IDs, weasel words, goal-backward `key_links` & stub checks), `next [--track T] [--claim --owner ID] --compact` (ranked by `parallel_safe`, `x-sdlc-priority`, and `unblocks_count`), `context-for <paths...>`, `packet <TASK-ID>` (fresh-context task bundle), `coverage`, `impact <ID>`, `view --format mermaid` |
 | **Acceptance Test Guard** | `.agents/skills/ready-to-merge/scripts/acceptance_guard.py` | `check --base <BRANCH>` (blocks deleting, renaming, or weakening guarded acceptance tests across pytest, unittest, Playwright/Vitest/Jest, Kotest, Go, Rust unless waived) |
-| **Pack Doctor** | `.agents/skills/pack-doctor/scripts/doctor.py` | `check --compact`, `heal --apply --compact`, `triage --error "<msg>"` (auto-triggered via `AGENTS.md` on unexpected pack/context/graph/memory/loop failures; Tier 0 ephemeral auto-heal, Tier 1 1-click confirmation, Tier 2 hard stops; validates `stack_boundaries` & `package_registries`) |
+| **Pack Doctor** | `.agents/skills/pack-doctor/scripts/doctor.py` | `check --compact`, `heal --apply --compact`, `triage --error "<msg>"` (auto-triggered via `AGENTS.md` on unexpected pack/context/graph/memory/loop failures; Tier 0 ephemeral auto-heal, Tier 1 1-click confirmation, Tier 2 hard stops including repo-trap checks for `git config` hooks, IDE auto-exec, and invisible Unicode; validates `stack_boundaries` & `package_registries`) |
 | **Command Center UI** | `.agents/skills/command-center/scripts/dashboard.py` | `build [--open] [--no-docs]` and loopback `serve` (generates offline, zero-CDN `.agents/cache/command-center.html` visualizing the 7-stage SDLC pipeline, Project Wiki & `BR-*` Business Rules Explorer with inline Mermaid flows, Kanban + SVG task DAG, Build Log, Bugs, Decisions, Quality & Release gates, `shortcut:` debt, Codebase Map, and Docs Vault) |
 
 ### Enterprise-grade documents (OKF v0.3 aligned)
 
-All 64 durable artifact, wiki, and context templates (`docs/**`, `DESIGN.md`, and `context/*.md`) follow Google's **Open Knowledge Format (OKF v0.3)** ([`docs/reference/document-standard.md`](docs/reference/document-standard.md)):
+All 65 durable artifact, wiki, solution, and context templates (`docs/**`, `DESIGN.md`, and `context/*.md`) follow Google's **Open Knowledge Format (OKF v0.3)** ([`docs/reference/document-standard.md`](docs/reference/document-standard.md)):
 - **Standard YAML frontmatter:** `type`, `title`, `description`, `status` (`draft | review | stable | deprecated`), `stale_after`, `sources`, `generated`, `verified`, `tags`, and `x-sdlc-*` Task DAG extensions.
 - **Anti-shortcut validation (`work_graph.py validate`):** rejects `status: stable` docs missing human `verified` attestation or containing `TBD` / `<placeholder>`, rejects `done` tasks without `x-sdlc-evidence` or with open `S1`/`S2` bugs, detects DAG cycles, and catches broken links.
 - **Enterprise completeness without bloat:** includes domain rules, permissions, AI governance, tiered risk coverage (`POS`, `NEG/ERR`, `EDGE`, `PERM/ABUSE`, `DATA/STATE`, `COMPAT` + extended categories), Given/When/Then scenarios, and Journey Gap Triage — with `n/a — <reason>` for unused sections on small projects.
@@ -280,14 +281,14 @@ All 64 durable artifact, wiki, and context templates (`docs/**`, `DESIGN.md`, an
 
 | Location | Contents | Where it is used |
 | --- | --- | --- |
-| [`skills/`](skills/README.md) | 77 skills, 64 OKF templates, and 6 stdlib Python helpers | `.agents/skills/` (filtered by preset) |
+| [`skills/`](skills/README.md) | 77 skills, 65 OKF templates, and 6 stdlib Python helpers | `.agents/skills/` (filtered by preset) |
 | [`context/`](context/README.md) & [`templates/`](templates/consuming-AGENTS.md) | 5 OKF context templates + `resources.yaml` (MCPs, datastores, CLIs, `package_registries`, `stack_boundaries`, contracts, design systems, sibling repos, artifacts) + auto-routing `AGENTS.md` + `docs/index.md` starter | Filled & certified via `setup-context` (agent-maintained) |
 | [`agents/`](agents/README.md) | 9 permission profiles + 6 [personas](agents/personas/README.md) | Optional (`--navigation`) |
 | [`playbooks/`](playbooks/README.md) | 9 human role guides (PM, BA, Architect, UI, Backend, QA, DevOps, Program/Project Mgr) | Optional (`--navigation`) |
 | [`workflows/`](workflows/README.md) | 8 Markdown workflows with human gates & loop limits | Optional (`--navigation`, filtered by preset) |
 | [`adapters/`](adapters/README.md) | 8 thin client pointer adapters | Optional (`--adapter <client>`) |
 | [`docs/`](docs/README.md) | Architecture, OKF document standard, skill/agent/workflow standards, pilot guide | Reference in source pack |
-| [`scripts/`](scripts/) & [`evals/`](evals/README.md) | Installer, pack validator, 48 static evals, and 137 automated tests | Run from source checkout |
+| [`scripts/`](scripts/) & [`evals/`](evals/README.md) | Installer (`--with-hooks`), pack validator, 50 static evals, opt-in live eval harness, and 143 automated tests | Run from source checkout |
 
 ---
 
@@ -317,7 +318,7 @@ All 64 durable artifact, wiki, and context templates (`docs/**`, `DESIGN.md`, an
 python3 scripts/check-pack.py
 ```
 
-CI ([`.github/workflows/check-pack.yml`](.github/workflows/check-pack.yml)) runs the same command on Linux, macOS, and Windows with Python 3.9 and 3.13 — checking structure, frontmatter, denylist, AST/hygiene ratchets, links, 48 static evals, and 137 tests covering the installer, validator, `memory.py`, `scan_repo.py`, `work_graph.py`, `acceptance_guard.py`, `doctor.py`, and `dashboard.py`.
+CI ([`.github/workflows/check-pack.yml`](.github/workflows/check-pack.yml)) runs the same command on Linux, macOS, and Windows with Python 3.9 and 3.13 — checking structure, frontmatter, denylist, AST/hygiene ratchets, links, 50 static evals, and 143 tests covering the installer, validator, `memory.py`, `scan_repo.py`, `work_graph.py`, `acceptance_guard.py`, `doctor.py`, `dashboard.py`, and `run-live-evals.py --dry-run`.
 
 - [docs/README.md](docs/README.md) — full documentation index and [docs/how-to-use.md](docs/how-to-use.md) walkthrough.
 - [docs/reference/pilot.md](docs/reference/pilot.md) — supervised two-client pilot checklist.

@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.5.1"
+  version: "0.6.0"
   stage: "20-shape"
 ---
 
@@ -50,10 +50,10 @@ If **kind is change**, several decisions are open, and they asked to think it th
 
 Use [project memory](../project-memory/SKILL.md) to recover the work ID, decisions, and open questions. Capture the shaped slice under that ID with its acceptance references and artifact location if saved.
 
-1. Read `AGENTS.md` and certified terms in `context/glossary.md` if present. Skim only the files needed to name a real approach. In a complex repo with `onboard-codebase` installed, run `scan_repo.py impact <path>` on candidate files to surface God Nodes and cross-boundary blast radius before slicing.
+1. Read `AGENTS.md` and certified terms in `context/glossary.md` if present. Skim only the files needed to name a real approach. Run `work_graph.py context-for <candidate-files> --compact` (when installed) to pull matching path-scoped guidelines and past `docs/solutions/*.md` notes, and in a complex repo with `onboard-codebase` installed, run `scan_repo.py impact <path>` on candidate files to surface God Nodes and cross-boundary blast radius before slicing.
 2. Decide the kind (table above). Ask at most a few **blocking** questions. Non-blocking go in the doc.
 3. Large ambiguous **change**: decision pass — frontier questions with recommended answers; wait; do not invent lookup-able facts.
-4. Write the document from [references/shaped-work-template.md](references/shaped-work-template.md). Every acceptance check is yes/no. No “works well.” **Complexity / Split Gate:** if the slice touches 6+ files, spans 2+ subsystems, or modifies a God Node with mixed risks, split it into smaller shippable slices (or route to `write-dev-tasks`) before coding.
+4. Write the document from [references/shaped-work-template.md](references/shaped-work-template.md). Every acceptance check is yes/no. No “works well.” For brownfield changes to an existing capability, fill the **Delta specification** (`ADDED` / `MODIFIED` / `REMOVED`) and set `x-sdlc-updates` to the canonical doc/wiki paths that must sync when the slice ships. Include **Goal-backward must-haves** (`truths`, `artifacts`, `key_links`) when the slice wires multiple modules together. **Complexity / Split Gate:** if the slice touches 6+ files, spans 2+ subsystems, or modifies a God Node with mixed risks, split it into smaller shippable slices (or route to `write-dev-tasks`) before coding.
 5. Save a file only if the user asked or the repo already keeps shapes (`docs/tasks/`). Otherwise print it.
 
 ## Output

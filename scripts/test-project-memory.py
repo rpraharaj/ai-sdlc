@@ -433,6 +433,42 @@ class ProjectMemoryTests(unittest.TestCase):
         )
         self.assertIn("invisible Unicode", bad.stderr)
 
+    def test_compaction_rollup_and_discovered_from_provenance(self):
+        # Capture a historical checkpoint, an open issue with discovered_from, and a task
+        cp = json.loads(self.memory("capture", "-", data={
+            "work": "work:old",
+            "kind": "checkpoint",
+            "status": "handoff",
+            "summary": "Old completed checkpoint",
+        }).stdout)
+        iss = json.loads(self.memory("capture", "-", data={
+            "work": "work:bug",
+            "kind": "issue",
+            "category": "bug",
+            "severity": "S2",
+            "discovered_from": "work:old",
+            "summary": "Still-open bug discovered during old work",
+        }).stdout)
+        self.assertEqual(iss["data"]["discovered_from"], "work:old")
+
+        # Dry-run compaction with future cutoff selects the checkpoint, preserves the open issue
+        dry = json.loads(self.memory("compact", "--before", "2099-01-01", "--compact").stdout)
+        self.assertFalse(dry["applied"])
+        self.assertIn(cp["id"], dry["candidate_ids"])
+        self.assertNotIn(iss["id"], dry["candidate_ids"])
+        self.assertGreaterEqual(dry["preserved_open_count"], 1)
+
+        # Apply compaction writes a rollup record; resume hides compacted checkpoint but keeps open bug
+        applied = json.loads(self.memory("compact", "--before", "2099-01-01", "--apply", "--compact").stdout)
+        self.assertTrue(applied["applied"])
+        self.assertTrue(applied["rollup_id"].startswith("event:"))
+
+        brief = json.loads(self.memory("resume", "--compact").stdout)
+        cp_ids = {c["id"] for c in brief["latest_checkpoints"]}
+        bug_ids = {b["id"] for b in brief["open_bugs"]}
+        self.assertNotIn(cp["id"], cp_ids)
+        self.assertIn(iss["id"], bug_ids)
+
 
 if __name__ == "__main__":
     unittest.main()

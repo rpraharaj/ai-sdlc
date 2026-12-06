@@ -17,10 +17,10 @@ Every enterprise artifact template starts with OKF-conformant YAML frontmatter:
 
 ```yaml
 ---
-type: prd                    # required by OKF: vision | prd | requirements | architecture | design | design-system | data-model | threat-model | guidelines | decision | contract | nfr | task | runbook | rollback | evaluation | context | index | wiki
+type: prd                    # required by OKF: vision | prd | requirements | architecture | design | design-system | data-model | threat-model | guidelines | decision | contract | nfr | task | runbook | rollback | evaluation | context | index | wiki | solution
 title: "Checkout v2"         # human-readable title
 description: "Short abstract for agent relevance filtering."
-status: draft                # draft | review | stable | deprecated
+status: draft                # draft | review | stable | deprecated | archived
 stale_after: "2027-01-01"    # optional ISO 8601 date for freshness checks (recommended for runbooks, context, evaluations, NFRs)
 tags: [checkout, payments]   # optional domain/subsystem labels
 sources:                     # optional upstream provenance
@@ -43,9 +43,13 @@ Per-task spec files (and structured task batches) use OKF's `x-sdlc-*` extension
 - `x-sdlc-kind`: `skeleton` | `dev` | `qa` | `gate` | `docs`
 - `x-sdlc-track`: `backend` | `web` | `mobile` | `data` | `infra` | `qa` | `fullstack`
 - `x-sdlc-task-status`: `draft` | `ready` | `in_progress` | `in_review` | `changes_requested` | `blocked` | `done`
+- `x-sdlc-priority`: optional `high` | `medium` | `low` (defaults to `medium`; used by `work_graph.py next` alongside `parallel_safe` and `unblocks_count`)
 - `x-sdlc-depends-on`: list of upstream task IDs (must form an acyclic DAG)
 - `x-sdlc-covers`: list of requirement (`R-`) or scenario (`SC-`) IDs proven by this task
-- `x-sdlc-files-to-touch`: expected repository-relative paths (used to verify parallel-track safety)
+- `x-sdlc-files-to-touch`: expected repository-relative paths (used to verify parallel-track safety and goal-backward artifact existence)
+- `x-sdlc-key-links`: optional list of critical wiring edges (`"src/router.py -> src/billing.py"`) verified mechanically by `work_graph.py analyze`
+- `x-sdlc-updates`: optional list of canonical living doc/wiki paths updated by a brownfield Delta Spec (checked by `work_graph.py validate`)
+- `x-sdlc-applies-to`: optional list of file globs (`"src/payments/**"`, `"**/*.sql"`) on guidelines, specs, contracts, or `type: solution` notes so `work_graph.py context-for <paths...>` attaches them automatically when touching matching code
 - `x-sdlc-evidence`: recorded commit SHAs, captured check commands/outputs, or report paths (required for `done`)
 
 ## Anti-shortcut and trust rules

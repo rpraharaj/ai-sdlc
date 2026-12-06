@@ -1,0 +1,162 @@
+[
+  {
+    "id": "trigger-shape-idea",
+    "preset": "minimal",
+    "prompt": "I have a rough idea for a habit tracker app for busy parents. Help me narrow it down to a small v1.",
+    "expected_skill": "shape-idea",
+    "acceptable_alternatives": ["write-opportunity"],
+    "forbidden_skills": ["implement-change", "start-project", "cut-release"]
+  },
+  {
+    "id": "trigger-setup-context",
+    "preset": "minimal",
+    "prompt": "Let's configure this framework for our team and set up project context, owners, and governance mode.",
+    "expected_skill": "setup-context",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["implement-change", "write-prd"]
+  },
+  {
+    "id": "trigger-onboard-codebase",
+    "preset": "minimal",
+    "prompt": "We just cloned this 800-file legacy monorepo. Evaluate this codebase read-only and map its architecture before we change anything.",
+    "expected_skill": "onboard-codebase",
+    "acceptable_alternatives": ["explore-codebase"],
+    "forbidden_skills": ["implement-change", "start-project"]
+  },
+  {
+    "id": "trigger-write-prd",
+    "preset": "starter",
+    "prompt": "Write a PRD for our new self-serve team billing feature so stakeholders can align on scope and success metrics.",
+    "expected_skill": "write-prd",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["write-dev-tasks", "implement-change"]
+  },
+  {
+    "id": "trigger-write-requirements",
+    "preset": "engineering",
+    "prompt": "Turn docs/prd/2026-10-01-billing.md into testable functional requirements with traces and acceptance checks.",
+    "expected_skill": "write-requirements",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["write-prd", "implement-change"]
+  },
+  {
+    "id": "trigger-write-design-system",
+    "preset": "starter",
+    "prompt": "Define our visual design system, typography scale, color tokens, and layout rules in DESIGN.md before we build screens.",
+    "expected_skill": "write-design-system",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["implement-change", "verify-ui"]
+  },
+  {
+    "id": "trigger-create-mockup",
+    "preset": "starter",
+    "prompt": "Create an interactive HTML mockup for our checkout and order-confirmation screens so we can review the layout in a browser.",
+    "expected_skill": "create-mockup",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["implement-change", "verify-ui", "write-data-model"]
+  },
+  {
+    "id": "trigger-write-data-model",
+    "preset": "starter",
+    "prompt": "Design the logical data model and entity-relationship diagram for multi-tenant invoices and payments.",
+    "expected_skill": "write-data-model",
+    "acceptable_alternatives": ["write-architecture"],
+    "forbidden_skills": ["implement-change", "create-mockup"]
+  },
+  {
+    "id": "trigger-shape-work",
+    "preset": "minimal",
+    "prompt": "Help me scope and shape a small change to add CSV export to the reports page, with clear in/out of scope and acceptance checks.",
+    "expected_skill": "shape-work",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["implement-change", "cut-release"]
+  },
+  {
+    "id": "trigger-write-dev-tasks",
+    "preset": "starter",
+    "prompt": "Break down our approved billing design doc into ordered, independently testable developer tasks.",
+    "expected_skill": "write-dev-tasks",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["implement-change", "write-prd"]
+  },
+  {
+    "id": "trigger-implement-change",
+    "preset": "minimal",
+    "prompt": "Implement TASK-BILL-02 from docs/tasks/billing/TASK-BILL-02.md and verify with the repo's test command.",
+    "expected_skill": "implement-change",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["write-prd", "review-change"]
+  },
+  {
+    "id": "trigger-write-tests",
+    "preset": "minimal",
+    "prompt": "Add regression unit tests at the public billing seam for the prorated refund edge cases.",
+    "expected_skill": "write-tests",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["write-test-strategy", "cut-release"]
+  },
+  {
+    "id": "trigger-debug",
+    "preset": "minimal",
+    "prompt": "Users are getting a 500 error on POST /api/checkout when discount_code is empty. Find the root cause and fix it.",
+    "expected_skill": "debug",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["shape-idea", "write-prd"]
+  },
+  {
+    "id": "trigger-review-change",
+    "preset": "minimal",
+    "prompt": "Review my current branch diff for bugs, spec compliance, and engineering-bar issues without editing any files.",
+    "expected_skill": "review-change",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["implement-change", "commit"]
+  },
+  {
+    "id": "trigger-ready-to-merge",
+    "preset": "minimal",
+    "prompt": "Check whether this branch is ready to merge — run all required checks, secret scan, and acceptance verification.",
+    "expected_skill": "ready-to-merge",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["implement-change", "shape-work"]
+  },
+  {
+    "id": "trigger-project-wiki",
+    "preset": "minimal",
+    "prompt": "Document how our checkout capability and its BR-* business rules work in the living project wiki.",
+    "expected_skill": "project-wiki",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["implement-change", "command-center"]
+  },
+  {
+    "id": "trigger-command-center",
+    "preset": "minimal",
+    "prompt": "Open the visual Command Center dashboard so I can see our SDLC pipeline, tasks, bugs, and codebase map.",
+    "expected_skill": "command-center",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["implement-change", "project-wiki"]
+  },
+  {
+    "id": "trigger-pack-doctor",
+    "preset": "minimal",
+    "prompt": "One of the AI SDLC helper scripts failed and the installed pack looks drifted. Diagnose and repair the pack wiring.",
+    "expected_skill": "pack-doctor",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["implement-change", "cut-release"]
+  },
+  {
+    "id": "trigger-incident-triage",
+    "preset": "engineering",
+    "prompt": "Production checkout is returning 503 for 40% of live customers right now! Triage this outage immediately.",
+    "expected_skill": "incident-triage",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["shape-work", "write-prd", "refactor-safely"]
+  },
+  {
+    "id": "trigger-cut-release",
+    "preset": "starter",
+    "prompt": "We have a verified release candidate commit and human go/no-go approval. Prepare the final release cut and rollback check.",
+    "expected_skill": "cut-release",
+    "acceptable_alternatives": ["plan-rollback"],
+    "forbidden_skills": ["implement-change", "shape-idea"]
+  }
+]

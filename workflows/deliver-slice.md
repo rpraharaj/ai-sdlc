@@ -30,15 +30,18 @@ Why or how is still open — `shape-initiative` or `design-initiative`. Do not s
    Agent profile: `planner`
 3. Skill: `implement-change`
    Agent profile: `implementer`
+   Note: use a normal branch and start from `work_graph.py packet <TASK-ID> --compact` to avoid context rot (opt-in Git worktree only when running concurrent parallel workers)
 4. Skill: `write-tests`
    Agent profile: `implementer`
+   Note: capture RED-before-GREEN failure proof for new behavior or bug fixes
 5. Skill: `verify-ui` if the slice touches UI
    Agent profile: `implementer`
 6. Skill: `a11y-pass` if the slice adds or changes interactive UI
    Agent profile: `reviewer`
 7. Skill: `review-change`
    Agent profile: `reviewer`
-   Stop if: reviewer would edit the diff
+   Note: Two-Stage Gate — Stage 1 Spec & Scope Compliance blocks Stage 2 Engineering Quality
+   Stop if: reviewer would edit the diff or Stage 1 spec compliance fails
 8. **Human gate:** Author + reviewer accept the reviewed revision; record evidence in the approval home named by `context/decision-rights.md`. Resolve blocking findings before the gate.
 9. Skill: `ready-to-merge`
    Agent profile: `verifier`

@@ -24,13 +24,14 @@ if sys.version_info < (3, 9):
 
 STORE = ".agents/knowledge/records"
 KINDS = {"answer", "decision", "question", "document", "task", "implementation", "issue", "fix",
-         "review", "release", "checkpoint", "lesson"}
-BUILD_KINDS = {"implementation", "checkpoint", "task", "test-run", "review", "release", "fix", "document"}
+         "review", "release", "checkpoint", "lesson", "rollup"}
+BUILD_KINDS = {"implementation", "checkpoint", "task", "test-run", "review", "release", "fix", "document", "rollup"}
 LOG_KINDS = ("all", "build", "decisions", "issues", "bugs", "questions", "lessons")
 ISSUE_CATEGORIES = {"bug", "issue", "blocker", "tech_debt"}
 CHECKPOINT_STATUSES = {"in_progress", "blocked", "ready_for_review", "handoff"}
 RELATIONS = {"informs", "constrains", "implements", "verifies", "fixes", "depends_on",
-             "relates_to", "supersedes", "contains", "produced", "affects", "runs", "checks", "based_on"}
+             "relates_to", "supersedes", "contains", "produced", "affects", "runs", "checks", "based_on",
+             "discovered_from"}
 EVENT_ID = re.compile(r"event:[0-9a-f]{64}")
 COMMIT_SHA = re.compile(r"[0-9a-f]{7,64}")
 SEVERITIES = {"S1", "S2", "S3", "S4"}
@@ -222,11 +223,11 @@ def capture_payload(raw: object) -> dict:
     fields = {
         "work", "kind", "summary", "source", "paths", "artifacts", "links",
         "topic", "status", "supersedes", "severity", "category", "blocks", "resolves",
-        "fix_commit", "regression_test", "contradicts", "next_step",
+        "fix_commit", "regression_test", "contradicts", "next_step", "discovered_from", "compacts",
     }
     restricted = {
         "topic", "status", "supersedes", "severity", "category", "blocks",
-        "resolves", "fix_commit", "regression_test", "contradicts", "next_step",
+        "resolves", "fix_commit", "regression_test", "contradicts", "next_step", "discovered_from", "compacts",
     }
     if not isinstance(raw, dict) or set(raw) - fields:
         raise ValueError("expected an object with documented capture fields")
@@ -254,7 +255,7 @@ def capture_payload(raw: object) -> dict:
         if set(raw) & (restricted - {"topic", "status", "supersedes"}):
             raise ValueError("unsupported fields for decision record")
     elif kind == "issue":
-        if set(raw) & (restricted - {"severity", "category", "blocks"}):
+        if set(raw) & (restricted - {"severity", "category", "blocks", "discovered_from"}):
             raise ValueError("unsupported fields for issue record")
         if "severity" in raw:
             sev = raw["severity"]
@@ -268,6 +269,13 @@ def capture_payload(raw: object) -> dict:
             data["category"] = cat
         if "blocks" in raw:
             data["blocks"] = sorted({reference(item) for item in list_field(raw, "blocks")})
+        if "discovered_from" in raw:
+            data["discovered_from"] = reference(raw["discovered_from"])
+    elif kind == "task":
+        if set(raw) & (restricted - {"discovered_from"}):
+            raise ValueError("unsupported fields for task record")
+        if "discovered_from" in raw:
+            data["discovered_from"] = reference(raw["discovered_from"])
     elif kind == "fix":
         if set(raw) & (restricted - {"status", "fix_commit", "regression_test", "resolves"}):
             raise ValueError("unsupported fields for fix record")
@@ -316,8 +324,18 @@ def capture_payload(raw: object) -> dict:
                 if not isinstance(item, str) or not EVENT_ID.fullmatch(item):
                     raise ValueError("contradicts must contain lesson event:<sha256> IDs")
             data["contradicts"] = sorted(set(raw["contradicts"]))
+    elif kind == "rollup":
+        if set(raw) & (restricted - {"compacts"}):
+            raise ValueError("unsupported fields for rollup record")
+        comp = list_field(raw, "compacts")
+        if not comp:
+            raise ValueError("rollup requires a non-empty compacts list of event:<sha256> IDs")
+        for item in comp:
+            if not isinstance(item, str) or not EVENT_ID.fullmatch(item):
+                raise ValueError("compacts must contain event:<sha256> IDs")
+        data["compacts"] = sorted(set(comp))
     elif set(raw) & restricted:
-        raise ValueError("topic, status, supersedes, severity, category, blocks, resolves, fix_commit, regression_test, contradicts, and next_step are restricted fields")
+        raise ValueError("topic, status, supersedes, severity, category, blocks, resolves, fix_commit, regression_test, contradicts, next_step, discovered_from, and compacts are restricted fields")
     data["paths"] = sorted({relpath(value) for value in list_field(raw, "paths")})
     artifacts = {}
     for item in list_field(raw, "artifacts"):
@@ -915,7 +933,7 @@ def record_entry(
         "state": entry_state,
         "summary": item["summary"],
     }
-    for field in ("topic", "status", "severity", "category", "next_step", "blocks", "resolves", "fix_commit", "regression_test", "source"):
+    for field in ("topic", "status", "severity", "category", "next_step", "blocks", "resolves", "fix_commit", "regression_test", "source", "discovered_from", "compacts"):
         if field in item and item[field] not in (None, [], ""):
             entry[field] = item[field]
     if record.get("paths"):
@@ -944,6 +962,85 @@ def matches_log_kind(item: dict, log_kind: str, open_only: bool) -> bool:
     return False
 
 
+def compacted_ids(records: list[dict]) -> set[str]:
+    compacted: set[str] = set()
+    for rec in records:
+        data = rec.get("data", {})
+        if data.get("kind") == "rollup":
+            for cid in data.get("compacts", []) or []:
+                compacted.add(cid)
+    return compacted
+
+
+def compact_records(root: Path, before_iso: str, apply: bool = False) -> dict:
+    """Create a non-destructive rollup record for closed/historical events older than before_iso."""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", before_iso):
+        raise ValueError("--before must be an ISO date (YYYY-MM-DD)")
+    cutoff = datetime.fromisoformat(before_iso + "T00:00:00+00:00")
+    records = read_records(root)
+    superseded, resolved_issues, resolved_questions, retired_lessons = resolution_sets(records)
+    already = compacted_ids(records)
+
+    candidates: list[dict] = []
+    preserved_open = 0
+    for rec in sorted(records, key=lambda r: (r["at"], r["id"])):
+        rid = rec["id"]
+        if rid in already:
+            continue
+        item = rec["data"]
+        kind = item.get("kind")
+        if kind == "rollup":
+            continue
+        if parse_timestamp(rec["at"]) >= cutoff:
+            continue
+        # Never compact open issues/bugs, open questions, active accepted decisions, or active lessons
+        if kind == "issue" and rid not in resolved_issues:
+            preserved_open += 1
+            continue
+        if kind == "question" and rid not in resolved_questions:
+            preserved_open += 1
+            continue
+        if kind == "decision" and rid not in superseded:
+            preserved_open += 1
+            continue
+        if kind == "lesson" and rid not in retired_lessons:
+            preserved_open += 1
+            continue
+        candidates.append(rec)
+
+    candidate_ids = [r["id"] for r in candidates]
+    by_kind: dict[str, int] = defaultdict(int)
+    works: set[str] = set()
+    for r in candidates:
+        by_kind[r["data"]["kind"]] += 1
+        works.add(r["data"]["work"])
+
+    result: dict = {
+        "before": before_iso,
+        "applied": False,
+        "candidate_count": len(candidate_ids),
+        "by_kind": dict(sorted(by_kind.items())),
+        "preserved_open_count": preserved_open,
+        "candidate_ids": candidate_ids,
+        "rollup_id": None,
+    }
+    if apply and candidate_ids:
+        kind_desc = ", ".join(f"{k}={v}" for k, v in sorted(by_kind.items()))
+        summary = f"Compacted {len(candidate_ids)} historical record(s) before {before_iso} ({kind_desc})"
+        state = snapshot(root)
+        # Chunk at 250 max compacts per rollup (matching list_field limit)
+        payload = capture_payload({
+            "work": "work:memory-compaction",
+            "kind": "rollup",
+            "summary": summary[:500],
+            "compacts": candidate_ids[:250],
+        })
+        saved = save(root, payload, state, {"head": state["head"], "before": before_iso})
+        result["applied"] = True
+        result["rollup_id"] = saved["id"]
+    return result
+
+
 def build_log(
     root: Path,
     state: dict,
@@ -957,8 +1054,11 @@ def build_log(
     include_commits: bool = False,
 ) -> dict:
     superseded, resolved_issues, resolved_questions, retired_lessons = resolution_sets(records)
+    compacted = compacted_ids(records)
     entries = []
     for rec in sorted(records, key=lambda r: (r["at"], r["id"]), reverse=True):
+        if rec["id"] in compacted:
+            continue
         item = rec["data"]
         if not matches_log_kind(item, log_kind, open_only):
             continue
@@ -1065,6 +1165,7 @@ def build_resume(
     limit: int = 15,
 ) -> dict:
     superseded, resolved_issues, resolved_questions, retired_lessons = resolution_sets(records)
+    compacted = compacted_ids(records)
     sync = git_sync_status(root)
     ordered = sorted(records, key=lambda r: (r["at"], r["id"]), reverse=True)
 
@@ -1078,6 +1179,8 @@ def build_resume(
     recent_lessons: list[dict] = []
 
     for rec in ordered:
+        if rec["id"] in compacted:
+            continue
         item = rec["data"]
         if work_filter and item.get("work") != work_filter:
             continue
@@ -1291,6 +1394,10 @@ def main() -> int:
     lg.add_argument("--include-commits", action="store_true", help="include recent Git commits alongside memory entries")
     lg.add_argument("--format", choices=("json", "markdown"), default="json")
     lg.add_argument("--compact", action="store_true", help="token-lean minified JSON output")
+    cmp = commands.add_parser("compact", help="roll up closed historical records older than an ISO date (non-destructive)")
+    cmp.add_argument("--before", required=True, help="ISO date cutoff YYYY-MM-DD")
+    cmp.add_argument("--apply", action="store_true", help="write the rollup record (default is dry-run)")
+    cmp.add_argument("--compact", action="store_true", help="token-lean minified JSON output")
     for name in ("context", "graph", "check"):
         view = commands.add_parser(name)
         view.add_argument("--base", help="optional Git base for changes already committed on this branch")
@@ -1329,6 +1436,9 @@ def main() -> int:
                 raise ValueError("--min-confirmations must be positive")
             records = read_records(root)
             print(dump_json(summarize_lessons(records, args.min_confirmations, args.promotable), args.compact))
+            return 0
+        if args.action == "compact":
+            print(dump_json(compact_records(root, args.before, apply=args.apply), args.compact))
             return 0
         if args.action == "log":
             if args.limit < 1:

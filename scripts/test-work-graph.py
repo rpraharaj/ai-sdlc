@@ -527,6 +527,209 @@ x-sdlc-task-status: "ready"
             self.assertEqual(val.returncode, 1)
             self.assertTrue(any("invalid x-sdlc-priority" in e for e in json.loads(val.stdout)["errors"]))
 
+    def test_analyze_catches_orphans_duplicates_ambiguity_and_goal_backward_gaps(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "src/router.py", "def mount():\n    return []\n")
+            write(repo / "src/billing.py", "def charge():\n    raise NotImplementedError('wip')\n")
+            write(repo / "src/ok_shortcut.py", "def fast_path():\n    raise NotImplementedError('shortcut: 100 rps, revisit Q3')\n")
+            write(repo / "docs/requirements/req-a.md", """---
+type: requirements
+title: "Req A"
+status: draft
+---
+## Functional requirements
+| Id | Statement | Priority | Traces to | Acceptance | Accountable |
+| --- | --- | --- | --- | --- | --- |
+| R-1 | THE SYSTEM SHALL respond gracefully and fast | Must | G-1 | works | pm |
+""")
+            write(repo / "docs/requirements/req-b.md", """---
+type: requirements
+title: "Req B"
+status: draft
+---
+## Functional requirements
+| Id | Statement | Priority | Traces to | Acceptance | Accountable |
+| --- | --- | --- | --- | --- | --- |
+| R-1 | Duplicate ID | Must | G-1 | yes | pm |
+""")
+            write(repo / "docs/tasks/orphan.md", """---
+type: task
+title: "Orphan task"
+status: draft
+x-sdlc-id: "TASK-ORPHAN"
+x-sdlc-kind: "dev"
+x-sdlc-task-status: "ready"
+---
+# Orphan
+""")
+            write(repo / "docs/tasks/done_unwired.md", """---
+type: task
+title: "Done but unwired"
+status: draft
+sources:
+  - path: "docs/requirements/req-a.md"
+    revision: "unknown"
+x-sdlc-id: "TASK-UNWIRED"
+x-sdlc-task-status: "done"
+x-sdlc-covers: [R-1]
+x-sdlc-files-to-touch: [src/billing.py, src/ok_shortcut.py, src/missing_file.py]
+x-sdlc-key-links: ["src/router.py -> src/billing.py"]
+x-sdlc-evidence: ["abc1234"]
+---
+# Unwired
+""")
+            res = run_wg(repo, "analyze", "--compact")
+            self.assertEqual(res.returncode, 1)
+            data = json.loads(res.stdout)
+            self.assertFalse(data["summary"]["healthy"])
+            self.assertEqual([d["id"] for d in data["duplicate_ids"]], ["R-1"])
+            self.assertEqual([o["id"] for o in data["orphan_tasks"]], ["TASK-ORPHAN"])
+            self.assertTrue(any(w["term"].lower() in {"gracefully", "fast"} for w in data["ambiguity_warnings"]))
+            self.assertTrue(any(a["path"] == "src/missing_file.py" for a in data["goal_backward"]["missing_artifacts"]))
+            self.assertTrue(any("does not import or reference" in b["reason"] for b in data["goal_backward"]["broken_key_links"]))
+            stub_paths = {s["path"] for s in data["goal_backward"]["stub_markers"]}
+            self.assertIn("src/billing.py", stub_paths)
+            self.assertNotIn("src/ok_shortcut.py", stub_paths)
+
+    def test_context_for_globs_solutions_and_fresh_context_packet(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "src/payments/charge.py", "def charge(cents: int):\n    return cents\n")
+            write(repo / "docs/engineering/payments-guide.md", """---
+type: guidelines
+title: "Payments Guide"
+status: draft
+x-sdlc-applies-to: ["src/payments/**"]
+---
+# Payments Guide
+Always use integer minor units.
+""")
+            write(repo / "docs/solutions/retry-idempotency.md", """---
+type: solution
+title: "Solution: Duplicate payment on retry"
+status: draft
+x-sdlc-applies-to: ["src/payments/**"]
+---
+## Prevention rule
+Always pass an Idempotency-Key header.
+""")
+            write(repo / "docs/requirements/pay.md", """---
+type: requirements
+title: "Payments Req"
+status: draft
+---
+## Functional requirements
+| Id | Statement | Priority | Traces to | Acceptance | Accountable |
+| --- | --- | --- | --- | --- | --- |
+| R-PAY-1 | WHEN charging a card, THE SYSTEM SHALL send Idempotency-Key | Must | G-1 | header present | pm |
+""")
+            write(repo / "docs/tasks/t1.md", """---
+type: task
+title: "Implement charge"
+status: draft
+sources:
+  - path: "docs/requirements/pay.md"
+    revision: "unknown"
+x-sdlc-id: "TASK-PAY-1"
+x-sdlc-task-status: "ready"
+x-sdlc-covers: [R-PAY-1]
+x-sdlc-files-to-touch: [src/payments/charge.py]
+---
+# TASK-PAY-1
+Charge cards safely.
+""")
+            ctx = json.loads(run_wg(repo, "context-for", "src/payments/charge.py", "--compact").stdout)
+            self.assertEqual([d["path"] for d in ctx["docs"]], ["docs/engineering/payments-guide.md", "docs/tasks/t1.md"])
+            self.assertEqual([s["path"] for s in ctx["solutions"]], ["docs/solutions/retry-idempotency.md"])
+
+            pkt_md = run_wg(repo, "packet", "TASK-PAY-1", "--budget", "1024")
+            self.assertEqual(pkt_md.returncode, 0, pkt_md.stderr)
+            self.assertIn("# Fresh-Context Task Packet: TASK-PAY-1", pkt_md.stdout)
+            self.assertIn("R-PAY-1", pkt_md.stdout)
+            self.assertIn("Payments Guide", pkt_md.stdout)
+            self.assertIn("Idempotency-Key header", pkt_md.stdout)
+
+            pkt_json = json.loads(run_wg(repo, "packet", "TASK-PAY-1", "--format", "json", "--compact").stdout)
+            self.assertEqual(pkt_json["task"]["id"], "TASK-PAY-1")
+            self.assertEqual(len(pkt_json["matching_solutions"]), 1)
+
+    def test_delta_updates_claims_release_and_status(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "docs/wiki/capabilities/auth.md", """---
+type: wiki
+title: "Auth capability"
+status: draft
+---
+# Auth
+""")
+            write(repo / "docs/tasks/t1.md", """---
+type: task
+title: "Add 2FA delta"
+status: archived
+x-sdlc-id: "TASK-AUTH-1"
+x-sdlc-priority: "high"
+x-sdlc-task-status: "ready"
+x-sdlc-updates: ["docs/wiki/capabilities/auth.md"]
+---
+# 2FA
+""")
+            write(repo / "docs/tasks/t2.md", """---
+type: task
+title: "Second task"
+status: draft
+x-sdlc-id: "TASK-AUTH-2"
+x-sdlc-track: "web"
+x-sdlc-priority: "medium"
+x-sdlc-task-status: "ready"
+---
+# Second
+""")
+            # Archived status + existing x-sdlc-updates target validates cleanly
+            val = run_wg(repo, "validate", "--json")
+            self.assertEqual(val.returncode, 0, val.stdout)
+
+            # Claim top ready task as agent-1; agent-2 sees TASK-AUTH-1 claimed and gets TASK-AUTH-2 recommended
+            c1 = json.loads(run_wg(repo, "next", "--claim", "--owner", "agent-1", "--compact").stdout)
+            self.assertEqual(c1["claimed"]["task_id"], "TASK-AUTH-1")
+            n2 = json.loads(run_wg(repo, "next", "--owner", "agent-2", "--compact").stdout)
+            self.assertEqual([t["id"] for t in n2["recommended"]], ["TASK-AUTH-2"])
+
+            # Unified status view surfaces active claims & next action
+            st = json.loads(run_wg(repo, "status", "--format", "json", "--compact").stdout)
+            self.assertEqual(len(st["active_claims"]), 1)
+            self.assertEqual(st["tasks_ready"], 2)
+            st_text = run_wg(repo, "status")
+            self.assertEqual(st_text.returncode, 0)
+            self.assertIn("Active claims: TASK-AUTH-1 (agent-1)", st_text.stdout)
+            self.assertIn("Next:", st_text.stdout)
+
+            # Release claim restores TASK-AUTH-1 to recommended for everyone
+            rel = json.loads(run_wg(repo, "release", "TASK-AUTH-1", "--owner", "agent-1", "--compact").stdout)
+            self.assertTrue(rel["released"])
+            n3 = json.loads(run_wg(repo, "next", "--owner", "agent-2", "--compact").stdout)
+            self.assertEqual(n3["recommended"][0]["id"], "TASK-AUTH-1")
+
+            # Verify claims are shared across separate Git worktrees via --git-common-dir
+            env = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "PATH": subprocess.os.environ.get("PATH", "")}
+            subprocess.run(["git", "-C", str(repo), "init", "-b", "main"], capture_output=True, check=True, env=env)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], capture_output=True, check=True, env=env)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.invalid"], capture_output=True, check=True, env=env)
+            subprocess.run(["git", "-C", str(repo), "add", "."], capture_output=True, check=True, env=env)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "init tasks"], capture_output=True, check=True, env=env)
+            with tempfile.TemporaryDirectory() as wt_parent:
+                wt = Path(wt_parent) / "wt2"
+                subprocess.run(["git", "-C", str(repo), "worktree", "add", "-b", "track-web", str(wt)], capture_output=True, check=True, env=env)
+                try:
+                    w1 = json.loads(run_wg(repo, "next", "--claim", "--owner", "wt-main", "--compact").stdout)
+                    self.assertEqual(w1["claimed"]["task_id"], "TASK-AUTH-1")
+                    w2 = json.loads(run_wg(wt, "next", "--owner", "wt-web", "--compact").stdout)
+                    self.assertEqual([t["id"] for t in w2["recommended"]], ["TASK-AUTH-2"])
+                    self.assertIn("TASK-AUTH-1", w2["active_claims"])
+                finally:
+                    subprocess.run(["git", "-C", str(repo), "worktree", "remove", "--force", str(wt)], capture_output=True, env=env)
+
 
 if __name__ == "__main__":
     unittest.main()

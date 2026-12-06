@@ -47,7 +47,7 @@ Link to each installed program context file from `docs/index.md` using relative 
 ## Delivery, QA & operations
 
 - **Dev tasks & slices:** `docs/tasks/`
-- **UI specs & handoffs:** `docs/ui/`
+- **UI specs, handoffs & HTML mockups:** `docs/ui/` and `docs/mockups/`
 - **QA strategy, plans, regression & Ready reports:** `docs/qa/`
 - **Runbooks:** `docs/runbooks/`
 - **CI/CD, observability & rollback plans:** `docs/ops/`

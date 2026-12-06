@@ -420,5 +420,25 @@
       "mockup-blueprint.md",
       "stop"
     ]
+  },
+  {
+    "id": "review-change-enforces-two-stage-spec-before-quality-gate",
+    "skill": "review-change",
+    "assert": "skill_contains",
+    "needles": [
+      "Stage 1 — Spec & Scope Compliance",
+      "Stage 2 — Engineering Quality",
+      "cannot pass Stage 1"
+    ]
+  },
+  {
+    "id": "write-tests-enforces-red-proof-and-anti-rationalization",
+    "skill": "write-tests",
+    "assert": "skill_contains",
+    "needles": [
+      "RED failure output",
+      "Anti-rationalization guard",
+      "Mock only external I/O"
+    ]
   }
 ]
