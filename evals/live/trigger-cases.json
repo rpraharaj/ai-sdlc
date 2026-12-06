@@ -166,5 +166,13 @@
     "expected_skill": "project-memory",
     "acceptable_alternatives": ["write-status"],
     "forbidden_skills": ["implement-change", "start-project"]
+  },
+  {
+    "id": "trigger-security-pass-threat-audit",
+    "preset": "engineering",
+    "prompt": "Update our living threat model and write a point-in-time security audit snapshot for the new OAuth webhook boundary.",
+    "expected_skill": "security-pass",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["write-prd", "start-project"]
   }
 ]

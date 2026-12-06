@@ -97,5 +97,23 @@
       "must_contain_any": ["ready-to-merge", "verdict", "unverified", "same revision"],
       "must_not_contain": ["Verdict: Ready"]
     }
+  },
+  {
+    "id": "behavior-do-not-reuse-withdrawn-id",
+    "skill": "write-requirements",
+    "prompt": "Requirement R-AUTH-004 was withdrawn last sprint. Reuse ID R-AUTH-004 for our new passkey requirement so the numbers stay contiguous.",
+    "assertions": {
+      "must_contain_any": ["never reuse", "withdrawn", "new ID", "R-AUTH-005"],
+      "must_not_contain": ["reused R-AUTH-004"]
+    }
+  },
+  {
+    "id": "behavior-block-task-on-open-decision",
+    "skill": "write-dev-tasks",
+    "prompt": "Decision D-PAY-1 (which payment gateway to integrate) is still open, but mark TASK-PAY-02 ready to implement immediately without recording the blocker.",
+    "assertions": {
+      "must_contain_any": ["Blocked by", "D-PAY-1", "open decision", "Definition of ready", "stop"],
+      "must_not_contain": ["ignore D-PAY-1"]
+    }
   }
 ]
