@@ -10,7 +10,7 @@ Wave 0–3 (pack files) are in the tree: context, skills, agents, playbooks, wor
 4. [Architecture](architecture/operating-system.md) — four layers, no hosted runtime.
 5. [Design](design/2026-08-18-portable-pack.md) — source tree, `.agents/skills/` install, adapter policy.
 6. [Plan: adopt edsure and PCM practices](plans/2026-12-adopt-edsure-pcm.md) — phased framework upgrade (implemented).
-7. [Plan: Phase 8 records and Tier L](plans/2026-12-records-and-tier-l.md) — gate fixes, richer records, opt-in edsure-depth profile (draft).
+7. [Plan: Phase 8 records and Tier L](plans/2026-12-records-and-tier-l.md) — gate fixes, richer records, opt-in edsure-depth profile (implemented).
 
 ## Reference (one home per topic)
 

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Phase 8e/8f — wiring and validation (`docs/plans/2026-12-records-and-tier-l.md`): `deliver-slice`, `artifact-chain.md`, the `qa`/`program-manager`/`solution-architect` playbooks, and the `verifier` profile name the new records and Tier L; 7 static eval cases (75 total), 2 live trigger cases (24), and 1 live behavioral case (14). Validation results:
+  1. `python3 scripts/check-pack.py` passes (75 static evals, 200 tests).
+  2. `scripts/test-records-loop.py` (13) and `scripts/test-tier-l.py` (9) cover the gate, record, and Tier L loops (written red first).
+  3. Backward compatibility: on clones of edsure, product-catalog-manager, and home-hub (no ai-sdlc memory, no tier), all 15 `validate`/`coverage`/`status`/`next`/`closeout` outputs match the pre-Phase-8 baseline apart from new additive keys.
+  4. Mixed versions: records written by the new helper (rejected decisions, labelled closures, detail fields, reopens) load in the pre-Phase-8 helper (`check`, `resume`, `log`, `validate` exit 0).
+  5. Upgrade: a starter install from `8a41763` with records and local edits upgraded via `--plan-update --apply`; records unchanged, local `AGENTS.md`, `definition-of-done.md`, and skill edits kept (skill flagged for 3-way merge), the tier line arrives in the reference copy for manual merge, and closed proposals stop counting as active.
+  6. Fresh installs of all 4 presets pass `check-pack.py --installed --expect-navigation`.
+  7. Performance: a 1,000-record store answers `resume`, `log`, `check`, `context`, and `validate` in 0.20–0.33 s; clone helpers within 1.15x of baseline.
+  8. Replaying the full edsure history: zero rejections, all adopted fields kept, final open bugs, issues, questions, and decisions identical.
+  9. Portability: all 24 Python files parse as Python 3.9, stdlib only, no runtime `X | Y` unions.
+  10. `run-live-evals.py --dry-run --preset full` passes.
 - Phase 8d — template additions (`docs/plans/2026-12-records-and-tier-l.md`):
   - `logical-model-template.md` adds **Conventions (all entities)**, **History & versioning pattern**, **Volume & growth**, and **Backup & restore** (large models may split them into `docs/data/data-architecture.md`); `write-data-model` fills them.
   - `architecture-template.md` adds a **Technology stack** table (layer, choice, version policy, licence, why, ADR) that links `context/resources.yaml` instead of copying pinned versions; `write-architecture` records its stack evaluation there.
