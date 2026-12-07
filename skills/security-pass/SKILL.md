@@ -1,11 +1,9 @@
 ---
 name: security-pass
 description: >
-  Threat-model a code diff OR create/update the living system threat model
-  (docs/security/threat-model.md) covering trust boundaries, STRIDE threats,
-  authorization, injection, secrets, PII, supply chain, and AI/LLM risks.
-  Use when a change touches auth, input, files, HTML, URLs, or secrets, when
-  ready-to-merge dispatches it, or when establishing/updating a system threat model.
+  Threat-model a diff or update docs/security/threat-model.md and security
+  audits (authz, STRIDE, injection, secrets, PII, supply chain). Use for
+  auth, input, HTML, URLs, webhooks, secrets, or threat model updates.
 license: MIT
 metadata:
   pack: ai-sdlc

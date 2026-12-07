@@ -1,10 +1,9 @@
 ---
 name: performance
 description: >
-  Investigate slowness with measure-first profiling, or guard a diff for
-  regressions (N+1, unbounded work, heavy imports). Use when something
-  is slow, the user asks to profile, or ready-to-merge asks for a
-  performance guard.
+  Profile slowness measure-first, or guard a diff for regressions (N+1,
+  unbounded work, heavy imports). Use when something is slow, asked to
+  profile, or dispatched by ready-to-merge.
 license: MIT
 metadata:
   pack: ai-sdlc

@@ -741,6 +741,54 @@ class DoctorTests(unittest.TestCase):
         self.assertIn("old-lib", by_id["LICENSE_EXCEPTION_EXPIRED"]["evidence"])
         self.assertNotIn("ok-lib", by_id["LICENSE_EXCEPTION_EXPIRED"]["evidence"])
 
+    def test_tier_s_closeout_softens_bookkeeping_while_keeping_engineering_gates(self) -> None:
+        self.install_memory_helpers()
+        (self.repo / "context").mkdir(exist_ok=True)
+        (self.repo / "context/definition-of-done.md").write_text(
+            "---\ntype: context\ntitle: \"DoD\"\ndescription: \"DoD.\"\nstatus: draft\n---\n\n"
+            "## Delivery profile\n\n- **Delivery tier:** S\n",
+            encoding="utf-8",
+        )
+        (self.repo / "docs/tasks").mkdir(parents=True)
+        (self.repo / "docs/wiki/capabilities").mkdir(parents=True)
+        (self.repo / "docs/wiki/capabilities/_index.md").write_text(
+            "| Capability | Status |\n| --- | --- |\n| Notes | Planned |\n",
+            encoding="utf-8",
+        )
+        (self.repo / "docs/tasks/TASK-APP-01.md").write_text(
+            "---\ntype: task\ntitle: \"Notes\"\nstatus: draft\nx-sdlc-id: \"TASK-APP-01\"\n"
+            "x-sdlc-task-status: \"done\"\nx-sdlc-evidence: [\"commit abc1234; tests pass\"]\n---\n# Notes\n",
+            encoding="utf-8",
+        )
+        for n in range(3):
+            (self.repo / "app.py").write_text(f"print({n})\n", encoding="utf-8")
+            self.git("add", ".")
+            self.git("commit", "-m", f"Tier S work {n}")
+
+        # Engineering gate NO_READY_EVIDENCE must still block in Tier S, while MEMORY_STALE/WIKI_NOT_SYNCED are notes.
+        code, rep = self.run_doctor("closeout")
+        self.assertEqual(code, 1, rep)
+        item_ids = {i["id"] for i in rep["items"]}
+        note_ids = {n["id"] for n in rep["notes"]}
+        self.assertIn("NO_READY_EVIDENCE", item_ids, rep)
+        self.assertNotIn("MEMORY_STALE", item_ids, rep)
+        self.assertNotIn("WIKI_NOT_SYNCED", item_ids, rep)
+        self.assertIn("MEMORY_STALE", note_ids, rep)
+        self.assertIn("WIKI_NOT_SYNCED", note_ids, rep)
+
+        # Adding review evidence clears Tier S closeout to clean without forcing wiki churn.
+        proc = subprocess.run(
+            [sys.executable, str(self.repo / ".agents/skills/project-memory/scripts/memory.py"), "capture", "-"],
+            cwd=self.repo,
+            input=json.dumps({"kind": "review", "work": "work:app", "summary": "ready-to-merge: Ready"}),
+            capture_output=True, text=True, timeout=20, env=FIXTURE_ENV,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        code_ok, rep_ok = self.run_doctor("closeout")
+        self.assertEqual(code_ok, 0, rep_ok)
+        self.assertEqual(rep_ok["status"], "clean")
+        self.assertIn("WIKI_NOT_SYNCED", {n["id"] for n in rep_ok["notes"]})
+
 
 if __name__ == "__main__":
     unittest.main()

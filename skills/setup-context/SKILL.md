@@ -1,12 +1,9 @@
 ---
 name: setup-context
 description: >
-  Bootstrap and human-certify a repository's program context files and
-  governance mode for either a brand-new project or an existing codebase.
-  Use when the user says set up this project, let's get started, configure
-  this framework, initialize project rules, or when context templates are
-  blank or certifying drafts from onboard-codebase. Do not invent owners,
-  SLOs, or production credentials.
+  Bootstrap and human-certify context/ files, resources.yaml, owners,
+  delivery tier, and governance mode. Use when asked to set up or configure
+  this project/framework or certify onboarding drafts. Do not invent owners.
 license: MIT
 metadata:
   pack: ai-sdlc

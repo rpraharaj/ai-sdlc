@@ -1,10 +1,8 @@
 ---
 name: write-docs
 description: >
-  Write or update documentation that matches this repository — README,
-  API docs, or runbooks — from the code that exists. Use when the user
-  asks for docs, README, API reference, or a runbook. Do not invent
-  features the code does not have.
+  Write or update README, API reference, or runbooks from existing code. Use
+  when asked for docs or documentation updates. Do not invent features.
 license: MIT
 metadata:
   pack: ai-sdlc

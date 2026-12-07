@@ -37,9 +37,9 @@ if sys.version_info < (3, 9):
 VALID_TYPES = {
     "vision", "prd", "requirements", "feature-spec", "architecture", "design",
     "design-system", "data-model", "threat-model", "guidelines", "decision",
-    "contract", "nfr", "task", "task-batch", "runbook", "rollback", "evaluation",
-    "context", "index", "discover", "qa", "govern", "handoff", "concept", "metric",
-    "wiki", "solution",
+    "contract", "nfr", "task", "task-batch", "runbook", "rollback", "postmortem",
+    "evaluation", "context", "index", "discover", "qa", "govern", "handoff",
+    "concept", "metric", "wiki", "solution",
 }
 VALID_STATUS = {"outline", "draft", "review", "stable", "deprecated", "archived", "withdrawn"}
 VALID_TASK_STATUS = {

@@ -14,6 +14,8 @@ x-sdlc-work: "<work-or-issue-id>"
 
 # Ready to merge: yes | no
 
+<!-- For routine local checks in chat, present a concise plain-English summary (Verdict, Checks run + counts, Blocking issues, Not checked / risks). Use the full audit table below for PRs, releases, Tier L, or when asked. -->
+
 - Mechanical checks: pass | fail | blocked
 - Secrets scan: pass | fail
 - Acceptance guard (`acceptance_guard.py`): pass | fail | waived (<ref>) | n/a (<reason>)

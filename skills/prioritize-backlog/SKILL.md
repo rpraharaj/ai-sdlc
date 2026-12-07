@@ -1,10 +1,9 @@
 ---
 name: prioritize-backlog
 description: >
-  Rank backlog items from written evidence only, and list what you
-  rejected. Use when the user asks to prioritize, rank a backlog, apply
-  RICE or WSJF. Do not invent scores. Do not
-  write product code.
+  Rank backlog items from written evidence only and list rejections. Use
+  when asked to prioritize, rank a backlog, or apply RICE/WSJF. Do not
+  invent scores.
 license: MIT
 metadata:
   pack: ai-sdlc

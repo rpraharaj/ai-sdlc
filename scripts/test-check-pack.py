@@ -1025,7 +1025,7 @@ class PackChecks(unittest.TestCase):
                                        "write-design", "write-dev-tasks"},
                 "deliver-slice": {"create-mockup", "verify-ui", "a11y-pass"},
             },
-            "starter": {"deliver-slice": {"a11y-pass"}},
+            "starter": {},
             "engineering": {},
             "full": {},
         }
@@ -1118,7 +1118,7 @@ class PackChecks(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         data = json.loads(proc.stdout)
-        self.assertEqual(data["catalog_size"], 77)
+        self.assertEqual(data["catalog_size"], 81)
         self.assertEqual(data["summary"]["behavioral_passed"], data["summary"]["behavioral_total"])
         self.assertGreaterEqual(data["summary"]["triggers_total"], 15)
         html_text = html_out.read_text(encoding="utf-8")

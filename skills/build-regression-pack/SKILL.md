@@ -1,9 +1,9 @@
 ---
 name: build-regression-pack
 description: >
-  Name the tests that must run for this release train, from evidence.
-  Use when the user asks for a regression pack or release test set. Do not invent tests that do not exist. Do not
-  claim they passed unless this session ran them.
+  List the tests that must run for this release train from observed
+  evidence. Use when asked for a regression pack or release test set. Do not
+  invent tests.
 license: MIT
 metadata:
   pack: ai-sdlc

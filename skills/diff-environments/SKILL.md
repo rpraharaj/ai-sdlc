@@ -1,9 +1,9 @@
 ---
 name: diff-environments
 description: >
-  Diff declared environments against what you can observe. Use when the
-  user asks for environment drift, env diff, or config drift. Do not invent production values. Do not change
-  any environment.
+  Diff declared environments against observed config. Use when asked for
+  environment drift, env diff, or config drift. Do not invent prod values or
+  edit envs.
 license: MIT
 metadata:
   pack: ai-sdlc

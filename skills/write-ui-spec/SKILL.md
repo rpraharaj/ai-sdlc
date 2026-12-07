@@ -1,10 +1,9 @@
 ---
 name: write-ui-spec
 description: >
-  Specify UI states — happy, empty, error, loading — and accessibility
-  notes that trace to requirements. Use when the user asks for a UI spec,
-  screen states, or interaction spec. Do not implement.
-  Do not invent journeys the PRD does not have.
+  Specify UI states (happy, empty, error, loading) and accessibility notes
+  traced to requirements. Use when asked for a UI spec or screen states. Do
+  not implement.
 license: MIT
 metadata:
   pack: ai-sdlc

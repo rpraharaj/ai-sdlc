@@ -1,13 +1,10 @@
 ---
 name: project-wiki
 description: >
-  Create and automatically keep up to date a living, visual Project Wiki
-  under docs/wiki/ covering high-level overview, per-capability functional
-  guides, durable business rules (BR-*), Mermaid diagrams, and persona
-  reading guides (Product/Business, Engineering, QA/Support, End User).
-  Use on onboarding existing repos, seeding new repos, syncing after feature
-  or business-rule changes, flag rollouts, reverts, deprecations, releases,
-  or when asked to document how the product works.
+  Create and sync the living Project Wiki (docs/wiki/) with capability
+  guides, BR-* business rules, Mermaid diagrams, and persona guides. Use on
+  onboarding, after feature/rule changes, or when asked to document how the
+  product works.
 license: MIT
 metadata:
   pack: ai-sdlc

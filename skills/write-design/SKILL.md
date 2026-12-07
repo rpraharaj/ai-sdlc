@@ -1,10 +1,9 @@
 ---
 name: write-design
 description: >
-  Write a technical design for one initiative — approach, contracts,
-  failure, security, and delivery slices. Use when the user asks for a
-  technical design, tech spec, or how we will build this. Do not write
-  product code. Do not design a one-line bug.
+  Write a technical design for an initiative — approach, contracts, failure
+  modes, security, and slices. Use when asked for a tech spec or technical
+  design. Do not write code.
 license: MIT
 metadata:
   pack: ai-sdlc

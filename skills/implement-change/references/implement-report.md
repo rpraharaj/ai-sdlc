@@ -1,5 +1,13 @@
 # Implement report
 
+## Default chat reply (concise plain English)
+
+- **Changed:** <files + behavior in 1–2 plain sentences>
+- **Checks run:** `<command>` -> <exit status / pass count> (list every check run)
+- **Not checked / risks:** <unrun checks, shortcuts, or "none">
+
+## Full structured report (PR descriptions, Tier L, or on request)
+
 1. What changed (files + behavior):
 2. Rung used (need / reuse / house component / stdlib / native / installed dep / one line / minimum):
 3. Reusable primitives reused or newly registered (`docs/engineering/dev-guidelines.md`):

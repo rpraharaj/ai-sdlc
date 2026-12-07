@@ -1,12 +1,9 @@
 ---
 name: setup-ci-cd
 description: >
-  Set up minimal CI verification gates and a repeatable release or deployment
-  path for a repository using the CI provider and hosting target the human
-  chose. Use when a new or legacy repo has no CI pipeline or release path yet,
-  or when the user says set up CI/CD, how do I deploy this, add deployment,
-  or take this project to production. Do not invent vendors, spend money, or
-  deploy unattended.
+  Set up minimal CI checks and a repeatable deployment path for the human's
+  chosen provider. Use when a repo lacks CI/CD or asked how to deploy to
+  production. Do not invent vendors or spend money.
 license: MIT
 metadata:
   pack: ai-sdlc

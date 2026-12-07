@@ -472,5 +472,12 @@
   {"id":"write-dev-tasks-records-decisions-and-tier-l-qa","skill":"write-dev-tasks","assert":"skill_contains","needles":["`topic: D-<AREA>-N`","In **Tier L**","rolling wave"]},
   {"id":"setup-context-records-delivery-tier","skill":"setup-context","assert":"skill_contains","needles":["Delivery tier","let the owner choose"]},
   {"id":"write-requirements-traces-prd-acceptance","skill":"write-requirements","assert":"skill_contains","needles":["`<PRD-ID>.AC-NN`","reports any PRD criterion no feature traces"]},
-  {"id":"pack-doctor-closeout-knows-tier-l","skill":"pack-doctor","assert":"skill_contains","needles":["PRD_AC_NOT_COVERED","COVERAGE_CATEGORY_GAPS","TIER_NOT_SET","SEVERE_CLOSURE_UNLABELLED"]}
+  {"id":"pack-doctor-closeout-knows-tier-l","skill":"pack-doctor","assert":"skill_contains","needles":["PRD_AC_NOT_COVERED","COVERAGE_CATEGORY_GAPS","TIER_NOT_SET","SEVERE_CLOSURE_UNLABELLED"]},
+  {"id":"resolve-conflicts-preserves-both-sides-and-runs-checks","skill":"resolve-conflicts","assert":"skill_contains","needles":["both sides","--ours","acceptance_guard.py","AGENTS.md","stop"]},
+  {"id":"upgrade-deps-enforces-7-day-age-and-registries","skill":"upgrade-deps","assert":"skill_contains","needles":["7-day minimum publication age","package_registries","stack_boundaries","zero new critical or high advisories","stop"]},
+  {"id":"write-postmortem-is-blameless-and-marks-unknowns","skill":"write-postmortem","assert":"skill_contains","needles":["blameless","unknown","Prevent","Detect","Mitigate","Verify","stop"]},
+  {"id":"sunset-feature-separates-contraction-and-updates-wiki","skill":"sunset-feature","assert":"skill_contains","needles":["data-change","withdrawn","acceptance_guard.py","Replaced by","stop"]},
+  {"id":"write-tests-documents-brownfield-zero-test-bootstrap","skill":"write-tests","assert":"skill_contains","needles":["Brownfield / zero-test bootstrap","characterization test","AGENTS.md"]},
+  {"id":"ready-to-merge-handles-missing-preset-dispatches","skill":"ready-to-merge","assert":"skill_contains","needles":["not installed in the active preset","engineering-bar","Not checked / risks"]},
+  {"id":"implement-change-quick-change-fast-path-is-risk-gated","skill":"implement-change","assert":"skill_contains","needles":["Quick Change fast-path","<= 3 files","auth/authz","DB schemas/migrations","Not checked / risks"]}
 ]

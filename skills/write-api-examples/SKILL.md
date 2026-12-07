@@ -1,9 +1,9 @@
 ---
 name: write-api-examples
 description: >
-  Write request and response examples from an existing integration
-  contract. Use when the user asks for API examples or sample payloads. Do not create a second contract. Do not
-  implement.
+  Write request and response examples from an existing integration contract.
+  Use when asked for API examples or sample payloads. Do not invent a second
+  contract.
 license: MIT
 metadata:
   pack: ai-sdlc

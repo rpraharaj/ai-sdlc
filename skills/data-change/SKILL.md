@@ -1,10 +1,9 @@
 ---
 name: data-change
 description: >
-  Plan and apply a schema, API, or data migration using
-  expand-then-contract. Use when adding or changing columns, indexes,
-  events, protobuf or OpenAPI shapes, or backfills. Do not expand and
-  contract in the same change.
+  Plan and apply a schema, API, or data migration via expand-then-contract.
+  Use when changing columns, indexes, events, OpenAPI/protobuf, or
+  backfills. Never expand and contract together.
 license: MIT
 metadata:
   pack: ai-sdlc

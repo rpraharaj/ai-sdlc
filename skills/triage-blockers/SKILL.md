@@ -1,9 +1,9 @@
 ---
 name: triage-blockers
 description: >
-  Cluster blockers, name an owner, and escalate per decision-rights.
-  Use when the user asks to triage blockers or stand-up blockers. Do not invent owners. Update RAID rather than a
-  second list.
+  Cluster blockers, name owners, and escalate per decision-rights. Use when
+  asked to triage stand-up or delivery blockers. Do not invent owners;
+  update RAID.
 license: MIT
 metadata:
   pack: ai-sdlc

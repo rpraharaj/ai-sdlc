@@ -1,11 +1,10 @@
 ---
 name: lean-review
 description: >
-  Review a diff or repo for unnecessary complexity and shortcut debt —
-  delete-list of reinvented stdlib, duplicated helpers, unneeded deps,
-  speculative abstractions, mixed-job functions, and `shortcut:` debt markers.
-  Use when the user asks what to delete, whether this is over-engineered,
-  a simplify review, a bloat audit, or a shortcut debt ledger. Do not edit product code.
+  Audit a diff or repo for unnecessary complexity and shortcut debt
+  (reinvented stdlib, duplication, unused deps, speculative abstractions).
+  Use when asked to simplify or check for over-engineering. Do not edit
+  code.
 license: MIT
 metadata:
   pack: ai-sdlc

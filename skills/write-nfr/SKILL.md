@@ -1,10 +1,9 @@
 ---
 name: write-nfr
 description: >
-  Write measurable non-functional requirements or mark them unknown.
-  Use when the user asks for NFRs, SLOs, quality attributes, performance
-  or security targets. Do not invent numbers. Do not write
-  product code.
+  Write measurable non-functional requirements or mark unknowns. Use when
+  asked for NFRs, SLOs, or performance/security targets. Do not invent
+  numbers or code.
 license: MIT
 metadata:
   pack: ai-sdlc

@@ -1,10 +1,9 @@
 ---
 name: write-architecture
 description: >
-  Write a system architecture document — boundaries, data, control flow,
-  and quality attributes. Use when the user asks for architecture or
-  system design of the durable shape. Do not
-  write product code. Do not architecture a local rename.
+  Write a system architecture doc — boundaries, data, control flow, and
+  quality attributes. Use when asked for system architecture or durable
+  shape. Do not write code.
 license: MIT
 metadata:
   pack: ai-sdlc

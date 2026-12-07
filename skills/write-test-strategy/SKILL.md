@@ -1,9 +1,9 @@
 ---
 name: write-test-strategy
 description: >
-  Write a test strategy — risks, layers, and what will not be automated.
-  Use when the user asks for a test strategy, test approach, or QA strategy. Do not write the full case list (that is
-  write-test-plan). Do not implement product code.
+  Write a test strategy — risks, layers, and non-automated scope. Use when
+  asked for a test strategy or QA approach. Do not write full test cases or
+  code.
 license: MIT
 metadata:
   pack: ai-sdlc

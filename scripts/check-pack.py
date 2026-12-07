@@ -110,6 +110,10 @@ CORE = [
     "commit",
     "open-pr",
     "revert-change",
+    "resolve-conflicts",
+    "upgrade-deps",
+    "write-postmortem",
+    "sunset-feature",
 ]
 
 EXPECTED_SKILLS = WAVE1 + WAVE2 + CORE
@@ -239,6 +243,8 @@ PROFILE_REQUIREMENTS = {
     "write-status": {"coordinator"}, "explore-codebase": {"explore"},
     "onboard-codebase": {"explore"}, "setup-context": {"planner"},
     "setup-ci-cd": {"implementer", "releaser"}, "a11y-pass": {"reviewer"},
+    "resolve-conflicts": {"implementer"}, "upgrade-deps": {"implementer"},
+    "write-postmortem": {"incident-lead", "coordinator"},
 }
 
 

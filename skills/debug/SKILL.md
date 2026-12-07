@@ -1,10 +1,9 @@
 ---
 name: debug
 description: >
-  Diagnose a failure with a tight red loop first, then hypothesise, fix
-  the shared cause, and prove it. Use when something is broken, a test
-  fails, a bug is reported, or the user asks to debug or find the root
-  cause. Do not shotgun-edit.
+  Diagnose an error or bug with a tight red loop and repro, find the root
+  cause, fix it, and prove it. Use when something is broken, a test fails,
+  an error occurs, or logging/fixing a bug. Do not shotgun-edit.
 license: MIT
 metadata:
   pack: ai-sdlc

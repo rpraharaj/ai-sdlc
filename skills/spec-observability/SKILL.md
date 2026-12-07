@@ -1,10 +1,9 @@
 ---
 name: spec-observability
 description: >
-  Specify logs, metrics, or traces for a named failure mode using
-  systems this program already has. Use when the user asks for an
-  observability spec or instrumentation for ops.
-  Do not invent dashboards or SLOs.
+  Specify logs, metrics, or traces for a named failure mode using existing
+  systems. Use when asked for an observability spec. Do not invent
+  dashboards or SLOs.
 license: MIT
 metadata:
   pack: ai-sdlc

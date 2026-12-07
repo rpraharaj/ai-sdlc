@@ -1,10 +1,9 @@
 ---
 name: handoff
 description: >
-  Write a continuation brief so another person or session can pick up
-  the work — what changed, what is left, how to verify, landmines. Use
-  when stopping mid-task, switching agents, ending a session, or the
-  user says handoff, wrap up, or continue later.
+  Write a continuation brief — what changed, what is left, how to verify,
+  and landmines. Use when stopping mid-task, switching agents, or asked to
+  hand off or wrap up.
 license: MIT
 metadata:
   pack: ai-sdlc

@@ -1,10 +1,9 @@
 ---
 name: write-dev-tasks
 description: >
-  Break a PRD or technical design into ordered tasks with yes/no
-  acceptance. Use when the user asks for tickets, a task breakdown,
-  detailed dev tasks, or a work plan. Do not write product code. Do not
-  invent a backlog for a one-file change.
+  Break an approved PRD or technical design into ordered, testable developer
+  tasks with yes/no acceptance. Use when asked for dev tasks, tickets, or a
+  work breakdown. Do not write code.
 license: MIT
 metadata:
   pack: ai-sdlc

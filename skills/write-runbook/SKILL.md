@@ -1,9 +1,9 @@
 ---
 name: write-runbook
 description: >
-  Write an operational runbook — diagnose, mitigate, escalate. Use when
-  the user asks for a runbook, ops guide, or incident playbook. Do not invent dashboards or on-call. Do not perform
-  production changes.
+  Write an operational runbook — diagnose, mitigate, and escalate. Use when
+  asked for a runbook, ops guide, or incident playbook. Do not invent
+  dashboards or change prod.
 license: MIT
 metadata:
   pack: ai-sdlc

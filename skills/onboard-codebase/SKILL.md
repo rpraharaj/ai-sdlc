@@ -1,13 +1,9 @@
 ---
 name: onboard-codebase
 description: >
-  Evaluate an existing codebase with a deterministic structural and dependency
-  graph, identify God Nodes, clusters, cross-boundary edges, CI drift, and
-  risks, and draft evidence-backed context and package AGENTS.md proposals.
-  Use when adopting this pack in an existing or complex repository, or when
-  the user says evaluate this project, understand this codebase, map this
-  existing repo, or set up context on an existing app. Do not edit product
-  code or invent facts.
+  Evaluate an existing repo read-only with a dependency graph (God Nodes,
+  clusters, CI drift, risks) and draft context/AGENTS.md proposals. Use when
+  onboarding or mapping an existing or legacy codebase. Do not edit code.
 license: MIT
 metadata:
   pack: ai-sdlc

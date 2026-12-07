@@ -1,10 +1,9 @@
 ---
 name: shape-work
 description: >
-  Turn a rough change or feature into a scoped task with in/out of scope and
-  yes/no acceptance. Use when the user asks to shape a slice, scope a change,
-  or stress-test a plan for one feature. Do not write product
-  code. Do not start the first slice unless they asked to implement too.
+  Scope a feature or change into a slice with in/out of scope and yes/no
+  acceptance checks. Use when asked to shape a slice or scope a feature. Do
+  not write product code.
 license: MIT
 metadata:
   pack: ai-sdlc

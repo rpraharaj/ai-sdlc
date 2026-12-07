@@ -1,10 +1,9 @@
 ---
 name: record-decision
 description: >
-  Capture a sticky technical decision as a one-page ADR — context,
-  options, choice, consequences. Use when the user asks to record a
-  decision, write an ADR, or lock a library, shape, or approach. Do not
-  start a full design document.
+  Capture a sticky technical decision as a one-page ADR (context, options,
+  choice, consequences). Use when asked to record a decision, write an ADR,
+  or lock an approach.
 license: MIT
 metadata:
   pack: ai-sdlc

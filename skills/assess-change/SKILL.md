@@ -2,9 +2,8 @@
 name: assess-change
 description: >
   Assess impact of a scope, date, or design change against current
-  artifacts. Use when the user asks for a change request, impact
-  assessment, or re-plan. Do not accept the change.
-  Do not invent capacity or dates.
+  artifacts. Use when asked for a change request, impact assessment, or
+  re-plan. Do not accept it.
 license: MIT
 metadata:
   pack: ai-sdlc

@@ -1,9 +1,9 @@
 ---
 name: write-spike
 description: >
-  Time-box a technical question and state what will be thrown away.
-  Use when the user asks for a spike, spike brief, or research ticket. Do not implement the production design. Do not invent
-  the time box.
+  Time-box a technical research question and state what will be discarded.
+  Use when asked for a spike or research ticket. Do not implement production
+  code.
 license: MIT
 metadata:
   pack: ai-sdlc

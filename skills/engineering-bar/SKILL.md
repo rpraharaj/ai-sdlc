@@ -1,11 +1,9 @@
 ---
 name: engineering-bar
 description: >
-  Shared engineering quality bar for any change — correctness, hygiene,
-  structure, failure, data, security, performance guards, operability,
-  and UI. Use when another skill says to apply the engineering bar,
-  when asked if work meets engineering standards, or before calling a
-  change done.
+  Shared engineering quality bar for any diff: correctness, security, data,
+  performance, operability, and UI. Use when applying the engineering bar or
+  checking standards.
 license: MIT
 metadata:
   pack: ai-sdlc

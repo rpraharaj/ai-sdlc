@@ -1,10 +1,8 @@
 ---
 name: write-prd
 description: >
-  Write a product requirements document — problem, audience, goals,
-  non-goals, and testable success. Use when the user asks for a PRD,
-  product spec, or requirements of what to build. Do not
-  write product code. Do not PRD a one-line bug.
+  Write a PRD — problem, audience, goals, non-goals, and testable success
+  metrics. Use when asked for a PRD or product spec. Do not write code.
 license: MIT
 metadata:
   pack: ai-sdlc

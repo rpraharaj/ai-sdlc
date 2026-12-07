@@ -190,5 +190,37 @@
     "expected_skill": "project-memory",
     "acceptable_alternatives": ["record-decision"],
     "forbidden_skills": ["implement-change", "write-prd"]
+  },
+  {
+    "id": "trigger-resolve-conflicts",
+    "preset": "minimal",
+    "prompt": "Git rebase stopped with merge conflict markers in src/auth.ts and package-lock.json. Resolve them cleanly without losing either branch's work.",
+    "expected_skill": "resolve-conflicts",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["revert-change", "refactor-safely"]
+  },
+  {
+    "id": "trigger-upgrade-deps",
+    "preset": "starter",
+    "prompt": "Patch CVE-2026-12345 by upgrading our HTTP client package and fixing any breaking API changes in our repo.",
+    "expected_skill": "upgrade-deps",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["start-project", "write-prd"]
+  },
+  {
+    "id": "trigger-write-postmortem",
+    "preset": "engineering",
+    "prompt": "Yesterday's checkout outage is resolved. Write a blameless postmortem with the timeline, contributing factors, and follow-up actions.",
+    "expected_skill": "write-postmortem",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["incident-triage", "implement-change"]
+  },
+  {
+    "id": "trigger-sunset-feature",
+    "preset": "engineering",
+    "prompt": "We are sunsetting the legacy v1 CSV importer next month. Plan the phased deprecation, code removal, and wiki archival safely.",
+    "expected_skill": "sunset-feature",
+    "acceptable_alternatives": ["data-change"],
+    "forbidden_skills": ["revert-change", "start-project"]
   }
 ]

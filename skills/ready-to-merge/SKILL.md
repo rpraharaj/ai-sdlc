@@ -1,11 +1,9 @@
 ---
 name: ready-to-merge
 description: >
-  Decide if the current change is ready to merge. Run this repo's
-  checks; secret-scan; apply engineering-bar; dispatch security,
-  performance, production, data-change, or verify-ui when the diff
-  matches. Use when the user says ready to merge, are we done,
-  definition of done, ship check, or verify this release candidate.
+  Verify if a change or release candidate is ready to merge: run checks,
+  secret scan, acceptance guard, engineering bar, and needed specialist
+  passes. Use when asked ready to merge, ship check, or are we done.
 license: MIT
 metadata:
   pack: ai-sdlc
@@ -52,20 +50,20 @@ Refresh [project memory](../project-memory/SKILL.md) for the target and base bef
 3. Secret scan via `engineering-bar`. Any match is not ready. Also check the diff for leftover unresolved `AI:` / `AI!` inline instruction comments; any remaining directive marker is not ready until resolved or removed.
    - If the repository has guarded acceptance/QA tests (or `Guarded acceptance tests:` in `AGENTS.md`), run `python3 .agents/skills/ready-to-merge/scripts/acceptance_guard.py check --base <BASE>` (require 0 violations unless waived per `context/decision-rights.md`) and `acceptance_guard.py pending-summary` to surface any remaining pending tests for the slice.
    - Triage every remaining coverage, test, or verification gap with the four-way vocabulary: **fix now** (resolve before Ready), **defer** (tag `@deferred` with target slice and owner sign-off), **withdraw** (retire as `withdrawn`; ID never reused), or **accept** (explicit revision-bound human waiver per `context/decision-rights.md`).
-   - Check `project-memory` for `open_severe_bugs` (`S1`/`S2`) and `open_blockers` tied to this work/release, and run `python3 .agents/skills/project-memory/scripts/work_graph.py validate` (plus `work_graph.py analyze --compact` when specs/tasks exist); unresolved `S1`/`S2` bugs, blockers, doc-validator errors, or unsynced `x-sdlc-updates` delta targets block Ready unless waived. Run `work_graph.py coverage --compact`: any id in `must_uncovered` (no task traces it) or `must_untested` (no test names it) that belongs to this slice or release blocks Ready unless a human records why it is out of scope. Run `python3 .agents/skills/pack-doctor/scripts/doctor.py closeout` and list every remaining item in the report. If `work_graph.py validate` reports stale `docs/wiki/**` pages in `stale_sources` for a behavioral or `BR-*` change, auto-sync the affected capability page via `project-wiki` (or record a `project-memory` follow-up for emergency P0 hotfixes).
+   - **Single batched governance check (avoid redundant helper runs):** run `python3 .agents/skills/pack-doctor/scripts/doctor.py closeout --compact` (it already runs `work_graph.py validate`, `work_graph.py coverage`, memory, and wiki drift checks in one pass — only invoke `work_graph.py validate` / `work_graph.py analyze --compact` / `work_graph.py coverage --compact` separately if `doctor.py` is absent or to drill into a failure). Check `project-memory` for `open_severe_bugs` (`S1`/`S2`) and `open_blockers` tied to this work/release; unresolved `S1`/`S2` bugs, blockers, doc-validator errors, unsynced `x-sdlc-updates`, or slice/release IDs in `must_uncovered` / `must_untested` block Ready unless waived or recorded out of scope. If `stale_sources` flags a `docs/wiki/**` page for a behavioral or `BR-*` change, auto-sync it via `project-wiki` (or log a `project-memory` follow-up on emergency P0 hotfixes).
 4. Walk `engineering-bar` on the diff and run **Goal-Backward Verification**: confirm every declared `must_have` (`truths`, required `artifacts`, and `key_links` wiring in the import graph) is satisfied and no unfinished stubs (`NotImplementedError`, `TODO: implement`, placeholder throws) remain outside explicit `shortcut:` comments. If `onboard-codebase` is installed, run `scan_repo.py impact` on changed modules (or review `baseline-evaluation.md`) and flag any modified God Node, unexpected new cross-boundary import, or edit to a certified entity in `context/glossary.md` without matching spec/test coverage. For a major milestone or release candidate, also run a brief cold-eye check from the tracked `README.md` / CLI / UI as a first-time user to catch broken setup commands or onboarding blind spots.
 5. Acceptance: read the shaped slice, named task, and applicable Must requirements. Link each acceptance check to its evidence. Missing acceptance is unverified; use `n/a` only for an explicitly explained non-behavioral change. Verify required human approvals and waivers using the evidence convention in `context/decision-rights.md`. A label such as `accepted` is insufficient. For a release range, trace included changes to their review and acceptance evidence, using PR or merge records to map squash commits. Run checks on the actual candidate and refresh any approval the policy binds to that candidate. Release go/no-go follows this verification. If the diff changes after verification, rerun affected checks and obtain any affected approval again.
-6. Dispatch when the diff matches — load sibling `../NAME/SKILL.md`:
+6. Dispatch when the diff introduces genuine risk in that area — load sibling `../NAME/SKILL.md` (for a trivial low-risk edit such as a copy fix or minor non-boundary tweak, apply the matching `engineering-bar` section inline instead of loading extra skill files):
 
 | Diff signal | Run |
 | --- | --- |
-| Auth, input, uploads, HTML, URLs, secrets, PII | `security-pass` |
+| Auth/authz, untrusted input parsing, uploads, HTML/SQL/URLs, secrets, PII | `security-pass` |
 | Query/RPC in a loop, pagination, hot path, large import | `performance` guard |
-| Network, queue, job, webhook, retry, timeout, flag | `production-pass` |
+| Network I/O, queue, job, webhook, retry, timeout, feature flag | `production-pass` |
 | Schema, migration, protobuf, OpenAPI, event shape | `data-change` (check plan; do not start a new migration unless asked) |
-| UI components, routes, CSS, views, client state | `verify-ui` |
+| Interactive UI components, routes, layout/CSS, views, client state | `verify-ui` |
 
-Silent skips are **not ready**.
+Silent skips are **not ready**. If a matching sibling skill is not installed in the active preset (for example under `minimal`), never silently ignore the risk: follow `AGENTS.md` to offer widening the preset, or explicitly apply the matching `engineering-bar` checks, note the missing specialist skill under `Not checked / risks`, and require human confirmation before marking high-risk diffs Ready.
 
 ### Anti-rationalization guard
 
@@ -93,4 +91,4 @@ Silent skips are **not ready**.
 
 ## Done
 
-The verdict. Record it in project memory (`memory.py capture -` with `kind: review`, or `memory.py test` for the check runs) so `doctor.py closeout` and the next session can see it. Refresh `.agents/cache/command-center.html` via `command-center` (`dashboard.py build --compact`) when installed and writable so the Ready check and test evidence are visible in the dashboard. For local work, next is `commit` then `open-pr` if they asked. For a release candidate, pass the evidence to `release-train` for regression and human go/no-go.
+State the verdict clearly in plain English (for routine local checks in chat, give a crisp 4–6 line summary: verdict, exact checks run with pass/fail counts, any blocking items, and `Not checked / risks`; output the full structured `references/rtm-template.md` audit table for releases, PR/CI evidence files, Tier L, or when asked). Record the verdict in project memory (`memory.py capture -` with `kind: review`, or `memory.py test`) so `doctor.py closeout` sees it. Refresh `.agents/cache/command-center.html` via `command-center` only at release candidates or when the user asks for the dashboard. For local work, next is `commit` then `open-pr` if asked. For a release candidate, pass the evidence to `release-train` for regression and human go/no-go.

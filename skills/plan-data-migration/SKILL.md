@@ -1,9 +1,9 @@
 ---
 name: plan-data-migration
 description: >
-  Plan expand-then-contract data migration slices. Use when the user
-  asks for a migration plan, expand/contract, or dual-write plan. Do not expand and contract in the same change.
-  Do not run the migration.
+  Plan expand-then-contract data migration slices. Use when asked for a
+  migration or dual-write plan. Do not expand and contract together or run
+  the migration.
 license: MIT
 metadata:
   pack: ai-sdlc

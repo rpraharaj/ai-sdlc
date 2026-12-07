@@ -51,9 +51,22 @@ CODE_EXTS = {
     ".rs": "rust",
     ".java": "java",
     ".kt": "kotlin",
+    ".scala": "scala",
     ".cs": "csharp",
     ".rb": "ruby",
     ".php": "php",
+    ".swift": "swift",
+    ".dart": "dart",
+    ".c": "cpp",
+    ".h": "cpp",
+    ".cc": "cpp",
+    ".cpp": "cpp",
+    ".cxx": "cpp",
+    ".hpp": "cpp",
+    ".hh": "cpp",
+    ".ex": "elixir",
+    ".exs": "elixir",
+    ".tf": "terraform",
 }
 
 MANIFEST_FILES = {
@@ -70,8 +83,16 @@ MANIFEST_FILES = {
     "build.gradle.kts": "kotlin-gradle",
     "settings.gradle": "gradle-workspace",
     "settings.gradle.kts": "gradle-workspace",
+    "build.sbt": "scala-sbt",
     "Gemfile": "ruby",
     "composer.json": "php",
+    "Package.swift": "swift",
+    "pubspec.yaml": "dart-flutter",
+    "mix.exs": "elixir",
+    "CMakeLists.txt": "cpp-cmake",
+    "Chart.yaml": "helm",
+    "Pulumi.yaml": "pulumi",
+    "dbt_project.yml": "dbt",
     "Dockerfile": "container",
     "docker-compose.yml": "compose",
     "docker-compose.yaml": "compose",
@@ -215,10 +236,15 @@ JAVA_IMPORT_RE = re.compile(r"^\s*import\s+(?:static\s+)?([A-Za-z0-9_.]+);?", re
 CSHARP_USING_RE = re.compile(r"^\s*using\s+(?:static\s+)?([A-Za-z0-9_.]+);", re.M)
 RUBY_REQ_RE = re.compile(r"""^\s*require(?:_relative)?\s+['"]([^'"]+)['"]""", re.M)
 PHP_USE_RE = re.compile(r"^\s*use\s+([A-Za-z0-9_\\]+);", re.M)
+SWIFT_IMPORT_RE = re.compile(r"^\s*(?:@testable\s+)?import\s+(?:(?:class|struct|enum|protocol|func|typealias)\s+)?([A-Za-z0-9_.]+)", re.M)
+DART_IMPORT_RE = re.compile(r"""^\s*(?:import|export|part)\s+['"]([^'"]+)['"]""", re.M)
+CPP_INCLUDE_RE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
+ELIXIR_IMPORT_RE = re.compile(r"^\s*(?:alias|import|use|require)\s+([A-Z][A-Za-z0-9_.]+)", re.M)
+TF_MODULE_SOURCE_RE = re.compile(r'module\s+"[^"]+"\s*\{[^{}]*?source\s*=\s*"([^"]+)"', re.S)
 JSONC_COMMENT_RE = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 TRAILING_COMMA_RE = re.compile(r",\s*([}\]])")
 README_CMD_RE = re.compile(
-    r"(?:`|^ {0,3})(?:(?:\$\s*)?((?:npm|pnpm|yarn|bun|pytest|python3?|go\s+(?:test|build|run|vet)|cargo\s+(?:test|build|check|clippy|run)|make\s+[a-z0-9_-]+|mvn|gradle|\./gradlew|uv|poetry)\b[^\n`;&|]{0,80}))",
+    r"(?:`|^ {0,3})(?:(?:\$\s*)?((?:npm|pnpm|yarn|bun|pytest|python3?|go\s+(?:test|build|run|vet)|cargo\s+(?:test|build|check|clippy|run)|make\s+[a-z0-9_-]+|mvn|gradle|\./gradlew|uv|poetry|swift\s+(?:test|build|run)|flutter\s+(?:test|build|analyze)|dart\s+(?:test|analyze)|mix\s+(?:test|compile)|sbt\s+(?:test|compile)|ctest|terraform\s+(?:plan|validate|test)|dbt\s+(?:test|run))\b[^\n`;&|]{0,80}))",
     re.M,
 )
 CI_RUN_RE = re.compile(r"^\s*-?\s*run:\s*['\"]?([^\n#'\"]+)['\"]?", re.M)
@@ -255,6 +281,38 @@ RUBY_PHP_SYMBOL_RE = re.compile(
     r"^[ \t]*(?:(?:public|protected|private|static|abstract|final)\s+)*"
     r"(?:(?P<kind>class|module|interface|trait)\s+(?P<name>[A-Za-z_][A-Za-z0-9_:\\]*)"
     r"|(?:def|function)\s+(?P<fname>[A-Za-z_][A-Za-z0-9_.?!]*)\s*(?P<fargs>\([^)]*\))?)",
+    re.M,
+)
+SWIFT_SYMBOL_RE = re.compile(
+    r"^[ \t]*(?:(?:public|internal|private|fileprivate|open|final|static|class|override|nonisolated)\s+)*"
+    r"(?:(?P<kind>class|struct|enum|protocol|actor)\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)"
+    r"|func\s+(?P<fname>[A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>]*>)?\s*(?P<fargs>\([^)]*\)))",
+    re.M,
+)
+DART_SYMBOL_RE = re.compile(
+    r"^[ \t]*(?:(?:abstract|sealed|base|interface|final|mixin)\s+)*"
+    r"(?:(?P<kind>class|mixin|enum|extension|typedef)\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)"
+    r"|(?:Future<[^>]+>|Stream<[^>]+>|void|[A-Z][A-Za-z0-9_<>?]*)\s+(?P<fname>[a-z_][A-Za-z0-9_]*)\s*(?P<fargs>\([^)]*\))\s*(?:async\s*)?(?:\{|=>))",
+    re.M,
+)
+CPP_SYMBOL_RE = re.compile(
+    r"^[ \t]*(?:(?P<kind>class|struct|namespace|enum)\s+(?:class\s+)?(?P<name>[A-Za-z_][A-Za-z0-9_:]*)\s*(?:\{|:)"
+    r"|(?:[A-Za-z_][A-Za-z0-9_:<>*&\s]+?)\s+(?P<fname>[A-Za-z_][A-Za-z0-9_:~]*)\s*(?P<fargs>\([^;{}]*\))\s*(?:const\s*)?(?:noexcept\s*)?\{)",
+    re.M,
+)
+ELIXIR_SYMBOL_RE = re.compile(
+    r"^[ \t]*(?:(?P<kind>defmodule|defprotocol|defstruct)\s+(?P<name>[A-Za-z0-9_.]+)"
+    r"|(?P<fkind>def|defp|defmacro)\s+(?P<fname>[a-z_][A-Za-z0-9_?!]*)(?P<fargs>\([^)]*\))?)",
+    re.M,
+)
+SCALA_SYMBOL_RE = re.compile(
+    r"^[ \t]*(?:(?:sealed|abstract|final|case|private|protected|implicit|override)\s+)*"
+    r"(?:(?P<kind>class|trait|object|enum)\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)"
+    r"|def\s+(?P<fname>[A-Za-z_][A-Za-z0-9_]*)\s*(?:\[[^\]]*\])?\s*(?P<fargs>\([^)]*\))?)",
+    re.M,
+)
+TF_SYMBOL_RE = re.compile(
+    r'^(?P<kind>resource|data|module|variable|output)\s+"(?P<n1>[^"]+)"(?:\s+"(?P<n2>[^"]+)")?',
     re.M,
 )
 
@@ -688,6 +746,110 @@ def extract_symbols(text: str, lang: str, limit: int = 60) -> list[dict]:
                     "sig": _trim_sig(f"def {m.group('fname')}{args}"),
                     "line": line_of(m.start()),
                 })
+    elif lang == "swift":
+        for m in SWIFT_SYMBOL_RE.finditer(text):
+            if len(symbols) >= limit:
+                break
+            if m.group("kind"):
+                symbols.append({
+                    "kind": "class" if m.group("kind") in {"class", "struct", "actor"} else "type",
+                    "name": m.group("name"),
+                    "sig": _trim_sig(f"{m.group('kind')} {m.group('name')}"),
+                    "line": line_of(m.start()),
+                })
+            else:
+                symbols.append({
+                    "kind": "func",
+                    "name": m.group("fname"),
+                    "sig": _trim_sig(f"func {m.group('fname')}{m.group('fargs')}"),
+                    "line": line_of(m.start()),
+                })
+    elif lang == "dart":
+        for m in DART_SYMBOL_RE.finditer(text):
+            if len(symbols) >= limit:
+                break
+            if m.group("kind"):
+                symbols.append({
+                    "kind": "class" if m.group("kind") in {"class", "mixin"} else "type",
+                    "name": m.group("name"),
+                    "sig": _trim_sig(f"{m.group('kind')} {m.group('name')}"),
+                    "line": line_of(m.start()),
+                })
+            else:
+                symbols.append({
+                    "kind": "func",
+                    "name": m.group("fname"),
+                    "sig": _trim_sig(f"{m.group('fname')}{m.group('fargs')}"),
+                    "line": line_of(m.start()),
+                })
+    elif lang == "cpp":
+        for m in CPP_SYMBOL_RE.finditer(text):
+            if len(symbols) >= limit:
+                break
+            if m.group("kind"):
+                symbols.append({
+                    "kind": "class" if m.group("kind") in {"class", "struct"} else "type",
+                    "name": m.group("name"),
+                    "sig": _trim_sig(f"{m.group('kind')} {m.group('name')}"),
+                    "line": line_of(m.start()),
+                })
+            elif m.group("fname") not in {"if", "for", "while", "switch", "catch"}:
+                symbols.append({
+                    "kind": "func",
+                    "name": m.group("fname"),
+                    "sig": _trim_sig(f"{m.group('fname')}{m.group('fargs')}"),
+                    "line": line_of(m.start()),
+                })
+    elif lang == "elixir":
+        for m in ELIXIR_SYMBOL_RE.finditer(text):
+            if len(symbols) >= limit:
+                break
+            if m.group("kind"):
+                symbols.append({
+                    "kind": "class",
+                    "name": m.group("name"),
+                    "sig": _trim_sig(f"{m.group('kind')} {m.group('name')}"),
+                    "line": line_of(m.start()),
+                })
+            else:
+                args = m.group("fargs") or ""
+                symbols.append({
+                    "kind": "func",
+                    "name": m.group("fname"),
+                    "sig": _trim_sig(f"{m.group('fkind')} {m.group('fname')}{args}"),
+                    "line": line_of(m.start()),
+                })
+    elif lang == "scala":
+        for m in SCALA_SYMBOL_RE.finditer(text):
+            if len(symbols) >= limit:
+                break
+            if m.group("kind"):
+                symbols.append({
+                    "kind": "class" if m.group("kind") in {"class", "object"} else "type",
+                    "name": m.group("name"),
+                    "sig": _trim_sig(f"{m.group('kind')} {m.group('name')}"),
+                    "line": line_of(m.start()),
+                })
+            else:
+                args = m.group("fargs") or ""
+                symbols.append({
+                    "kind": "func",
+                    "name": m.group("fname"),
+                    "sig": _trim_sig(f"def {m.group('fname')}{args}"),
+                    "line": line_of(m.start()),
+                })
+    elif lang == "terraform":
+        for m in TF_SYMBOL_RE.finditer(text):
+            if len(symbols) >= limit:
+                break
+            n2 = f".{m.group('n2')}" if m.group("n2") else ""
+            name = f"{m.group('n1')}{n2}"
+            symbols.append({
+                "kind": m.group("kind"),
+                "name": name,
+                "sig": _trim_sig(f"{m.group('kind')} {name}"),
+                "line": line_of(m.start()),
+            })
     return symbols
 
 
@@ -747,6 +909,28 @@ def extract_regex_imports(text: str, lang: str, rel: str) -> list[tuple[str, str
     elif lang == "php":
         for match in PHP_USE_RE.finditer(text):
             out.append((match.group(1).replace("\\", "/"), "EXTRACTED"))
+    elif lang == "scala":
+        for match in JAVA_IMPORT_RE.finditer(text):
+            out.append((match.group(1), "EXTRACTED"))
+    elif lang == "swift":
+        for match in SWIFT_IMPORT_RE.finditer(text):
+            out.append((match.group(1), "EXTRACTED"))
+    elif lang == "dart":
+        for match in DART_IMPORT_RE.finditer(text):
+            raw = match.group(1)
+            if not raw.startswith("dart:"):
+                out.append((raw, "EXTRACTED"))
+    elif lang == "cpp":
+        for match in CPP_INCLUDE_RE.finditer(text):
+            out.append((match.group(1), "EXTRACTED"))
+    elif lang == "elixir":
+        for match in ELIXIR_IMPORT_RE.finditer(text):
+            out.append((match.group(1), "EXTRACTED"))
+    elif lang == "terraform":
+        for match in TF_MODULE_SOURCE_RE.finditer(text):
+            src = match.group(1)
+            if src.startswith(("./", "../")):
+                out.append((src, "EXTRACTED"))
     return out
 
 
@@ -1060,14 +1244,18 @@ def build_module_lookup(code_rels: list[str]) -> tuple[dict[str, str], dict[str,
         exact[no_ext] = rel
         dotted = no_ext.replace("/", ".")
         exact[dotted] = rel
-        if p.stem in {"__init__", "index", "mod"}:
+        if p.stem in {"__init__", "index", "mod"} or (p.suffix == ".tf" and p.stem == "main"):
             parent_posix = p.parent.as_posix()
             if parent_posix != ".":
                 exact[parent_posix] = rel
                 exact[parent_posix.replace("/", ".")] = rel
         parts = p.parts
-        # Strip leading src/ or lib/ or Maven/Gradle src/main/{kotlin,java} prefixes
-        for marker in (("src", "main", "kotlin"), ("src", "main", "java"), ("src", "test", "kotlin"), ("src", "test", "java")):
+        # Strip leading src/ or lib/ or Maven/Gradle/SBT/Swift prefixes
+        for marker in (
+            ("src", "main", "kotlin"), ("src", "main", "java"), ("src", "main", "scala"),
+            ("src", "test", "kotlin"), ("src", "test", "java"), ("src", "test", "scala"),
+            ("Sources",), ("include",),
+        ):
             for idx in range(len(parts) - len(marker)):
                 if parts[idx:idx + len(marker)] == marker and idx + len(marker) < len(parts):
                     trimmed = PurePosixPath(*parts[idx + len(marker):]).with_suffix("").as_posix()
@@ -1110,7 +1298,15 @@ def resolve_import(source_rel: str, raw: str, lang: str, exact: dict[str, str],
                         return exact[mapped], "EXTRACTED"
                     if stripped in exact:
                         return exact[stripped], "EXTRACTED"
-    if lang in {"javascript", "typescript"} and raw.startswith("."):
+    if lang == "dart" and raw.startswith("package:"):
+        after_pkg = raw[len("package:"):].split("/", 1)
+        if len(after_pkg) == 2:
+            for cand in (after_pkg[1], f"lib/{after_pkg[1]}", re.sub(r"\.dart$", "", after_pkg[1])):
+                if cand in exact:
+                    return exact[cand], "EXTRACTED"
+    if (lang in {"javascript", "typescript", "dart", "cpp", "terraform"} and raw.startswith(".")) or (
+        lang in {"dart", "cpp"} and "/" in raw and not raw.startswith("package:")
+    ):
         parts: list[str] = list(src_parent.parts) if src_parent.as_posix() != "." else []
         for seg in raw.split("/"):
             if seg in {"", "."}:
@@ -1123,10 +1319,17 @@ def resolve_import(source_rel: str, raw: str, lang: str, exact: dict[str, str],
         candidate = "/".join(parts)
         if candidate in exact:
             return exact[candidate], "EXTRACTED"
-        stripped = re.sub(r"\.(?:js|mjs|cjs|ts|tsx|jsx)$", "", candidate)
+        stripped = re.sub(r"\.(?:js|mjs|cjs|ts|tsx|jsx|dart)$", "", candidate)
         if stripped in exact:
             return exact[stripped], "EXTRACTED"
-        return None, "EXTRACTED"
+        if lang in {"javascript", "typescript", "terraform"}:
+            return None, "EXTRACTED"
+    if lang == "elixir" and "." in raw:
+        snake_segs = [re.sub(r"(?<!^)([A-Z])", r"_\1", seg).lower() for seg in raw.split(".")]
+        for start in range(len(snake_segs)):
+            cand = "/".join(snake_segs[start:])
+            if cand in exact:
+                return exact[cand], "EXTRACTED"
     if raw in exact:
         return exact[raw], "EXTRACTED"
     slash = raw.replace(".", "/").replace("::", "/")

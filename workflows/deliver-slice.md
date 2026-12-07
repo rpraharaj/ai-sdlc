@@ -6,6 +6,8 @@ Take one shaped slice to merge-ready.
 
 A task or shaped slice is already clear enough to code.
 
+> **Quick Change fast-path:** for a clear, low-risk edit (`<= 3 files`, touching none of auth/authz, DB schemas/migrations, public API/event contracts, billing/money, secrets/crypto, new deps, or shared God Nodes), run `implement-change` directly with focused + repo checks and secret scan — skip steps 1, 2, 7, and 10. For Standard Slices (Tier S/M), do **1 preflight** (Step 3) and **1 batched closeout** (Step 9 already runs `doctor.py closeout`; Step 10 runs only if Step 9 left closeout items open).
+
 ## When not to use
 
 Why or how is still open — `shape-initiative` or `design-initiative`. Do not start here from a slogan.
@@ -48,10 +50,10 @@ Why or how is still open — `shape-initiative` or `design-initiative`. Do not s
    Agent profile: `verifier`
    Note: run `acceptance_guard.py pending-summary`, `work_graph.py coverage` (with `--strict` / `--junit` when configured), and triage any gap as `fix now`, `defer`, `withdraw`, or `accept`
    Stop if: any required check is failed, unknown, or not run without an authorized revision-bound waiver; rerun affected checks and approvals after edits
-10. Skill: `pack-doctor` (slice close-out: `doctor.py closeout [--strict]`)
+10. Skill: `pack-doctor` (final slice close-out: `doctor.py closeout [--strict]` — skip re-running if Step 9 already printed `clean` with zero subsequent edits)
     Agent profile: `verifier`
-    Note: in Tier L (`context/definition-of-done.md`) closeout runs strict and blocks on PRD acceptance and coverage-checklist gaps; refresh `work_graph.py index --doc docs/index.md`. Mark finished tasks with `work_graph.py mark <TASK-ID> --status done --evidence "<sha>: <check output>"` (verifying cited Git SHAs), capture a project-memory `checkpoint` and `implementation` record, sync `project-wiki` capability status, and update any `type: evaluation` run log; repeat until `closeout` prints `clean`
-    Stop if: `closeout` still lists items and no human recorded why they stay open
+    Note: in Tier L (`context/definition-of-done.md`) closeout runs strict and blocks on PRD acceptance and coverage-checklist gaps; refresh `work_graph.py index --doc docs/index.md`. In Tier S, pure documentation/memory nudges report as notes while engineering gates still block. Mark finished tasks with `work_graph.py mark <TASK-ID> --status done --evidence "<sha>: <check output>"`, capture a concise `project-memory` checkpoint, sync `project-wiki` when behavior changed, and re-run only if items remained open
+    Stop if: `closeout` still lists blocking items and no human recorded why they stay open
 
 ## Failure
 

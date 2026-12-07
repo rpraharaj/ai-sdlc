@@ -2,9 +2,8 @@
 name: charter-exploratory
 description: >
   Write time-boxed exploratory test charters from named risks. Use when
-  the user asks for exploratory testing, charters, or session-based test
-  management. Do not invent risks. Do not
-  declare pass without a charter log.
+  asked for exploratory testing, charters, or session-based QA. Do not
+  invent risks.
 license: MIT
 metadata:
   pack: ai-sdlc
