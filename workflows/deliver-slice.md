@@ -26,6 +26,7 @@ Why or how is still open — `shape-initiative` or `design-initiative`. Do not s
 1. Skill: `shape-work` if the task is still loose (verify Definition of Ready in `context/definition-of-done.md` and confirm no blocking open `D-*` decisions)
    Agent profile: `planner`
    Stop if: acceptance checks cannot be written or blocking `D-*` decisions remain open
+   Note: record each open choice as a proposed project-memory `decision` with `topic: D-<AREA>-N`; accepting it (with approval evidence as `source`) unblocks the task
 2. Skill: `create-mockup` if the slice adds a new screen or UI element and the owner wants an HTML mockup or variant preview first
    Agent profile: `planner`
 3. Skill: `implement-change`
@@ -33,7 +34,7 @@ Why or how is still open — `shape-initiative` or `design-initiative`. Do not s
    Note: use a normal branch and start from `work_graph.py packet <TASK-ID> --compact` to avoid context rot (opt-in Git worktree only when running concurrent parallel workers)
 4. Skill: `write-tests`
    Agent profile: `implementer`
-   Note: capture RED-before-GREEN failure proof for new behavior or bug fixes; name each test after the R-/SC- id it proves
+   Note: capture RED-before-GREEN failure proof for new behavior or bug fixes; name each test after the R-/SC- id it proves. Capture each bug found as an `issue` against `task:<TASK-ID>` with `severity`, `repro`, `expected`, and `actual`; record the author's `fix` as `fixed`, and the independent check as `verified` (it inherits the commit and test)
 5. Skill: `verify-ui` if the slice touches UI
    Agent profile: `implementer`
 6. Skill: `a11y-pass` if the slice adds or changes interactive UI
@@ -49,7 +50,7 @@ Why or how is still open — `shape-initiative` or `design-initiative`. Do not s
    Stop if: any required check is failed, unknown, or not run without an authorized revision-bound waiver; rerun affected checks and approvals after edits
 10. Skill: `pack-doctor` (slice close-out: `doctor.py closeout [--strict]`)
     Agent profile: `verifier`
-    Note: mark finished tasks with `work_graph.py mark <TASK-ID> --status done --evidence "<sha>: <check output>"` (verifying cited Git SHAs), capture a project-memory `checkpoint` and `implementation` record, sync `project-wiki` capability status, and update any `type: evaluation` run log; repeat until `closeout` prints `clean`
+    Note: in Tier L (`context/definition-of-done.md`) closeout runs strict and blocks on PRD acceptance and coverage-checklist gaps; refresh `work_graph.py index --doc docs/index.md`. Mark finished tasks with `work_graph.py mark <TASK-ID> --status done --evidence "<sha>: <check output>"` (verifying cited Git SHAs), capture a project-memory `checkpoint` and `implementation` record, sync `project-wiki` capability status, and update any `type: evaluation` run log; repeat until `closeout` prints `clean`
     Stop if: `closeout` still lists items and no human recorded why they stay open
 
 ## Failure

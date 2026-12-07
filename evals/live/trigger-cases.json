@@ -174,5 +174,21 @@
     "expected_skill": "security-pass",
     "acceptable_alternatives": [],
     "forbidden_skills": ["write-prd", "start-project"]
+  },
+  {
+    "id": "trigger-log-bug",
+    "preset": "starter",
+    "prompt": "QA found that saving a register for an empty class returns a 500 instead of 201. Log this bug with the repro so we can fix it.",
+    "expected_skill": "debug",
+    "acceptable_alternatives": ["triage-defect", "project-memory"],
+    "forbidden_skills": ["write-prd", "cut-release"]
+  },
+  {
+    "id": "trigger-recall-decision",
+    "preset": "starter",
+    "prompt": "What did we decide about the CSV export library, and why?",
+    "expected_skill": "project-memory",
+    "acceptable_alternatives": ["record-decision"],
+    "forbidden_skills": ["implement-change", "write-prd"]
   }
 ]

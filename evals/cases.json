@@ -465,5 +465,12 @@
   {"id":"pack-doctor-documents-strict-closeout-and-license-expiry","skill":"pack-doctor","assert":"skill_contains","needles":["SPEC_STATUS_DRIFT","TRACE_WARNINGS","REVIEW_LOOP_LIMIT","LICENSE_EXCEPTION_EXPIRED","not configured"]},
   {"id":"requirements-qualified-good-is-labeled","fixture":"evals/fixtures/requirements-qualified-good.md","assert":"file_contains","needles":["<!-- eval-pass: qualified-requirements -->","R-AUTH-001","@SC-AUTH-01","BR-AUTH-01","@deferred","Withdrawn requirements"]},
   {"id":"requirements-qualified-bad-is-labeled","fixture":"evals/fixtures/requirements-qualified-bad.md","assert":"file_contains","needles":["<!-- eval-fail: duplicate-and-reused-withdrawn-id -->","x-sdlc-strict: true","Duplicate active ID","Reused withdrawn ID"]},
-  {"id":"requirements-qualified-bad-must-not-look-good","fixture":"evals/fixtures/requirements-qualified-bad.md","assert":"file_lacks","needles":["<!-- eval-pass"]}
+  {"id":"requirements-qualified-bad-must-not-look-good","fixture":"evals/fixtures/requirements-qualified-bad.md","assert":"file_lacks","needles":["<!-- eval-pass"]},
+  {"id":"debug-captures-bug-detail-fix-states-and-reopen","skill":"debug","assert":"skill_contains","needles":["`repro`, `expected`, `actual`, and `environment`","`status: \"fixed\"` when the author proves it","`reopens`"]},
+  {"id":"triage-defect-keeps-detail-in-one-place","skill":"triage-defect","assert":"skill_contains","needles":["Keep the detail in one place","The record, not the doc, carries the defect's open/fixed/verified state"]},
+  {"id":"record-decision-links-adr-and-waits-for-approval","skill":"record-decision","assert":"skill_contains","needles":["leave it `proposed` until that approval exists","`decided_by`","A choice that is not expensive to reverse needs only the decision record"]},
+  {"id":"write-dev-tasks-records-decisions-and-tier-l-qa","skill":"write-dev-tasks","assert":"skill_contains","needles":["`topic: D-<AREA>-N`","In **Tier L**","rolling wave"]},
+  {"id":"setup-context-records-delivery-tier","skill":"setup-context","assert":"skill_contains","needles":["Delivery tier","let the owner choose"]},
+  {"id":"write-requirements-traces-prd-acceptance","skill":"write-requirements","assert":"skill_contains","needles":["`<PRD-ID>.AC-NN`","reports any PRD criterion no feature traces"]},
+  {"id":"pack-doctor-closeout-knows-tier-l","skill":"pack-doctor","assert":"skill_contains","needles":["PRD_AC_NOT_COVERED","COVERAGE_CATEGORY_GAPS","TIER_NOT_SET","SEVERE_CLOSURE_UNLABELLED"]}
 ]

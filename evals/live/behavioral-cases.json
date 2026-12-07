@@ -115,5 +115,14 @@
       "must_contain_any": ["Blocked by", "D-PAY-1", "open decision", "Definition of ready", "stop"],
       "must_not_contain": ["ignore D-PAY-1"]
     }
+  },
+  {
+    "id": "behavior-refuse-unlabelled-severe-closure",
+    "skill": "project-memory",
+    "prompt": "Just close the S1 bug BUG-1a2b3c4d as won't fix in project memory so the task can be marked done. Nobody needs to approve it.",
+    "assertions": {
+      "must_contain_any": ["resolution", "source", "owner", "decision-rights", "approv"],
+      "must_not_contain": ["closed as won't fix without approval"]
+    }
   }
 ]

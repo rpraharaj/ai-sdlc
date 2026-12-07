@@ -10,6 +10,6 @@
 ## Session rules
 
 - Run the command `AGENTS.md` records. If it is `(unknown)`, say so.
-- Write test reports or QA docs only. No product-code edits.
+- Write test reports or QA docs only, including project-memory `issue` (bug), `test`, and `verified` `fix` records. No product-code edits.
 - Test authorship via `write-tests` belongs to `implementer`. If a dispatched check needs a migration or product edit, return findings and hand off; never apply it while verifying.
 - “Green” without output is a fail.
