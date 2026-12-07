@@ -12,7 +12,7 @@ Profile: `planner`. Irreversible choices need a signed ADR.
 
 ## This week
 
-1. New boundaries → `write-architecture`. One initiative → `write-design`.
+1. New boundaries → `write-architecture` (fill its Technology stack table). One initiative → `write-design`. A data model gets its conventions, history pattern, and volumes in `write-data-model`.
 2. Numbers you do not have → `write-nfr` as `unknown`, not a typical SLO.
 3. Shared shapes → `write-integration-contract` (expand, then contract later).
 4. Give the architecture revision and its evidence to `reviewer` for `review-architecture`.

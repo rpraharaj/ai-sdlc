@@ -10,7 +10,7 @@ python3 scripts/check-evals.py
 
 ## What is automated
 
-- **Static eval cases (`evals/cases.json`, 68 cases):**
+- **Static eval cases (`evals/cases.json`, 75 cases):**
   - Skill bodies keep required refusal and guardrail instructions (`stop`, next skill, `unknown`, loop limits, `acceptance_guard.py`, Journey Gap Triage, Two-Stage review, RED-before-GREEN proof, Anti-rationalization guards, `pack-doctor` tier boundaries, agent-owned `context/resources.yaml` capture, `project-wiki`, `command-center`, `create-mockup`, and onboarding/context/CI-CD checks for `onboard-codebase`, `setup-context`, and `setup-ci-cd`).
   - “Good” fixtures keep the headings a stranger would need.
   - “Bad” fixtures keep their `eval-fail` markers so we do not accidentally clean them into passing docs.
@@ -25,7 +25,7 @@ python3 scripts/check-evals.py
 
 ## Opt-in live behavioral & skill-trigger benchmark harness
 
-For live model benchmarking (never invoked by offline CI `scripts/check-pack.py`), run `scripts/run-live-evals.py` against `evals/live/trigger-cases.json` (22 natural-language skill-routing cases) and `evals/live/behavioral-cases.json` (13 refusal/adherence cases):
+For live model benchmarking (never invoked by offline CI `scripts/check-pack.py`), run `scripts/run-live-evals.py` against `evals/live/trigger-cases.json` (24 natural-language skill-routing cases) and `evals/live/behavioral-cases.json` (14 refusal/adherence cases):
 
 ```sh
 # Offline schema validation + lexical trigger baseline + zero-CDN HTML report

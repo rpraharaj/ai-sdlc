@@ -15,7 +15,7 @@ Profile: `verifier`; use `implementer` for `write-tests` authorship, then return
 1. `write-test-strategy` before a pile of cases. Will-not-automate is required.
 2. `write-test-plan` traces to requirement or defect ids.
 3. `plan-uat` with the BA. You do not invent the signer.
-4. `triage-defect` names blast radius and likely layer — not blame.
+4. `triage-defect` names blast radius and likely layer — not blame. Log each defect as a project-memory bug against its task (severity, repro, expected, actual); verify fixes with a `verified` fix record and reopen with `reopens` if it comes back.
 5. `build-regression-pack` for the release train.
 
 Pass without output is a fail.

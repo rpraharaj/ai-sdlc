@@ -14,7 +14,7 @@ Start the skill that matches the next artifact. Do not ask the model for a secon
 
 ## This week
 
-1. `update-raid` from evidence (ticket, git, named artifact).
+1. `update-raid` from evidence (ticket, git, named artifact). Cite engineering risks, blockers, and doc gaps from project memory by handle (`ISS-1a2b3c4d`) instead of copying them.
 2. `write-status` — leave RAG for you.
 3. `assess-change` before any date or scope move.
 4. `draft-steerco` only from status + RAID + change files. No new facts.

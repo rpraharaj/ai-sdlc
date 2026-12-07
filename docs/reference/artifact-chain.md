@@ -76,7 +76,7 @@ Default paths in a **consuming** repo. If that repo already has a home (`docs/pr
 | Test strategy | `docs/qa/strategy-<slug>.md` | `write-test-strategy` | test plan, UAT |
 | Test plan | `docs/qa/plan-<slug>.md` | `write-test-plan` | write-tests, UAT |
 | Exploratory charters | `docs/qa/charter-<slug>.md` | `charter-exploratory` | `triage-defect` |
-| Defect triage | `docs/qa/defect-<id>.md` | `triage-defect` | `debug` |
+| Defect triage | `docs/qa/defect-<id>.md` when blast-radius analysis is needed; otherwise the project-memory `issue` record (repro, expected, actual) is the defect's only home | `triage-defect` | `debug` |
 | A11y pass | `docs/qa/a11y-<slug>.md` | `a11y-pass` | `ready-to-merge` |
 | Regression pack | `docs/qa/regression-<slug>.md` | `build-regression-pack` | release |
 | UAT pack | `docs/qa/uat-<slug>.md` | `plan-uat` | BA, QA, PM |
