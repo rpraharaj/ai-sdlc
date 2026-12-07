@@ -1,10 +1,9 @@
 ---
 name: project-memory
 description: >
-  Capture and recall project answers, decisions, build checkpoints, bugs,
-  issues, artifacts, changes, and revision-bound test evidence. Use at session
-  start to resume or catch up, when asked for build/decision/bug/issue logs,
-  before and after substantive project work, and on handoff or review.
+  Capture and recall project decisions (what we decided and why), build
+  checkpoints, bugs, issues, and test evidence. Use to resume, catch up,
+  recall decisions, or view build/bug logs.
 license: MIT
 metadata:
   pack: ai-sdlc

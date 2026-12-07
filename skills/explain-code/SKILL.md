@@ -1,10 +1,9 @@
 ---
 name: explain-code
 description: >
-  Teach a feature or path from the code that exists — entry points,
-  data flow, and what to change. Use when the user asks how X works,
-  explain this, walk me through, or is onboarding onto a feature. Do
-  not implement. Do not invent architecture the tree does not have.
+  Explain a feature or path from existing code — entry points, data flow,
+  and what to change. Use when asked how code works or to walk through a
+  feature. Do not edit code.
 license: MIT
 metadata:
   pack: ai-sdlc

@@ -1501,8 +1501,12 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
         behind = _commits_since(root, latest or None)
         if behind is not None and behind >= window:
             since = f"since the last project-memory record ({latest[:16]})" if latest else "and project memory has no records"
-            item("MEMORY_STALE", f"{behind} commit(s) {since}.",
-                 "Capture a `checkpoint` (status + next_step + evidence) and an `implementation` record for the finished work with `memory.py capture -`.")
+            mem_summary = f"{behind} commit(s) {since}."
+            if tier == "S" and not strict:
+                notes.append({"id": "MEMORY_STALE", "summary": f"{mem_summary} (Tier S note — capture a concise checkpoint when convenient.)"})
+            else:
+                item("MEMORY_STALE", mem_summary,
+                     "Capture a `checkpoint` (status + next_step + evidence) and an `implementation` record for the finished work with `memory.py capture -`.")
         verified_recent = False
         recent = run_git(root, "rev-list", f"-n{max(window, 1)}", "HEAD")
         recent_heads = set(recent.stdout.split()) if recent is not None and recent.returncode == 0 else set()
@@ -1546,8 +1550,12 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
     if wiki_index.is_file() and done:
         text = wiki_index.read_text(encoding="utf-8", errors="ignore")
         if WIKI_PLANNED_RE.search(text) and not WIKI_LIVE_RE.search(text):
-            item("WIKI_NOT_SYNCED", f"{len(done)} task(s) are done but every capability in `docs/wiki/capabilities/_index.md` is still `Planned`.",
-                 "Run `project-wiki` to flip shipped capabilities to `Live` (or `Beta / Flagged`) and write their capability pages.")
+            wiki_summary = f"{len(done)} task(s) are done but every capability in `docs/wiki/capabilities/_index.md` is still `Planned`."
+            if tier == "S" and not strict:
+                notes.append({"id": "WIKI_NOT_SYNCED", "summary": f"{wiki_summary} (Tier S note — run `project-wiki` when user-facing behavior is ready to document.)"})
+            else:
+                item("WIKI_NOT_SYNCED", wiki_summary,
+                     "Run `project-wiki` to flip shipped capabilities to `Live` (or `Beta / Flagged`) and write their capability pages.")
 
     findings: list[dict[str, str]] = []
     check_agents_and_toolchain(root, findings, [])

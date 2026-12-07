@@ -1,10 +1,9 @@
 ---
 name: explore-codebase
 description: >
-  Map an unfamiliar repository — stack, install/run/test/lint commands,
-  layout, entry points, and conventions. Report a map and proposed AGENTS.md updates from
-  evidence without writing files. Use when starting in a new repo, onboarding, or before
-  changing code you have not read. Do not invent commands.
+  Map an unfamiliar repo read-only — stack, commands, layout, entry points,
+  and conventions. Use when starting in a new repo or before changing unread
+  code. Do not invent commands.
 license: MIT
 metadata:
   pack: ai-sdlc

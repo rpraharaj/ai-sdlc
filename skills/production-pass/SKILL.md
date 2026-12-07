@@ -1,10 +1,9 @@
 ---
 name: production-pass
 description: >
-  Check whether this change is safe to run in production — timeouts,
-  retries and idempotency, visibility, rollback, and compatibility.
-  Use when the change adds I/O, jobs, queues, webhooks, flags, or
-  public contracts, or when ready-to-merge dispatches it.
+  Check production readiness of a diff — timeouts, retries, idempotency,
+  observability, rollback, and compatibility. Use for I/O, jobs, queues,
+  webhooks, flags, or when ready-to-merge dispatches it.
 license: MIT
 metadata:
   pack: ai-sdlc

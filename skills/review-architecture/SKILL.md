@@ -1,10 +1,9 @@
 ---
 name: review-architecture
 description: >
-  Adversarially review an architecture document; fail closed without
-  evidence. Use when the user asks to review architecture or challenge a
-  system shape. Do not edit the architecture
-  file. Do not implement.
+  Adversarially review an architecture document and fail closed without
+  evidence. Use when asked to review or challenge an architecture. Do not
+  edit files or implement.
 license: MIT
 metadata:
   pack: ai-sdlc

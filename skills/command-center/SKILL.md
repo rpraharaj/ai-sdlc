@@ -1,13 +1,10 @@
 ---
 name: command-center
 description: >
-  Generate and open an interactive Software Factory Command Center dashboard
-  (.agents/cache/command-center.html) visualizing SDLC stage progress, tasks,
-  requirement coverage, build logs, open bugs/issues/questions, decisions,
-  lessons, codebase topology, stack boundaries, and formatted project documents.
-  Use when the user asks for a visual dashboard, command center, project
-  overview UI, or wants to see what is happening in the repository without
-  reading raw Markdown files.
+  Generate and open the interactive Command Center dashboard
+  (.agents/cache/command-center.html) visualizing SDLC stages, tasks, bugs,
+  decisions, and codebase map. Use when asked for a visual dashboard or
+  command center.
 license: MIT
 metadata:
   pack: ai-sdlc
@@ -44,7 +41,7 @@ Generate a self-contained, offline-ready HTML dashboard that fuses live Git hist
 
    | User intent / trigger | Exact command to run | Agent behavior |
    | --- | --- | --- |
-   | Automatic Day-1 refresh (`setup-context`, `onboard-codebase`) or post-milestone (`write-dev-tasks`, `ready-to-merge`, `cut-release`) | `python3 .agents/skills/command-center/scripts/dashboard.py build --compact` | Run silently (<1s) and include the clickable `.agents/cache/command-center.html` path in your summary. |
+   | Onboard/setup or major release milestone (`setup-context`, `onboard-codebase`, `cut-release`) — skip on routine slices unless asked | `python3 .agents/skills/command-center/scripts/dashboard.py build --compact` | Run silently (<1s); mention `.agents/cache/command-center.html` briefly only when relevant or requested. |
    | User says *"open my dashboard"* / *"show command center"* | `python3 .agents/skills/command-center/scripts/dashboard.py build --open` | Generate and launch in local browser (or provide the clickable file path / browser preview if headless). |
    | User wants a live-refresh second-monitor view (*"keep it live"*, *"live dashboard"*) | `python3 .agents/skills/command-center/scripts/dashboard.py serve --port 0 --open` | Start as a **background/daemon** process (`127.0.0.1` loopback only), report the emitted `http://127.0.0.1:<port>/` URL, and tell the user how to stop it. |
    | User wants a shareable executive/stakeholder snapshot | `python3 .agents/skills/command-center/scripts/dashboard.py build --no-docs --output <path>` | Omit internal Markdown bodies, redact any secrets, and never overwrite tracked source files. |

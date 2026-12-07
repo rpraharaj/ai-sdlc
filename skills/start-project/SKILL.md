@@ -1,10 +1,9 @@
 ---
 name: start-project
 description: >
-  Start a new project from an empty or near-empty directory using the
-  stack the user named. Use when there is no existing app, or the user
-  says new project, scaffold, greenfield, or from scratch. Do not invent
-  a stack they did not choose.
+  Scaffold a new runnable project using the user's chosen stack. Use when
+  there is no existing app or asked to scaffold a greenfield project. Do not
+  invent a stack.
 license: MIT
 metadata:
   pack: ai-sdlc

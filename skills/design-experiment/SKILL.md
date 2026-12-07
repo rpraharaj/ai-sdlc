@@ -1,10 +1,9 @@
 ---
 name: design-experiment
 description: >
-  Design an experiment with a hypothesis, an existing product metric,
-  and a stop rule. Use when the user asks for an A/B test, experiment
-  design, or hypothesis. Do not invent metrics or
-  baselines. Do not write product code.
+  Design an experiment with a hypothesis, existing metric, and stop rule.
+  Use when asked for an A/B test or experiment design. Do not invent metrics
+  or write code.
 license: MIT
 metadata:
   pack: ai-sdlc

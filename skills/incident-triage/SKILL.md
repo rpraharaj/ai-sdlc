@@ -1,10 +1,9 @@
 ---
 name: incident-triage
 description: >
-  First response for a production or customer-facing incident — blast
-  radius, stabilize vs fix, evidence to gather. Use when production is
-  down, data is wrong in prod, users are impacted, or the user says
-  incident, outage, sev, or page.
+  First response for a live production incident — blast radius, stabilize vs
+  fix, and evidence. Use when production is down, users are impacted, or
+  asked to triage an outage or sev.
 license: MIT
 metadata:
   pack: ai-sdlc

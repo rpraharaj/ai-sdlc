@@ -1,10 +1,9 @@
 ---
 name: triage-defect
 description: >
-  Triage a defect — severity, repro, blast radius, likely layer — without
-  assigning blame. Use when the user asks to triage a bug, severity, or
-  defect quality. Do not invent repro. Do not implement
-  the fix unless asked.
+  Triage a defect — severity, repro, blast radius, and likely layer —
+  without blame. Use when asked to triage a bug or assess severity. Do not
+  invent repro.
 license: MIT
 metadata:
   pack: ai-sdlc

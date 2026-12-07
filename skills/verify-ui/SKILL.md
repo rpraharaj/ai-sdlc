@@ -1,11 +1,9 @@
 ---
 name: verify-ui
 description: >
-  Exercise a UI change the way a user would — the changed flow, shared
-  routes that read the same state, empty/error/loading, and desktop plus
-  narrow viewports. Use when the change touches UI, when ready-to-merge
-  dispatches it, or the user asks to verify the UI. Do not stop at a
-  screenshot.
+  Exercise a UI change like a user — changed flow, shared routes,
+  empty/error/loading states, and desktop/mobile viewports. Use when a diff
+  touches UI or asked to verify UI.
 license: MIT
 metadata:
   pack: ai-sdlc

@@ -57,11 +57,24 @@ PENDING_PARTS = [
         # Go / Rust
         r"\bt\.Skip(?:f)?\([^)\n]*\)",
         r"#\[ignore(?:\s*=\s*\"[^\"\n]*\")?\]",
+        # Swift (XCTest / Swift Testing)
+        r"\b(?:try\s+)?XCTSkip(?:If|Unless)?\([^)\n]*\);?",
+        r",\s*\.disabled(?:\([^)\n]*\))?",
+        r"\.disabled(?:\([^)\n]*\))?\s*,\s*",
+        # Dart / Flutter
+        rf",\s*skip:\s*(?:true|{_Q}[^'\"\n]*{_Q})",
+        rf"\bskip:\s*(?:true|{_Q}[^'\"\n]*{_Q})\s*,\s*",
+        # Elixir ExUnit
+        r"@tag\s+:skip\b",
+        r'@tag\s+skip:\s*"[^"\n]*"',
+        # C++ GoogleTest / ScalaTest
+        r"\bGTEST_SKIP\(\)\s*(?:<<[^;\n]*)?;?",
+        r"\bignore\s*(?=\(|in\b|should\b)",
     )
 ]
 
 PENDING_TOKEN = re.compile(
-    r"""@pytest\.mark\.(?:xfail|skip)|@unittest\.skip|\bpytest\.(?:xfail|skip)\(|\bPending\b|NamedTag\("pending"\)|@pending\b|\btest\.fail\(\)|\b(?:test|it|describe)\.skip\b|\bt\.Skip(?:f)?\(|#\[ignore\b"""
+    r"""@pytest\.mark\.(?:xfail|skip)|@unittest\.skip|\bpytest\.(?:xfail|skip)\(|\bPending\b|NamedTag\("pending"\)|@pending\b|\btest\.fail\(\)|\b(?:test|it|describe)\.skip\b|\bt\.Skip(?:f)?\(|#\[ignore\b|\bXCTSkip(?:If|Unless)?\(|\.disabled\b|\bskip:\s*(?:true|["'])|@tag\s+(?::skip\b|skip:)|\bGTEST_SKIP\(\)|\bignore\s*(?:\(|in\b|should\b)"""
 )
 
 
@@ -194,7 +207,10 @@ def configure_stdio() -> None:
 PENDING_SKIP_DIRS = {".git", "node_modules", "vendor", "dist", "build", "target", "__pycache__", ".venv", "venv"}
 TASK_ID_RE = re.compile(r"(?<![A-Za-z0-9_-])(TASK-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)(?![A-Za-z0-9_-])")
 REQ_ID_RE = re.compile(r"(?<![A-Za-z0-9_-])((?:R|SC|TC)-[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*)(?![A-Za-z0-9_])")
-TEST_FILE_EXTS = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".kt", ".java", ".go", ".rs", ".rb", ".cs", ".swift", ".feature"}
+TEST_FILE_EXTS = {
+    ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".kt", ".java", ".scala",
+    ".go", ".rs", ".rb", ".cs", ".swift", ".dart", ".ex", ".exs", ".c", ".cc", ".cpp", ".hpp", ".feature",
+}
 
 
 def _glob_matches(rel_posix: str, pattern: str) -> bool:

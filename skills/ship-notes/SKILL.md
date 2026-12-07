@@ -2,9 +2,8 @@
 name: ship-notes
 description: >
   Write changelog or release notes from the real commit range. Use when
-  the user asks for a changelog, release notes, version summary, or
-  what shipped. Do not invent commits or claims the diff does not
-  support.
+  asked for release notes, changelog, or what shipped. Do not invent commits
+  or claims.
 license: MIT
 metadata:
   pack: ai-sdlc

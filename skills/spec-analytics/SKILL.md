@@ -1,10 +1,9 @@
 ---
 name: spec-analytics
 description: >
-  Specify analytics events, properties, and privacy notes without
-  inventing baselines. Use when the user asks for event specs,
-  instrumentation, or tracking plan. Do not write
-  product code.
+  Specify analytics events, properties, and privacy notes without inventing
+  baselines. Use when asked for event specs or a tracking plan. Do not write
+  code.
 license: MIT
 metadata:
   pack: ai-sdlc

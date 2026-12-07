@@ -1,10 +1,9 @@
 ---
 name: shape-idea
 description: >
-  Turn an early product idea into a short brief and a concrete next step.
-  Use when someone says I have an idea, help me think this through,
-  pressure-test my product idea, or find the smallest useful version.
-  Start in conversation, even if there is no project yet.
+  Turn a rough product idea into a short brief and concrete next step via
+  focused questions. Use when someone says I have an idea or wants to narrow
+  a v1, even before a repo exists.
 license: MIT
 metadata:
   pack: ai-sdlc

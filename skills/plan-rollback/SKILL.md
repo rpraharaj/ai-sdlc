@@ -1,9 +1,9 @@
 ---
 name: plan-rollback
 description: >
-  Write a rollback plan that starts with one spoken sentence plus steps.
-  Use when the user asks for a rollback plan or backout.
-  Do not invent environments. Do not perform the rollback.
+  Write a rollback plan starting with one spoken sentence plus steps. Use
+  when asked for a rollback or backout plan. Do not invent environments or
+  execute it.
 license: MIT
 metadata:
   pack: ai-sdlc

@@ -20,6 +20,7 @@ A non-urgent defect — `triage-defect`. A planned rollback of a release — `pl
 - Incident notes (from `incident-triage`)
 - Updated or new runbook
 - Handoff if the next human or session takes over
+- Blameless postmortem with concrete follow-up actions (from `write-postmortem`)
 
 ## Steps
 
@@ -34,6 +35,8 @@ A non-urgent defect — `triage-defect`. A planned rollback of a release — `pl
 5. Skill: `handoff` when the next person takes the incident  
    Agent profile: `incident-lead`
 6. After stabilize: `implementer` may hotfix via `deliver-slice`
+7. Skill: `write-postmortem` (once resolved, capture factual timeline, contributing factors, and preventative actions)  
+   Agent profile: `incident-lead` or `coordinator`
 
 ## Failure
 
@@ -44,3 +47,4 @@ Unknown blast radius stays `unknown`. Missing observability is not “all clear.
 - [ ] Incident doc names blast radius or `unknown`
 - [ ] Commander named the path (mitigate / fix / rollback)
 - [ ] No unattended production change by an agent
+- [ ] Postmortem drafted (or scheduled with an owner) once service is restored

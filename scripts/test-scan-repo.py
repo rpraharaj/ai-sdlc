@@ -357,6 +357,99 @@ class ScanRepoTests(unittest.TestCase):
             bad_focus = run_scan(repo, "map", "--focus", "does/not/exist.py")
             self.assertNotEqual(bad_focus.returncode, 0)
 
+    def test_extended_ecosystems_swift_dart_cpp_elixir_scala_terraform(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            # Swift
+            (repo / "Sources/Core").mkdir(parents=True)
+            (repo / "Package.swift").write_text("// swift-tools-version:5.9\n", encoding="utf-8")
+            (repo / "Sources/Core/Auth.swift").write_text(
+                "public struct AuthClient {}\npublic func signIn(user: String) -> Bool { return true }\n",
+                encoding="utf-8",
+            )
+            (repo / "Sources/App.swift").write_text(
+                "import Auth\npublic class AppCoordinator {}\n",
+                encoding="utf-8",
+            )
+            # Dart / Flutter
+            (repo / "lib/utils").mkdir(parents=True)
+            (repo / "pubspec.yaml").write_text("name: sample_app\n", encoding="utf-8")
+            (repo / "lib/utils/format.dart").write_text(
+                "String formatMoney(int cents) => '$cents';\n",
+                encoding="utf-8",
+            )
+            (repo / "lib/main.dart").write_text(
+                "import 'package:sample_app/utils/format.dart';\nclass HomeScreen {}\n",
+                encoding="utf-8",
+            )
+            # C++
+            (repo / "include").mkdir(parents=True)
+            (repo / "cpp").mkdir(parents=True)
+            (repo / "CMakeLists.txt").write_text("cmake_minimum_required(VERSION 3.20)\n", encoding="utf-8")
+            (repo / "include/math_util.hpp").write_text("struct Vec2 {\n  int x;\n};\n", encoding="utf-8")
+            (repo / "cpp/engine.cpp").write_text(
+                '#include "../include/math_util.hpp"\nint step(int dt) {\n  return dt;\n}\n',
+                encoding="utf-8",
+            )
+            # Elixir
+            (repo / "lib/billing").mkdir(parents=True)
+            (repo / "mix.exs").write_text("defmodule Sample.MixProject do\nend\n", encoding="utf-8")
+            (repo / "lib/billing/invoice.ex").write_text(
+                "defmodule Billing.Invoice do\n  def total(items), do: length(items)\nend\n",
+                encoding="utf-8",
+            )
+            (repo / "lib/billing/checkout.ex").write_text(
+                "defmodule Billing.Checkout do\n  alias Billing.Invoice\n  def run(x), do: Invoice.total(x)\nend\n",
+                encoding="utf-8",
+            )
+            # Scala
+            (repo / "src/main/scala/acme").mkdir(parents=True)
+            (repo / "build.sbt").write_text('name := "sample"\n', encoding="utf-8")
+            (repo / "src/main/scala/acme/Ledger.scala").write_text(
+                "object Ledger {\n  def balance(id: String): Int = 0\n}\n",
+                encoding="utf-8",
+            )
+            (repo / "src/main/scala/acme/Service.scala").write_text(
+                "import acme.Ledger\nclass Service {\n  def check(id: String) = Ledger.balance(id)\n}\n",
+                encoding="utf-8",
+            )
+            # Terraform
+            (repo / "infra/modules/vpc").mkdir(parents=True)
+            (repo / "infra/modules/vpc/main.tf").write_text(
+                'resource "aws_vpc" "main" {}\noutput "vpc_id" {}\n',
+                encoding="utf-8",
+            )
+            (repo / "infra/main.tf").write_text(
+                'module "net" {\n  source = "./modules/vpc"\n}\n',
+                encoding="utf-8",
+            )
+
+            res = run_scan(repo, "scan")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            data = json.loads(res.stdout)
+            langs = data["summary"]["languages"]
+            for expected_lang in ("swift", "dart", "cpp", "elixir", "scala", "terraform"):
+                self.assertGreaterEqual(langs.get(expected_lang, 0), 2, f"missing {expected_lang}: {langs}")
+
+            edges = {(e["from"], e["to"]) for e in data["edges"]}
+            self.assertIn(("lib/main.dart", "lib/utils/format.dart"), edges)
+            self.assertIn(("cpp/engine.cpp", "include/math_util.hpp"), edges)
+            self.assertIn(("lib/billing/checkout.ex", "lib/billing/invoice.ex"), edges)
+            self.assertIn(("src/main/scala/acme/Service.scala", "src/main/scala/acme/Ledger.scala"), edges)
+            self.assertIn(("infra/main.tf", "infra/modules/vpc/main.tf"), edges)
+
+            manifest_kinds = {p["kind"] for p in data["packages"]}
+            for kind in ("swift", "dart-flutter", "cpp-cmake", "elixir", "scala-sbt"):
+                self.assertIn(kind, manifest_kinds)
+
+            map_res = run_scan(repo, "map", "--format", "json", "--compact")
+            self.assertEqual(map_res.returncode, 0, map_res.stderr)
+            sym_by_path = {f["path"]: [s["name"] for s in f["symbols"]] for f in json.loads(map_res.stdout)["files"]}
+            self.assertIn("AuthClient", sym_by_path.get("Sources/Core/Auth.swift", []))
+            self.assertIn("HomeScreen", sym_by_path.get("lib/main.dart", []))
+            self.assertIn("Billing.Invoice", sym_by_path.get("lib/billing/invoice.ex", []))
+            self.assertIn("aws_vpc.main", sym_by_path.get("infra/modules/vpc/main.tf", []))
+
 
 if __name__ == "__main__":
     unittest.main()

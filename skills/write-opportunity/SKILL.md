@@ -1,11 +1,9 @@
 ---
 name: write-opportunity
 description: >
-  Write a 1-2 page opportunity brief (for a single initiative) OR a product
-  vision document (docs/discover/vision.md, for a multi-PRD product) covering
-  problem, evidence, principles, bets, non-goals, and the ask. Use when the
-  user wants a vision doc, opportunity brief, pitch, or problem statement.
-  Do not write a PRD, requirements, or product code.
+  Write an opportunity brief or product vision doc (docs/discover/vision.md)
+  covering problem, evidence, bets, and non-goals. Use when asked for a
+  vision doc, pitch, or opportunity brief. Do not write code.
 license: MIT
 metadata:
   pack: ai-sdlc

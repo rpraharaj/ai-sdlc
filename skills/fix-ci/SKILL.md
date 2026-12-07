@@ -1,10 +1,9 @@
 ---
 name: fix-ci
 description: >
-  Make a failing pipeline check green by reproducing it locally and
-  fixing the cause. Use when CI failed, a required check is red, or the
-  user pastes a failing job log. Do not skip, delete, or weaken the
-  failing test to get green.
+  Fix a failing CI check by reproducing it locally and resolving the root
+  cause. Use when CI failed, a check is red, or a failing job log is pasted.
+  Never skip or weaken tests.
 license: MIT
 metadata:
   pack: ai-sdlc

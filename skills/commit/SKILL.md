@@ -1,10 +1,9 @@
 ---
 name: commit
 description: >
-  Create a git commit from the real working tree diff. Match this
-  repository's commit-message style. Use when the user wants to commit
-  or check in changes. Do not push unless asked. Do not commit secrets
-  or unrelated files.
+  Create a git commit matching this repo's style from the working tree diff.
+  Use when asked to commit or check in changes. Do not push or commit
+  secrets.
 license: MIT
 metadata:
   pack: ai-sdlc

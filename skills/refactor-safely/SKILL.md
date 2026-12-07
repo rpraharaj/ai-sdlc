@@ -2,9 +2,8 @@
 name: refactor-safely
 description: >
   Behavior-preserving cleanup — lock behavior with tests, refactor
-  mechanically, re-run the same tests. Use when the user asks to
-  refactor, clean up, simplify, or restructure without changing
-  behavior.
+  mechanically, and re-run tests. Use when asked to refactor, clean up, or
+  restructure without changing behavior.
 license: MIT
 metadata:
   pack: ai-sdlc

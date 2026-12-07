@@ -1,10 +1,9 @@
 ---
 name: synthesize-discovery
 description: >
-  Distill interview notes, tickets, and research into insights with
-  citations. Use when the user asks to synthesize discovery, cluster
-  interviews, or turn research into insights.
-  Do not invent personas, quotes, or a PRD.
+  Distill interview notes, tickets, and research into cited insights. Use
+  when asked to synthesize discovery or cluster research. Do not invent
+  personas or a PRD.
 license: MIT
 metadata:
   pack: ai-sdlc

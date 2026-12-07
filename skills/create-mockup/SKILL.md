@@ -1,14 +1,10 @@
 ---
 name: create-mockup
 description: >
-  Create offline, zero-CDN interactive HTML mockups (docs/mockups/*.html) backed
-  by DESIGN.md tokens across the entire project lifecycle — from a Design Guide
-  with a few sample screens or a Full-App clickable prototype, to incremental
-  new screens, component/element variants, brownfield feature previews, and
-  redesign comparisons, with first-class Desktop and Non-Desktop (Tablet/Mobile)
-  layouts. Use when the user asks for HTML mockups, UI prototypes, visual
-  previews, clickable screens, or layout options. Do not edit application source
-  code under src/.
+  Create offline interactive HTML mockups (docs/mockups/*.html) from
+  DESIGN.md tokens across Desktop and Mobile. Use when asked for HTML
+  mockups, clickable prototypes, UI previews, or layout options. Do not edit
+  app code.
 license: MIT
 metadata:
   pack: ai-sdlc

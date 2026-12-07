@@ -1,9 +1,9 @@
 ---
 name: map-process
 description: >
-  Map current and future business process — steps, owners, and systems.
-  Use when the user asks for a process map, as-is/to-be flow, or journey
-  across teams. Do not write architecture or product code.
+  Map current and future business processes — steps, owners, and systems.
+  Use when asked for a process map or as-is/to-be flow. Do not write
+  architecture or code.
 license: MIT
 metadata:
   pack: ai-sdlc

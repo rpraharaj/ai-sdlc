@@ -1,12 +1,10 @@
 ---
 name: write-design-system
 description: >
-  Create or update a product-wide visual design system and wireframe specification
-  (DESIGN.md or docs/ui/design-system.md) with design tokens, typography, color
-  palette, component primitives, layout shell, accessibility baseline, and low-fi
-  screen wireframes so AI agents build consistent, non-generic UI across features.
-  Use when starting a UI-heavy product or standardizing frontend look-and-feel
-  before writing per-feature UI specs or code. Do not write application code.
+  Create or update DESIGN.md with visual design tokens, typography, color
+  palette, component primitives, layout rules, and low-fi wireframes. Use
+  when defining a UI design system before building screens. Do not write app
+  code.
 license: MIT
 metadata:
   pack: ai-sdlc

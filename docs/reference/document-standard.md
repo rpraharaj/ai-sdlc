@@ -17,7 +17,7 @@ Every enterprise artifact template starts with OKF-conformant YAML frontmatter:
 
 ```yaml
 ---
-type: prd                    # required by OKF: vision | prd | requirements | architecture | design | design-system | data-model | threat-model | guidelines | decision | contract | nfr | task | runbook | rollback | evaluation | context | index | wiki | solution
+type: prd                    # required by OKF: vision | prd | requirements | architecture | design | design-system | data-model | threat-model | guidelines | decision | contract | nfr | task | runbook | rollback | postmortem | evaluation | context | index | wiki | solution
 title: "Checkout v2"         # human-readable title
 description: "Short abstract for agent relevance filtering."
 status: draft                # outline | draft | review | stable | deprecated | archived | withdrawn

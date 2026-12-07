@@ -1,10 +1,9 @@
 ---
 name: cut-release
 description: >
-  Cut a version and run this repository's existing release or deploy
-  path. Use when the user asks to release, deploy, tag, publish, or
-  ship to production. Do not invent a pipeline. Do not publish unless
-  asked. Do not spend money or change cloud accounts.
+  Cut a release, prepare a verified release candidate, and run this repo's
+  release or deploy path after approval. Use when asked to cut a release,
+  tag, deploy, or ship. Do not invent pipelines or spend money.
 license: MIT
 metadata:
   pack: ai-sdlc

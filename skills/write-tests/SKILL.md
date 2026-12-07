@@ -1,10 +1,9 @@
 ---
 name: write-tests
 description: >
-  Add tests for a change using this repository's runner and style, at
-  public seams, with independent expected values. Use when the user
-  asks for tests or coverage, after an implementation, for a regression
-  check, or for a red-green loop.
+  Add unit or regression tests at public seams using this repo's runner and
+  independent expected values. Use when asked for tests, coverage, or a
+  red-green loop.
 license: MIT
 metadata:
   pack: ai-sdlc
@@ -35,6 +34,13 @@ Red-green rule: for every bug fix and new behavior, write one failing test at a 
 
 If you cannot find a runner or any existing test, say so. Ask before generating a new harness.
 
+### Brownfield / zero-test bootstrap
+
+When an existing codebase has **no test runner or zero tests yet**, do not deadlock and do not silently invent a test stack:
+1. Recommend the standard runner for the detected stack (use a Top-3 pros/cons comparison only when multiple runners compete) and confirm in one plain-English question.
+2. Once confirmed, wire the smallest working harness plus **one characterization test** pinning current observable behavior (`RED n/a — characterization test`), run it, and record the observed **Test** command in `AGENTS.md` and `context/definition-of-done.md`.
+3. Proceed with normal RED-before-GREEN tests for the new change or bug fix.
+
 ## Human decisions (do not invent)
 
 - Creating a new harness when none exists
@@ -61,6 +67,10 @@ When writing acceptance skeletons before implementation, mark unimplemented test
 - **Go:** `t.Skip("TASK-...")`
 - **Rust:** `#[ignore = "TASK-..."]`
 - **Kotlin / Kotest:** `Pending` or `NamedTag("pending")`
+- **Swift (XCTest / Swift Testing):** `try XCTSkip("TASK-...")` or `.disabled("TASK-...")`
+- **Dart / Flutter:** `skip: "TASK-..."` (or `skip: true`)
+- **Elixir ExUnit:** `@tag :skip` or `@tag skip: "TASK-..."`
+- **C++ GoogleTest / ScalaTest:** `GTEST_SKIP() << "TASK-...";` or `ignore("...")`
 
 ### Anti-rationalization guard
 

@@ -1,9 +1,8 @@
 ---
 name: implement-change
 description: >
-  Implement a scoped change in this repository using existing patterns.
-  Use when the user wants a feature, bug fix, or code change applied and
-  the ask is already shaped or is a clear small change. Do not claim
+  Implement a scoped feature, bug fix, or code change using repo patterns.
+  Use when implementing a shaped task or clear small change. Never claim
   done without command output.
 license: MIT
 metadata:
@@ -25,7 +24,7 @@ Apply the smallest change that satisfies the request. Do not orchestrate other a
 | Production incident | `incident-triage` |
 | Known failure, find the cause | `debug` |
 
-A clear small change (one behavior, likely files obvious) does not need a shape document.
+**Quick Change fast-path (risk-gated, never shortcut safety):** if the ask is clear, touches `<= 3 files`, and touches **none** of auth/authz, DB schemas/migrations, public API/event contracts, billing/money, secrets/crypto, new dependencies, or high-fan-in shared/God Node modules, skip `shape-work`, `work_graph.py` ceremony, wiki churn, and dashboard rebuilds — read only the target files, apply `engineering-bar` inline, run focused + repo checks and secret scan, and reply in 3–5 plain-English lines (including exact commands run + `Not checked / risks`). Any touch to those risk areas escalates automatically to the full procedure below.
 
 ## Required inputs
 
@@ -50,7 +49,7 @@ Use [project memory](../project-memory/SKILL.md) to retrieve the task, accepted 
 6. Touch only files the request and its tests need. No drive-by refactors. Do not edit generated paths in `AGENTS.md`. Preserve requirement/defect or shaped-work acceptance references through implementation and tests. **Inline comment handoff:** when the user asks to address inline `AI:` or `AI!` code comments (e.g. `// AI: ...`, `# AI! ...`), search tracked files for those markers, apply each scoped instruction in place, and **delete the `AI:` / `AI!` marker comments** once resolved so no directive markers remain in the diff. Stop if the applicable approved baseline is missing, stale, or has unresolved blocking findings; check evidence using `context/decision-rights.md` when installed. When touching a high-fan-in module or certified domain entity named in `context/glossary.md`, check blast radius via `onboard-codebase`'s `scan_repo.py impact <path>` (if installed) so you do not break callers, conflate domain terms, or introduce silent cross-boundary coupling.
 7. Prove: focused test, then **Test**, then **Lint** / **Typecheck** if known. Never claim pass without this session’s output. **Formatter exit-code guard:** if an auto-formatter or pre-commit hook reformats files and exits non-zero on its first pass, re-run it once before treating it as a failure or retry. Missing tests → `write-tests`. UI → `verify-ui`. **Loop limit:** after 3 failed fix or validator attempts on the same failure (or 2 failed review/QA rounds), stop, mark the task `blocked`, and escalate to the human owner with root-cause options instead of thrashing.
 8. Walk the diff against `engineering-bar` (and `docs/engineering/dev-guidelines.md` if present). Fix fails or get an explicit waiver. If this task carries a Delta Spec (`x-sdlc-updates`), fold its `ADDED` / `MODIFIED` / `REMOVED` changes into the listed canonical doc/wiki pages in the same PR. If implementation deviated from the planned design or contract, run `work_graph.py impact <TASK-ID> --compact` (when present) to flag or update affected pending/ready downstream tasks — never rewrite already-`done` tasks (add a new follow-up task if completed work must be revisited). If this change added, modified, feature-flagged, or deprecated user-facing behavior or business rules (`BR-*`) — or touched an `Undocumented` brownfield capability — automatically sync the matching `docs/wiki/capabilities/<slug>.md` (and `capabilities/_index.md` + `sources[].revision`) via `project-wiki` in the same diff (skip prose churn on pure internal refactors; on emergency P0 hotfixes, log a `project-memory` follow-up instead of blocking). End your report with an honest `Not checked / risks:` line.
-9. **Close the task in the work graph:** when the task's acceptance passes, run `work_graph.py mark <TASK-ID> --status done --evidence "<commit sha>: <check> <result>"` (use `--status blocked` with the reason when stopping). `mark` refuses `done` without evidence and verifies the write. Name tests after the R-/SC- ids they prove (see `write-tests`) so `work_graph.py coverage` counts them. At the end of a slice, run `python3 .agents/skills/pack-doctor/scripts/doctor.py closeout` and clear every item before calling the slice finished.
+9. **Close the task in the work graph (Standard Slice / Tier L):** when implementing a tracked task, run `work_graph.py mark <TASK-ID> --status done --evidence "<commit sha>: <check> <result>"` (or `--status blocked` with the reason when stopping; `mark` refuses `done` without evidence). Name tests after the R-/SC- ids they prove (see `write-tests`) so `work_graph.py coverage` counts them. Leave `doctor.py closeout` for the single end-of-slice verification step in `ready-to-merge` / `deliver-slice` (do not run redundant closeout passes mid-slice).
 
 ### Anti-rationalization guard
 
@@ -75,4 +74,4 @@ Use [project memory](../project-memory/SKILL.md) to retrieve the task, accepted 
 
 ## Done
 
-Fill the report template. Do not commit unless asked. Next: `write-tests` / `verify-ui` / `ready-to-merge`.
+Reply like a clear, concise assistant in plain English (what changed, exact commands run with pass/fail counts, any `Not checked / risks` or decision needed; save the full structured template in `references/implement-report.md` for PRs, Tier L, or when asked). Do not commit unless asked. Next: `write-tests` / `verify-ui` / `ready-to-merge`.

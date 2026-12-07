@@ -4,7 +4,7 @@ Wave 0–3 (pack files) are in the tree: context, skills, agents, playbooks, wor
 
 ## Start here
 
-1. [Interactive Visual Guide](guide.html) — offline single-file HTML walkthrough (decision wizard, interactive install command builder, 4-layer + Two-Graph architecture, searchable 77-skill catalog, power-user tips, and troubleshooting).
+1. [Interactive Visual Guide](guide.html) — offline single-file HTML walkthrough (decision wizard, interactive install command builder, 4-layer + Two-Graph architecture, searchable 81-skill catalog, power-user tips, and troubleshooting).
 2. [How to use this pack](how-to-use.md) — install, fill context, run a skill, open your playbook. External changes: [CONTRIBUTING.md](../CONTRIBUTING.md).
 3. [PRD](prd/2026-08-18-ai-sdlc-pack.md) — why this pack exists and what success is.
 4. [Architecture](architecture/operating-system.md) — four layers, no hosted runtime.
@@ -35,14 +35,14 @@ Wave 0–3 (pack files) are in the tree: context, skills, agents, playbooks, wor
 ## Implemented in this repo
 
 - `context/` — Wave 0 templates (5 OKF `type: context` docs + `resources.yaml` registry for MCPs, CLIs, `package_registries`, `stack_boundaries`, datastores, contracts, design systems, observability/flags, sibling repos, and reference artifacts)
-- `skills/` — full standalone catalog (77 skills: onboarding, design system, HTML mockups, data modeling, living `project-wiki`, visual `command-center`, program, recovery, and core engineering) plus 6 stdlib helpers (`scan_repo.py`, `memory.py`, `work_graph.py`, `acceptance_guard.py`, `doctor.py`, `dashboard.py`)
+- `skills/` — full standalone catalog (81 skills: onboarding, design system, HTML mockups, data modeling, living `project-wiki`, visual `command-center`, program, recovery, and core engineering) plus 6 stdlib helpers (`scan_repo.py`, `memory.py`, `work_graph.py`, `acceptance_guard.py`, `doctor.py`, `dashboard.py`)
 - `agents/` — nine permission profiles + six optional personas
 - `playbooks/` — nine role cards
 - `workflows/` — eight Markdown workflows (including `idea-to-production` and `onboard-repo`)
 - `adapters/` — eight pointer adapters (Antigravity, Claude, Codex, Copilot, Cursor, Gemini, Kiro, generic)
-- `evals/` — fixtures + `cases.json` (75 static eval cases) + opt-in live trigger/behavioral benchmark suite (`evals/live/`, `scripts/run-live-evals.py`)
+- `evals/` — fixtures + `cases.json` (82 static eval cases) + opt-in live trigger/behavioral benchmark suite (`evals/live/`, `scripts/run-live-evals.py`)
 - `templates/consuming-AGENTS.md`, `templates/docs-index.md`, `INSTALL.md`, `scripts/pack_files.py`, and non-overwriting `scripts/install-pack.py` (`--preset`, `--adapter`, `--with-hooks`, `--skip-existing-skills`, `--plan-update`, `--accept-local`)
-- `scripts/test-check-pack.py`, `scripts/test-project-memory.py`, `scripts/test-scan-repo.py`, `scripts/test-work-graph.py`, `scripts/test-acceptance-guard.py`, `scripts/test-doctor.py`, `scripts/test-command-center.py`, `scripts/test-check-mockups.py`, `scripts/test-gate-selftest.py`, `scripts/test-delivery-loop.py`, `scripts/test-records-loop.py`, and `scripts/test-tier-l.py` — automated validator, installer, gate self-test, delivery-loop, records-to-task gate, Tier L, and helper test suites (200 tests)
+- `scripts/test-check-pack.py`, `scripts/test-project-memory.py`, `scripts/test-scan-repo.py`, `scripts/test-work-graph.py`, `scripts/test-acceptance-guard.py`, `scripts/test-doctor.py`, `scripts/test-command-center.py`, `scripts/test-check-mockups.py`, `scripts/test-gate-selftest.py`, `scripts/test-delivery-loop.py`, `scripts/test-records-loop.py`, and `scripts/test-tier-l.py` — automated validator, installer, gate self-test, delivery-loop, records-to-task gate, Tier L, and helper test suites (203 tests)
 
 ## Not in this tree yet
 

@@ -2,8 +2,8 @@
 name: revert-change
 description: >
   Safely undo a commit, merge, PR, or deploy without rewriting shared
-  history. Use when the user asks to revert, roll back, undo a merge,
-  or back out a change. Do not reset shared branches.
+  history. Use when asked to revert, roll back, or back out a change. Do not
+  reset shared branches.
 license: MIT
 metadata:
   pack: ai-sdlc

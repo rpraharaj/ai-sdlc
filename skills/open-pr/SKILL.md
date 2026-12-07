@@ -1,10 +1,9 @@
 ---
 name: open-pr
 description: >
-  Open a pull request for the current branch with summary, risk, and
-  test plan. Use when the user wants a PR, merge request, or to send
-  work for review. Use the host CLI if authenticated; otherwise print
-  the body and push instructions.
+  Open a pull request for the current branch with summary, risk, and test
+  plan. Use when asked for a PR or merge request; use host CLI if ready,
+  else print body.
 license: MIT
 metadata:
   pack: ai-sdlc

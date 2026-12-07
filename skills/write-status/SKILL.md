@@ -1,8 +1,9 @@
 ---
 name: write-status
 description: >
-  Write a one-page program or project status from RAID, git, and CI.
-  Use when the user asks for a status report, RAG, or weekly update. Do not invent progress or a green rating.
+  Write a one-page program or project status from RAID, git, and CI. Use
+  when asked for a status report, RAG, or weekly update. Do not invent
+  progress.
 license: MIT
 metadata:
   pack: ai-sdlc

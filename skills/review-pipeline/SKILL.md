@@ -1,10 +1,9 @@
 ---
 name: review-pipeline
 description: >
-  Review CI pipeline config for missing gates, secrets, and flakes —
-  from files you can read. Use when the user asks to review CI or review
-  the pipeline. Do not invent jobs. Do not add YAML
-  unless asked to implement.
+  Review CI pipeline config for missing gates, secrets, and flakes from
+  existing files. Use when asked to review CI or pipelines. Do not invent
+  jobs or add YAML unless asked.
 license: MIT
 metadata:
   pack: ai-sdlc

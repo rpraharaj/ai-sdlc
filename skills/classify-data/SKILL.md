@@ -2,8 +2,8 @@
 name: classify-data
 description: >
   Classify data a change touches — PII, retention, residency — without
-  inventing legal rules. Use when the user asks to classify data, mark
-  PII, or data handling. Do not write product code.
+  inventing legal rules. Use when asked to classify data or mark PII. Do not
+  write code.
 license: MIT
 metadata:
   pack: ai-sdlc

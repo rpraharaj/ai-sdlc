@@ -1,10 +1,9 @@
 ---
 name: write-requirements
 description: >
-  Turn an approved PRD into testable functional requirements with traces
-  and acceptance. Use when the user asks for requirements, a BRD, or a
-  functional spec. Do not write product code.
-  Do not invent Must vs Should.
+  Turn an approved PRD into testable functional requirements with traces and
+  acceptance checks. Use when asked for functional requirements or a BRD. Do
+  not invent Must vs Should.
 license: MIT
 metadata:
   pack: ai-sdlc

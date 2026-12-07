@@ -152,6 +152,67 @@ class AcceptanceGuardTests(unittest.TestCase):
             self.assertIn("R-PAY-001", data["by_requirement"])
             self.assertIn("SC-PAY-01", data["by_requirement"])
 
+    def test_extended_ecosystem_pending_markers_swift_dart_elixir_cpp_scala(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.init_repo(Path(tmp))
+            (repo / "tests/acceptance/CheckoutTests.swift").write_text(
+                'func testPay() throws {\n  try XCTSkip("TASK-MOB-01 R-MOB-001")\n  XCTAssertEqual(2, 2)\n}\n',
+                encoding="utf-8",
+            )
+            (repo / "tests/acceptance/checkout_test.dart").write_text(
+                "test('R-MOB-002 pays', () {\n  expect(2, 2);\n}, skip: 'TASK-MOB-02');\n",
+                encoding="utf-8",
+            )
+            (repo / "tests/acceptance/checkout_test.exs").write_text(
+                '@tag skip: "TASK-EX-01 R-EX-001"\ntest "pays" do\n  assert 2 == 2\nend\n',
+                encoding="utf-8",
+            )
+            (repo / "tests/acceptance/checkout_test.cpp").write_text(
+                'TEST(Checkout, Pays) {\n  GTEST_SKIP() << "TASK-CPP-01";\n  EXPECT_EQ(2, 2);\n}\n',
+                encoding="utf-8",
+            )
+            git(repo, "add", ".")
+            git(repo, "commit", "-m", "add multi-ecosystem pending acceptance tests")
+
+            # Pending summary detects all 4 new markers
+            ps = run_guard(repo, "pending-summary", "--compact")
+            self.assertEqual(ps.returncode, 0, ps.stderr)
+            pdata = json.loads(ps.stdout)
+            self.assertIn("TASK-MOB-01", pdata["by_task"])
+            self.assertIn("TASK-MOB-02", pdata["by_task"])
+            self.assertIn("TASK-EX-01", pdata["by_task"])
+            self.assertIn("TASK-CPP-01", pdata["by_task"])
+
+            # Removing only the pending markers passes
+            git(repo, "checkout", "-b", "unpend-multi")
+            (repo / "tests/acceptance/CheckoutTests.swift").write_text(
+                "func testPay() throws {\n  XCTAssertEqual(2, 2)\n}\n",
+                encoding="utf-8",
+            )
+            (repo / "tests/acceptance/checkout_test.dart").write_text(
+                "test('R-MOB-002 pays', () {\n  expect(2, 2);\n});\n",
+                encoding="utf-8",
+            )
+            (repo / "tests/acceptance/checkout_test.exs").write_text(
+                'test "pays" do\n  assert 2 == 2\nend\n',
+                encoding="utf-8",
+            )
+            (repo / "tests/acceptance/checkout_test.cpp").write_text(
+                "TEST(Checkout, Pays) {\n  EXPECT_EQ(2, 2);\n}\n",
+                encoding="utf-8",
+            )
+            ok = run_guard(repo, "check", "--base", "main")
+            self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+
+            # Weakening an assertion still fails
+            (repo / "tests/acceptance/checkout_test.dart").write_text(
+                "test('R-MOB-002 pays', () {\n  expect(true, true);\n});\n",
+                encoding="utf-8",
+            )
+            bad = run_guard(repo, "check", "--base", "main")
+            self.assertEqual(bad.returncode, 1)
+            self.assertIn("checkout_test.dart", bad.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

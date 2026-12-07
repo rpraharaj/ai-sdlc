@@ -57,6 +57,8 @@ Legend:
 | `implement-change` | Core | UI, backend | The change |
 | `write-tests` | Core | implementer, QA | Tests at public seams |
 | `debug` | Core | implementer, QA | Fix + proof |
+| `resolve-conflicts` | Core | implementer | Hunk-by-hunk merge/rebase conflict resolution + checks |
+| `upgrade-deps` | Core | implementer | Dependency & CVE upgrades respecting registries and 7-day age rule |
 | `refactor-safely` | Core | implementer | Behavior-preserving cleanup |
 | `data-change` | Core | backend | Expand-then-contract data change |
 | `start-project` | Core | anyone on an empty tree | Smallest runnable project |
@@ -95,6 +97,8 @@ Legend:
 | `ship-notes` | Core | PM, DevOps | Notes from the real commit range |
 | `write-runbook` | 1 | DevOps, backend | Diagnose → mitigate → escalate |
 | `incident-triage` | Core | DevOps | First response |
+| `write-postmortem` | Core | DevOps, program | Blameless post-incident RCA + preventative action items |
+| `sunset-feature` | Core | implementer, DevOps | Phased feature deprecation, code removal & wiki archival |
 | `fix-ci` | Core | DevOps, implementer | Green because the cause is fixed |
 | `setup-ci-cd` | Core | implementer, DevOps | Minimal CI gates and repeatable release path for new/legacy repos |
 | `review-pipeline` | 2 | DevOps | Flaky jobs, secrets, missing gates |
@@ -137,7 +141,7 @@ Legend:
 
 ## Core — implemented (this pack)
 
-`project-memory`, `project-wiki`, `command-center`, `pack-doctor`, `shape-idea`, `setup-context`, `onboard-codebase`, `setup-ci-cd`, `write-prd`, `shape-work`, `write-dev-tasks`, `write-architecture`, `write-design-system`, `create-mockup`, `write-data-model`, `write-design`, `record-decision`, `explore-codebase`, `explain-code`, `implement-change`, `write-tests`, `debug`, `refactor-safely`, `data-change`, `review-change`, `lean-review`, `engineering-bar`, `security-pass`, `performance`, `production-pass`, `verify-ui`, `ready-to-merge`, `cut-release`, `ship-notes`, `incident-triage`, `fix-ci`, `handoff`, `start-project`, `write-docs`, `commit`, `open-pr`, `revert-change`.
+`project-memory`, `project-wiki`, `command-center`, `pack-doctor`, `shape-idea`, `setup-context`, `onboard-codebase`, `setup-ci-cd`, `write-prd`, `shape-work`, `write-dev-tasks`, `write-architecture`, `write-design-system`, `create-mockup`, `write-data-model`, `write-design`, `record-decision`, `explore-codebase`, `explain-code`, `implement-change`, `write-tests`, `debug`, `resolve-conflicts`, `upgrade-deps`, `refactor-safely`, `data-change`, `review-change`, `lean-review`, `engineering-bar`, `security-pass`, `performance`, `production-pass`, `verify-ui`, `ready-to-merge`, `cut-release`, `ship-notes`, `incident-triage`, `write-postmortem`, `sunset-feature`, `fix-ci`, `handoff`, `start-project`, `write-docs`, `commit`, `open-pr`, `revert-change`.
 
 ## Wave 2 — implemented
 

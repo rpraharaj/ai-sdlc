@@ -1,10 +1,9 @@
 ---
 name: review-change
 description: >
-  Review a local or branch diff for bugs and engineering-bar failures.
-  Use when the user wants a code review, review of uncommitted work, or
-  a second look at a branch. Write structured findings. Do not edit
-  product code.
+  Read-only code review of a local or branch diff for bugs, spec compliance,
+  and engineering-bar issues. Use when asked for a code review or second
+  look. Do not edit product code.
 license: MIT
 metadata:
   pack: ai-sdlc
@@ -62,4 +61,4 @@ Refresh [project memory](../project-memory/SKILL.md) for the review base and can
 
 ## Done
 
-Issue counts by severity. Do not implement fixes unless asked (`implement-change` / `debug`).
+Present findings cleanly in plain English (verdict, Must/Should/Nice counts, concrete file+scenario items, and `Not checked:`; omit empty boilerplate sections). Do not implement fixes unless asked (`implement-change` / `debug`).

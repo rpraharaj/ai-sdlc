@@ -1,12 +1,9 @@
 ---
 name: write-data-model
 description: >
-  Create or update the living logical data model (docs/data/logical-model.md)
-  defining domain entities, ERD relationships, primary and tenant isolation keys,
-  state machines, indexes, caching/TTL rules, and PII/retention metadata before
-  writing migrations or APIs. Use when designing database schemas, domain models,
-  or data boundaries on a new or complex project. Do not run destructive schema
-  changes or invent compliance rules.
+  Create or update docs/data/logical-model.md with domain entities, ERD,
+  tenancy keys, state machines, indexes, and PII metadata. Use when
+  designing schemas or logical data models. Do not run migrations.
 license: MIT
 metadata:
   pack: ai-sdlc

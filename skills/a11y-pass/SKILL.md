@@ -1,10 +1,9 @@
 ---
 name: a11y-pass
 description: >
-  Check keyboard access, accessible names, and contrast on the current
-  UI diff only. Use when the user asks for an accessibility pass or a11y
-  review. Do not score the whole app. Do not invent WCAG
-  certificates.
+  Check keyboard access, accessible names, and contrast on the current UI
+  diff. Use when asked for an accessibility or a11y pass. Do not score the
+  whole app.
 license: MIT
 metadata:
   pack: ai-sdlc
