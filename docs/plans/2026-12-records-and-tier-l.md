@@ -20,7 +20,7 @@ x-sdlc-id: "PLAN-ADOPT-02"
 
 Keep every heading. Write `n/a` when a section does not apply.
 
-- **Status:** in progress — 8.0 and 8a–8d implemented; 8e–8f pending
+- **Status:** implemented (8.0–8f); validation results recorded in `CHANGELOG.md`
 - **Date:** 2026-12-06
 - **Follows:** [Phases 0–7](2026-12-adopt-edsure-pcm.md) (implemented)
 - **Scope:** this `ai-sdlc` repository only. `edsure`, `product-catalog-manager` (PCM), and `home-hub` are read-only references. Any testing against them uses clones in `/tmp`. No edsure or PCM content is committed here; fixtures are synthetic and only modelled on their shapes.
@@ -212,7 +212,7 @@ Exit: `check-pack.py` green; no count drift.
 
 1. `python3 scripts/check-pack.py` passes.
 2. `scripts/test-records-loop.py` (new): bug → blocked done → fixed → verified (inherited) → done; blocker → `next` skip → resolve; proposed → accepted decision → unblocked; reopen; severe closure with and without `resolution`.
-3. `scripts/test-delivery-loop.py` extended with a Tier L run (PRD `AC-` coverage, categories, drift).
+3. `scripts/test-tier-l.py` (Tier L runs: PRD `AC-` coverage, categories, drift, index).
 4. Backward compatibility: rerun 8.0 commands on all clones. Outputs match the baseline except for corrected decision counts and the newly enforced gates, and each difference is listed in the CHANGELOG.
 5. Mixed versions: records written by the new helper load in the 8.0 old-install helper (`check`, `resume`, `log` exit 0). Records written by the old helper load in the new one.
 6. Upgrade: `install-pack.py --plan-update --apply` on the old-install fixture keeps local edits and existing records. A context file without `## Delivery profile` behaves as today.
