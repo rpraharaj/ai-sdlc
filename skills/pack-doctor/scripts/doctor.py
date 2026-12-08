@@ -620,11 +620,13 @@ def check_agents_and_toolchain(
             "Install/activate the required runtime or update drifted commands in AGENTS.md.",
         ))
 
-    if (root / ".env.example").is_file() and not (root / ".env").is_file():
+    if (root / ".env.example").is_file() and not any(
+        (root / name).is_file() for name in (".env", ".env.local", ".env.development", ".env.test")
+    ):
         notes.append({
             "id": "ENV_EXAMPLE_HINT",
             "area": "toolchain",
-            "summary": "`.env.example` exists but local `.env` is absent (may explain runtime config errors if tests need local env vars).",
+            "summary": "`.env.example` exists but no local `.env` or `.env.local` file was found (may explain runtime config errors if tests need local env vars).",
         })
 
 
@@ -807,12 +809,30 @@ def check_memory(root: Path, findings: list[dict[str, str]]) -> bool:
                 )
             except (OSError, subprocess.SubprocessError):
                 proc = None
-            if proc is not None and proc.stdout.strip():
-                try:
-                    data = json.loads(proc.stdout)
-                except json.JSONDecodeError:
-                    data = None
+            if proc is not None:
+                data = None
+                if proc.stdout.strip():
+                    try:
+                        parsed = json.loads(proc.stdout)
+                        if isinstance(parsed, dict):
+                            data = parsed
+                    except json.JSONDecodeError:
+                        data = None
                 if isinstance(data, dict):
+                    corrupt_list = data.get("corrupt_records") or []
+                    if corrupt_list:
+                        names = [
+                            f"{c.get('file', '?')} ({c.get('error', 'invalid')})" if isinstance(c, dict) else str(c)
+                            for c in corrupt_list[:5]
+                        ]
+                        findings.append(finding(
+                            "MEMORY_CORRUPT_STORE",
+                            "tier1",
+                            "memory",
+                            f"Content-hash mismatch or corrupt memory record(s) detected ({len(corrupt_list)}).",
+                            ", ".join(names),
+                            "Never hand-edit records under `.agents/knowledge/records/`; confirm with the user to quarantine corrupt file(s) into `.agents/knowledge/quarantine/` and re-capture via `memory.py capture`.",
+                        ))
                     if data.get("diagnostics") or data.get("decision_conflicts") or data.get("artifact_conflicts"):
                         details = []
                         if data.get("diagnostics"):
@@ -838,6 +858,16 @@ def check_memory(root: Path, findings: list[dict[str, str]]) -> bool:
                             ", ".join(data["open_severe_bugs"][:5]),
                             "Resolve or record a verified fix/review referencing these issues before merge/release.",
                         ))
+                elif proc.returncode != 0:
+                    err_line = ((proc.stderr or "").strip().splitlines() or ["memory.py check exited non-zero"])[0]
+                    findings.append(finding(
+                        "MEMORY_CORRUPT_STORE",
+                        "tier1",
+                        "memory",
+                        f"Project memory check failed (exit {proc.returncode}): {err_line}",
+                        ".agents/knowledge/records",
+                        "Run `memory.py check` to locate corrupt or hand-edited record(s), confirm quarantine with the user, and re-capture via `memory.py capture`.",
+                    ))
     return missing_records_dir
 
 
@@ -1409,6 +1439,14 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
             if cov.get("must_untested"):
                 item("MUST_NOT_TESTED", f"{len(cov['must_untested'])} Must requirement(s) are not named in any test: {', '.join(cov['must_untested'][:8])}.",
                      "Put the R-/SC- ID in the test name or tag that proves it (for example `it(\"[R-16] ...\")`), then re-run `work_graph.py coverage`.")
+            if cov.get("static_only_tests"):
+                files_str = ", ".join(f"{e['file']} ({len(e['ids'])})" for e in cov["static_only_tests"][:5])
+                summary = f"Requirement(s) tested only by static source-text grep tests (no app imports): {files_str}."
+                action = "Replace or supplement static `readFileSync`/text-grep tests with behavioral tests that execute the real code seam."
+                if strict and cov.get("must_static_only"):
+                    item("STATIC_ONLY_TESTS", summary, action)
+                else:
+                    notes.append({"id": "STATIC_ONLY_TESTS", "summary": summary})
         if tasks and not cov:
             notes.append({"id": "COVERAGE_UNAVAILABLE", "summary": "`work_graph.py coverage` did not return JSON."})
     active_tasks = [tid for tid, t in tasks.items() if t.get("status") != "withdrawn"]
@@ -1459,6 +1497,15 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
                 item("DECISION_SPEC_DRIFT", summary, action)
             else:
                 notes.append({"id": "DECISION_SPEC_DRIFT", "summary": summary})
+        mem_drift = val.get("decision_memory_drift") or []
+        if mem_drift:
+            summary = ("Decision(s) marked resolved in a spec table but still `proposed` in project memory: "
+                       + ", ".join(f"{d['id']} ({d['source']})" for d in mem_drift[:5]) + ".")
+            action = "Capture an `accepted` decision record in project memory (`topic: D-...`, `source: ...`) so memory and spec agree."
+            if strict:
+                item("DECISION_MEMORY_DRIFT", summary, action)
+            else:
+                notes.append({"id": "DECISION_MEMORY_DRIFT", "summary": summary})
         unlabelled = val.get("unlabelled_severe_closures") or []
         if unlabelled:
             summary = (f"{len(unlabelled)} S1/S2 bug(s) were closed by a review without a resolution: "
@@ -1496,7 +1543,37 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
             notes.append({"id": "TRACE_WARNINGS", "summary": summary})
 
     records = _memory_records(root)
-    if (root / ".agents/skills/project-memory/scripts/memory.py").is_file():
+    mem_script = root / ".agents/skills/project-memory/scripts/memory.py"
+    if mem_script.is_file():
+        if records:
+            git_proc = run_git(root, "rev-parse", "--show-toplevel")
+            if git_proc is not None and git_proc.returncode == 0:
+                try:
+                    mproc = subprocess.run(
+                        [sys.executable, str(mem_script), "check", "--compact"],
+                        cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
+                    )
+                except (OSError, subprocess.SubprocessError):
+                    mproc = None
+                if mproc is not None:
+                    mdata = None
+                    if mproc.stdout.strip():
+                        try:
+                            parsed_m = json.loads(mproc.stdout)
+                            if isinstance(parsed_m, dict):
+                                mdata = parsed_m
+                        except json.JSONDecodeError:
+                            mdata = None
+                    if isinstance(mdata, dict) and mdata.get("corrupt_records"):
+                        names = ", ".join(c.get("file", "?") for c in mdata["corrupt_records"][:5] if isinstance(c, dict))
+                        item("MEMORY_CORRUPT_STORE",
+                             f"Project memory has {len(mdata['corrupt_records'])} corrupt/hash-mismatched record(s): {names}.",
+                             "Confirm quarantine of corrupt record(s) into `.agents/knowledge/quarantine/` and re-capture via `memory.py capture`.")
+                    elif mdata is None and mproc.returncode != 0:
+                        err_line = ((mproc.stderr or "").strip().splitlines() or ["memory.py check failed"])[0]
+                        item("MEMORY_CORRUPT_STORE",
+                             f"Project memory failed validation (exit {mproc.returncode}): {err_line}",
+                             "Run `memory.py check` to locate corrupt record(s), confirm quarantine, and re-capture via `memory.py capture`.")
         latest = max((r.get("at", "") for r in records), default="")
         behind = _commits_since(root, latest or None)
         if behind is not None and behind >= window:
@@ -1546,6 +1623,52 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
     if lessons and not (solutions_dir.is_dir() and any(solutions_dir.glob("*.md"))):
         notes.append({"id": "LESSONS_NOT_PROMOTED", "summary": f"{len(lessons)} lesson record(s) exist but `docs/solutions/` has no notes; promote lessons that change how code is written (and add standing rules to `docs/engineering/dev-guidelines.md`)."})
 
+    # BATCH_STATUS_DRIFT: all tasks in a type: task-batch doc are done while the batch itself is still draft/outline
+    if tasks:
+        by_batch: dict[str, list[dict]] = {}
+        for t in tasks.values():
+            if t.get("format") == "batch" and t.get("path"):
+                by_batch.setdefault(t["path"], []).append(t)
+        drifted_batches: list[str] = []
+        for brel, btasks in sorted(by_batch.items()):
+            active_b = [t for t in btasks if t.get("status") != "withdrawn"]
+            if active_b and all(t.get("status") == "done" for t in active_b):
+                bpath = root / brel
+                if bpath.is_file() and not bpath.is_symlink():
+                    head = bpath.read_text(encoding="utf-8", errors="ignore")[:1200]
+                    sm = SPEC_FM_STATUS_RE.search(head)
+                    if (sm.group(1) if sm else "draft") in {"draft", "outline"}:
+                        drifted_batches.append(brel)
+        if drifted_batches:
+            summary = f"All active tasks in batch file(s) are `done`, but the batch document still has status `draft`/`outline`: {', '.join(drifted_batches[:5])}."
+            notes.append({"id": "BATCH_STATUS_DRIFT", "summary": summary})
+
+    # CONTEXT_SCAFFOLD_DRIFT: runnable app + done tasks exist while context files still hold pre-scaffold text
+    has_app_manifest = any(
+        (root / m).is_file()
+        for m in ("package.json", "pyproject.toml", "go.mod", "Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts")
+    )
+    if done and has_app_manifest:
+        pre_scaffold_re = re.compile(
+            r"\b(?:no runnable app scaffold yet|no live connection exists yet|not designed yet)\b",
+            re.I,
+        )
+        stale_ctx: list[str] = []
+        for rel in ("context/environments.md", "context/systems-of-record.md", "context/resources.yaml", "context/glossary.md"):
+            p = root / rel
+            if not p.is_file() or p.is_symlink():
+                continue
+            txt = p.read_text(encoding="utf-8", errors="ignore")
+            if pre_scaffold_re.search(txt):
+                stale_ctx.append(rel)
+        if stale_ctx:
+            summary = f"Runnable code and {len(done)} done task(s) exist, but context file(s) still contain pre-scaffold notes: {', '.join(stale_ctx)}."
+            action = "Refresh `context/environments.md`, `context/systems-of-record.md`, and `context/resources.yaml` to reflect the live stack, auth, and local datastore."
+            if strict:
+                item("CONTEXT_SCAFFOLD_DRIFT", summary, action)
+            else:
+                notes.append({"id": "CONTEXT_SCAFFOLD_DRIFT", "summary": summary})
+
     wiki_index = root / "docs/wiki/capabilities/_index.md"
     if wiki_index.is_file() and done:
         text = wiki_index.read_text(encoding="utf-8", errors="ignore")
@@ -1556,6 +1679,17 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
             else:
                 item("WIKI_NOT_SYNCED", wiki_summary,
                      "Run `project-wiki` to flip shipped capabilities to `Live` (or `Beta / Flagged`) and write their capability pages.")
+        elif WIKI_LIVE_RE.search(text):
+            wiki_home = root / "docs/wiki/index.md"
+            if wiki_home.is_file() and not wiki_home.is_symlink():
+                home_txt = wiki_home.read_text(encoding="utf-8", errors="ignore")
+                if re.search(r"\b(?:greenfield seed|\(planned\))\b", home_txt, re.I):
+                    summary = "`docs/wiki/capabilities/_index.md` marks capabilities `Live`, but `docs/wiki/index.md` still says Greenfield Seed / `(planned)`."
+                    action = "Update `docs/wiki/index.md` lifecycle stage and system diagram to reflect the live product."
+                    if strict:
+                        item("WIKI_HOME_DRIFT", summary, action)
+                    else:
+                        notes.append({"id": "WIKI_HOME_DRIFT", "summary": summary})
 
     findings: list[dict[str, str]] = []
     check_agents_and_toolchain(root, findings, [])

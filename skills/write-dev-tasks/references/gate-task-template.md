@@ -36,9 +36,10 @@ Keep every heading. Write `n/a — <reason>` when a section does not apply.
 ## 2. Mechanical gate checklist
 
 - [ ] `work_graph.py validate --strict` exits 0
-- [ ] `work_graph.py coverage --strict` shows 0 uncovered Must requirements and 0 untested Must requirements (or every gap has an explicit `fix now` / `defer` / `withdraw` / `accept` decision)
+- [ ] `work_graph.py coverage --strict` shows 0 uncovered Must requirements, 0 untested Must requirements, and 0 `must_static_only` source-grep-only tests (or every gap has an explicit `fix now` / `defer` / `withdraw` / `accept` decision)
 - [ ] `acceptance_guard.py check --base <base>` reports 0 violations
-- [ ] `acceptance_guard.py pending-summary` reports 0 remaining pending tests for gated tasks/requirements
+- [ ] `acceptance_guard.py pending-summary` reports 0 remaining pending tests and no silent conditional skips hiding required suites for gated tasks/requirements
+- [ ] If the product has a UI: entry-to-exit walkthrough from signed-in `/` across all primary nav routes confirms shell/auth chrome is intact and zero stale scaffold copy (*"later slices"*, *"coming soon"*) remains
 - [ ] `doctor.py closeout --strict` is `clean`
 - [ ] `ready-to-merge` printed **Ready** for the exact candidate revision and recorded a `review` record in project memory
 

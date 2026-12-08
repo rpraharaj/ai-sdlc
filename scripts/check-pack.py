@@ -756,6 +756,7 @@ def main() -> int:
         run_check(ROOT / "scripts/test-delivery-loop.py", [], errors)
         run_check(ROOT / "scripts/test-records-loop.py", [], errors)
         run_check(ROOT / "scripts/test-tier-l.py", [], errors)
+        run_check(ROOT / "scripts/test-crm-pilot-enhancements.py", [], errors)
         # Each case copies the pack and drives Git; slow file systems (Windows runners) need the headroom.
         run_check(ROOT / "scripts/test-check-pack.py", [], errors, timeout=900)
     if errors:

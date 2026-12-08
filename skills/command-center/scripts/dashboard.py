@@ -89,9 +89,11 @@ def skills_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def run_json_helper(script: Path, args: list[str], cwd: Path, timeout: int = 25) -> dict | None:
+def run_json_helper_checked(
+    script: Path, args: list[str], cwd: Path, timeout: int = 25
+) -> tuple[dict | None, str | None]:
     if not script.is_file():
-        return None
+        return None, None
     try:
         proc = subprocess.run(
             [sys.executable, str(script), *args],
@@ -100,16 +102,25 @@ def run_json_helper(script: Path, args: list[str], cwd: Path, timeout: int = 25)
             text=True, encoding="utf-8", errors="replace",
             timeout=timeout,
         )
-    except (OSError, subprocess.SubprocessError):
-        return None
+    except (OSError, subprocess.SubprocessError) as exc:
+        return None, f"{script.name} {args[0] if args else ''}: {exc}".strip()
     raw = (proc.stdout or "").strip()
-    if not raw:
-        return None
-    try:
-        parsed = json.loads(raw)
-        return parsed if isinstance(parsed, dict) else None
-    except json.JSONDecodeError:
-        return None
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                return parsed, None
+        except json.JSONDecodeError:
+            pass
+    if proc.returncode != 0:
+        err_line = ((proc.stderr or "").strip().splitlines() or [f"exited {proc.returncode}"])[0]
+        return None, redact_secrets(err_line)
+    return None, None
+
+
+def run_json_helper(script: Path, args: list[str], cwd: Path, timeout: int = 25) -> dict | None:
+    parsed, _ = run_json_helper_checked(script, args, cwd, timeout=timeout)
+    return parsed
 
 
 def parse_frontmatter(text: str) -> tuple[dict, str]:
@@ -747,12 +758,20 @@ def collect_payload(root: Path, since: str = "14d", include_docs: bool = True, m
     scan_script = sroot / "onboard-codebase/scripts/scan_repo.py"
     doc_script = sroot / "pack-doctor/scripts/doctor.py"
 
-    resume = run_json_helper(mem_script, ["resume", "--since", since, "--limit", "40", "--compact"], root) or {}
-    log_all = run_json_helper(mem_script, ["log", "--kind", "all", "--since", since, "--limit", "100", "--include-commits", "--compact"], root) or {}
+    helper_errors: list[dict[str, str]] = []
+
+    def _run_checked(label: str, script: Path, args: list[str], timeout: int = 25) -> dict:
+        data, err = run_json_helper_checked(script, args, root, timeout=timeout)
+        if err:
+            helper_errors.append({"helper": label, "error": err})
+        return data or {}
+
+    resume = _run_checked("memory.py resume", mem_script, ["resume", "--since", since, "--limit", "40", "--compact"])
+    log_all = _run_checked("memory.py log", mem_script, ["log", "--kind", "all", "--since", since, "--limit", "100", "--include-commits", "--compact"])
     lessons = run_json_helper(mem_script, ["lessons", "--compact"], root) or {"min_confirmations": 3, "lessons": []}
     log_all["lessons"] = lessons
 
-    wg_validate = run_json_helper(wg_script, ["validate", "--root", str(root), "--compact"], root) or {}
+    wg_validate = _run_checked("work_graph.py validate", wg_script, ["validate", "--root", str(root), "--compact"])
     wg_next = run_json_helper(wg_script, ["next", "--root", str(root), "--compact"], root) or {}
     wg_cov_raw = run_json_helper(wg_script, ["coverage", "--root", str(root), "--compact"], root) or {}
     wg_view = run_json_helper(wg_script, ["view", "--root", str(root), "--format", "json", "--compact"], root) or {}
@@ -845,6 +864,7 @@ def collect_payload(root: Path, since: str = "14d", include_docs: bool = True, m
         "git_pulse": git_pulse,
         "codebase": codebase,
         "doctor": doctor,
+        "helper_errors": helper_errors,
         "resources": resources,
         "pipeline": pipeline,
         "documents": documents,
@@ -935,6 +955,7 @@ def write_dashboard(root: Path, output_path: Path, since: str, include_docs: boo
             "active_decisions": len(payload["resume"].get("active_decisions") or []),
             "documents": len(payload["documents"]),
             "doctor_status": payload["doctor"].get("status", "unknown"),
+            "helper_errors": len(payload.get("helper_errors") or []),
         },
     }
 

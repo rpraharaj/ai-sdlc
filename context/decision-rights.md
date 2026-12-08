@@ -43,4 +43,3 @@ Replace role titles with the real names or team aliases this program uses. Add r
 
 | Decision / waiver | Artifact / release | Revision | Environment or n/a | Human signer | Date | Outcome | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| | | | | | | | |
