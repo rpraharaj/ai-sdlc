@@ -36,9 +36,10 @@ Why or how is still open — `shape-initiative` or `design-initiative`. Do not s
    Note: use a normal branch and start from `work_graph.py packet <TASK-ID> --compact` to avoid context rot (opt-in Git worktree only when running concurrent parallel workers)
 4. Skill: `write-tests`
    Agent profile: `implementer`
-   Note: capture RED-before-GREEN failure proof for new behavior or bug fixes; name each test after the R-/SC- id it proves. Capture each bug found as an `issue` against `task:<TASK-ID>` with `severity`, `repro`, `expected`, and `actual`; record the author's `fix` as `fixed`, and the independent check as `verified` (it inherits the commit and test)
+   Note: capture RED-before-GREEN failure proof for new behavior or bug fixes; name each test after the R-/SC- id it proves (behavioral tests, never `readFileSync` source-text greps). When the first behavioral test lands and `AGENTS.md` still has `Guarded acceptance tests: (none)`, offer in one line to configure the test glob. Capture each bug found as an `issue` tagged with `task: "<TASK-ID>"` (and `feature` when applicable), `severity`, `repro`, `expected`, and `actual`; record the author's `fix` as `fixed`, and the independent check as `verified` (it inherits the commit and test)
 5. Skill: `verify-ui` if the slice touches UI
    Agent profile: `implementer`
+   Note: include an entry-to-exit navigation walkthrough from signed-in `/` across primary nav routes (checking auth/shell chrome and stale placeholder copy)
 6. Skill: `a11y-pass` if the slice adds or changes interactive UI
    Agent profile: `reviewer`
 7. Skill: `review-change`
@@ -52,7 +53,7 @@ Why or how is still open — `shape-initiative` or `design-initiative`. Do not s
    Stop if: any required check is failed, unknown, or not run without an authorized revision-bound waiver; rerun affected checks and approvals after edits
 10. Skill: `pack-doctor` (final slice close-out: `doctor.py closeout [--strict]` — skip re-running if Step 9 already printed `clean` with zero subsequent edits)
     Agent profile: `verifier`
-    Note: in Tier L (`context/definition-of-done.md`) closeout runs strict and blocks on PRD acceptance and coverage-checklist gaps; refresh `work_graph.py index --doc docs/index.md`. In Tier S, pure documentation/memory nudges report as notes while engineering gates still block. Mark finished tasks with `work_graph.py mark <TASK-ID> --status done --evidence "<sha>: <check output>"`, capture a concise `project-memory` checkpoint, sync `project-wiki` when behavior changed, and re-run only if items remained open
+    Note: in Tier L (`context/definition-of-done.md`) closeout runs strict and blocks on PRD acceptance and coverage-checklist gaps; refresh `work_graph.py index --doc docs/index.md`. In Tier S, pure documentation/memory nudges report as notes while engineering gates still block. Mark finished tasks with `work_graph.py mark <TASK-ID> --status done --evidence "<sha>: <check output>"`, capture a concise `project-memory` checkpoint tagged with `task` (and `feature` when applicable), sync `project-wiki` when behavior changed, and re-run only if items remained open
     Stop if: `closeout` still lists blocking items and no human recorded why they stay open
 
 ## Failure

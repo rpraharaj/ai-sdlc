@@ -318,7 +318,7 @@ All 67 durable artifact, wiki, solution, and context templates (`docs/**`, `DESI
 python3 scripts/check-pack.py
 ```
 
-CI ([`.github/workflows/check-pack.yml`](.github/workflows/check-pack.yml)) runs the same command on Linux, macOS, and Windows with Python 3.9 and 3.13 — checking structure, frontmatter, denylist, AST/hygiene ratchets, links, 82 static evals, and 203 tests covering the installer, validator, `memory.py`, `scan_repo.py`, `work_graph.py`, `acceptance_guard.py`, `doctor.py`, `dashboard.py`, `check_mockups.py`, gate self-tests, end-to-end delivery loop, records-to-task gates, Tier L traceability, and `run-live-evals.py --dry-run`.
+CI ([`.github/workflows/check-pack.yml`](.github/workflows/check-pack.yml)) runs the same command on Linux, macOS, and Windows with Python 3.9 and 3.13 — checking structure, frontmatter, denylist, AST/hygiene ratchets, links, 82 static evals, and 208 tests covering the installer, validator, `memory.py`, `scan_repo.py`, `work_graph.py`, `acceptance_guard.py`, `doctor.py`, `dashboard.py`, `check_mockups.py`, gate self-tests, end-to-end delivery loop, records-to-task gates, Tier L traceability, CRM pilot enhancements, and `run-live-evals.py --dry-run`.
 
 - [docs/README.md](docs/README.md) — full documentation index and [docs/how-to-use.md](docs/how-to-use.md) walkthrough.
 - [docs/reference/pilot.md](docs/reference/pilot.md) — supervised two-client pilot checklist.

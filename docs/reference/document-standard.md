@@ -42,7 +42,7 @@ Per-task spec files (and structured task batches) use OKF's `x-sdlc-*` extension
 - `x-sdlc-id`: unique task ID (e.g. `TASK-CHK-01-01`)
 - `x-sdlc-kind`: `skeleton` | `dev` | `qa` | `gate` | `docs`
 - `x-sdlc-track`: `backend` | `web` | `mobile` | `data` | `infra` | `qa` | `fullstack`
-- `x-sdlc-task-status`: `draft` | `ready` | `in_progress` | `in_review` | `changes_requested` | `blocked` | `done` | `withdrawn`
+- `x-sdlc-task-status`: `outline` | `draft` | `ready` | `in_progress` | `in_review` | `changes_requested` | `blocked` | `done` | `withdrawn` (`outline` marks rolling-wave tasks held out of `next` until detailed to `ready`)
 - `x-sdlc-strict`: optional `true` to promote strict traceability and ID-hygiene warnings in this document to validation errors
 - `x-sdlc-priority`: optional `high` | `medium` | `low` (defaults to `medium`; used by `work_graph.py next` alongside `parallel_safe` and `unblocks_count`)
 - `x-sdlc-depends-on`: list of upstream task IDs (must form an acyclic DAG)

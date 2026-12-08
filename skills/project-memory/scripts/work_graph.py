@@ -43,13 +43,14 @@ VALID_TYPES = {
 }
 VALID_STATUS = {"outline", "draft", "review", "stable", "deprecated", "archived", "withdrawn"}
 VALID_TASK_STATUS = {
-    "draft", "ready", "in_progress", "in_review", "changes_requested", "blocked", "done", "withdrawn",
+    "outline", "draft", "ready", "in_progress", "in_review", "changes_requested", "blocked", "done", "withdrawn",
 }
 VALID_PRIORITIES = {"high", "medium", "low"}
 PRIORITY_RANK = {"high": 0, "medium": 1, "low": 2}
 SPLIT_FILES_THRESHOLD = 6
 IN_FLIGHT = {"in_progress", "in_review", "changes_requested"}
 STATUS_STYLE = {
+    "outline": "#f4f6f7",
     "draft": "#f0f3f4",
     "ready": "#e5eef7",
     "in_progress": "#fbf0dc",
@@ -117,6 +118,24 @@ def git_file_head(root: Path, rel_path: str, cache: dict[str, str | None]) -> st
         sha = ""
     cache[rel_path] = sha or None
     return cache[rel_path]
+
+
+def git_is_ancestor(root: Path, ancestor: str, descendant: str, cache: dict[tuple[str, str], bool]) -> bool:
+    if ancestor == descendant:
+        return True
+    key = (ancestor, descendant)
+    if key in cache:
+        return cache[key]
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "merge-base", "--is-ancestor", ancestor, descendant],
+            capture_output=True, timeout=5,
+        )
+        ok = proc.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        ok = False
+    cache[key] = ok
+    return ok
 
 
 def git_dirty_paths(root: Path) -> set[str]:
@@ -343,7 +362,10 @@ def load_memory_blockers(
             continue
         # Risks and doc gaps carry a severity for triage only; they gate tasks through explicit `blocks`.
         severe = data.get("severity") in {"S1", "S2"} and data.get("category") not in {"risk", "doc_gap"}
-        targets = {task_target(data.get("work", ""))} | {task_target(b) for b in data.get("blocks", []) or []}
+        targets = (
+            {task_target(data.get("work", "")), task_target(data.get("task", ""))}
+            | {task_target(b) for b in data.get("blocks", []) or []}
+        )
         for link in data.get("links", []) or []:
             if isinstance(link, dict):
                 targets.add(task_target(link.get("to", "")))
@@ -684,6 +706,7 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
     stale_docs: list[dict] = []
     stale_sources: list[dict] = []
     git_sha_cache: dict[str, str | None] = {}
+    ancestor_cache: dict[tuple[str, str], bool] = {}
     dirty_paths = git_dirty_paths(root)
     docs: dict[str, dict] = {}
     tasks: dict[str, dict] = {}
@@ -803,6 +826,9 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
             elif src_rev and GIT_SHA_RE.fullmatch(src_rev):
                 latest_sha = git_file_head(root, src_path, git_sha_cache)
                 if latest_sha and not (latest_sha.startswith(src_rev) or src_rev.startswith(latest_sha)):
+                    doc_head = git_file_head(root, rel, git_sha_cache) if doc_type in {"wiki", "qa"} else None
+                    if doc_head and git_is_ancestor(root, latest_sha, doc_head, ancestor_cache):
+                        continue
                     stale_sources.append({
                         "doc": rel,
                         "source": src_path,
@@ -811,6 +837,19 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                     })
                     warnings.append(
                         f"{rel}: source {src_path} changed since recorded revision {src_rev} (now {latest_sha[:12]})"
+                    )
+            elif not src_rev and doc_type in {"wiki", "qa"} and src_path not in dirty_paths and rel not in dirty_paths:
+                latest_sha = git_file_head(root, src_path, git_sha_cache)
+                doc_head = git_file_head(root, rel, git_sha_cache)
+                if latest_sha and doc_head and not git_is_ancestor(root, latest_sha, doc_head, ancestor_cache):
+                    stale_sources.append({
+                        "doc": rel,
+                        "source": src_path,
+                        "recorded_revision": doc_head[:12],
+                        "current_revision": latest_sha[:12],
+                    })
+                    warnings.append(
+                        f"{rel}: source {src_path} changed after {rel} was last updated ({doc_head[:12]} -> {latest_sha[:12]})"
                     )
 
         # Validate OKF `x-sdlc-updates:` delta-spec targets (brownfield living-spec sync)
@@ -1002,6 +1041,7 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
     # Parse open decisions (`D-<AREA>-N`) tables across docs and cross-check project-memory decisions/questions
     open_decisions: dict[str, dict] = {}
     resolved_decisions: set[str] = set()
+    spec_resolved_decisions: dict[str, str] = {}
     for rel, doc in sorted(docs.items()):
         for line in strip_code_and_comments(doc["body"]).splitlines():
             dm = DECISION_ID_TABLE_RE.match(line)
@@ -1011,11 +1051,13 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
             cells = [c.strip().strip("*`").lower() for c in line.split("|")]
             if any(c in RESOLVED_DECISION_CELLS for c in cells):
                 resolved_decisions.add(did)
+                spec_resolved_decisions[did] = rel
                 open_decisions.pop(did, None)
             elif did not in resolved_decisions:
                 open_decisions[did] = {"id": did, "source": rel, "status": "open"}
     mem_recs = load_memory_records(root)
     decision_drift: list[dict] = []
+    decision_memory_drift: list[dict] = []
     if mem_recs:
         answered_ids = set()
         # Decisions whose topic is a `D-*` ID: the newest accepted record resolves it; a newer proposal reopens it.
@@ -1065,9 +1107,15 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                 open_decisions[did] = {"id": did, "source": f"memory:{latest['id']}", "status": "reopened"}
             elif did not in resolved_decisions:
                 open_decisions.setdefault(did, {"id": did, "source": f"memory:{latest['id']}", "status": "open"})
+            elif did in spec_resolved_decisions:
+                decision_memory_drift.append({"id": did, "source": spec_resolved_decisions[did], "record": latest["id"]})
     for drift in decision_drift:
         msg = (f"{drift['source']}: decision {drift['id']} is accepted in project memory ({drift['record']}) but still "
                f"open in this spec table; mark the row accepted")
+        (errors if strict or doc_strict.get(drift["source"], False) else warnings).append(msg)
+    for drift in decision_memory_drift:
+        msg = (f"{drift['source']}: decision {drift['id']} is marked resolved in this spec table but still "
+               f"`proposed` in project memory ({drift['record']}); capture an accepted decision record")
         (errors if strict or doc_strict.get(drift["source"], False) else warnings).append(msg)
 
     # Collect threat IDs (TM-*, T-*) from threat-model documents and validate task x-sdlc-threats links
@@ -1172,6 +1220,7 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
         "category_gaps": category_gaps,
         "unlabelled_severe_closures": sorted({rid for ids in unlabelled_closures.values() for rid in ids}),
         "decision_drift": decision_drift,
+        "decision_memory_drift": decision_memory_drift,
         "stale_docs": stale_docs,
         "stale_sources": stale_sources,
         "docs_without_frontmatter": len(legacy_docs),
@@ -1339,6 +1388,19 @@ def _rewrite_task_file(lines: list[str], status: str, evidence: list[str]) -> li
     return [lines[0], *out, *rest]
 
 
+def _merge_evidence(existing: list[str], additions: list[str]) -> list[str]:
+    merged: list[str] = []
+    for raw in existing + additions:
+        item = raw.strip()
+        if not item:
+            continue
+        norm = " ".join(item.lower().split())
+        if any(norm == " ".join(prev.lower().split()) or norm in " ".join(prev.lower().split()) for prev in merged):
+            continue
+        merged.append(item)
+    return merged
+
+
 def _rewrite_batch_section(lines: list[str], start: int, end: int, status: str, new_evidence: list[str]) -> list[str]:
     section = lines[start:end]
     status_idx = next((i for i, l in enumerate(section) if BATCH_STATUS_LINE_RE.match(l)), None)
@@ -1352,11 +1414,12 @@ def _rewrite_batch_section(lines: list[str], start: int, end: int, status: str, 
         ev_idx = next((i for i, l in enumerate(section) if BATCH_EVIDENCE_LINE_RE.match(l)), None)
         if ev_idx is None:
             anchor = next((i for i, l in enumerate(section) if BATCH_STATUS_LINE_RE.match(l)), id_idx)
-            section.insert(anchor + 1, "- **Evidence:** " + "; ".join(new_evidence))
+            section.insert(anchor + 1, "- **Evidence:** " + "; ".join(_merge_evidence([], new_evidence)))
         else:
             m = BATCH_EVIDENCE_LINE_RE.match(section[ev_idx])
             prior = m.group("value").strip()
-            parts = ([] if EMPTY_EVIDENCE_RE.match(prior) else [prior]) + new_evidence
+            existing = [] if EMPTY_EVIDENCE_RE.match(prior) else [p.strip() for p in prior.split(";") if p.strip()]
+            parts = _merge_evidence(existing, new_evidence)
             section[ev_idx] = f"{m.group('prefix')} " + "; ".join(parts)
     return lines[:start] + section + lines[end:]
 
@@ -1434,7 +1497,7 @@ def mark_task(root: Path, bundle: dict, task_id: str, status: str, evidence: lis
         section = bundle["task_sections"][task_id]
         lines = _rewrite_batch_section(lines, section["line_start"], section["line_end"], status, evidence)
     else:
-        lines = _rewrite_task_file(lines, status, list(task["evidence"]) + [e for e in evidence if e not in task["evidence"]])
+        lines = _rewrite_task_file(lines, status, _merge_evidence(list(task["evidence"]), evidence))
     _atomic_write(path, newline.join(lines) + (newline if original.endswith(("\n", "\r\n")) else ""))
     after = load_bundle(root)
     landed = after["tasks"].get(task_id)
@@ -1602,12 +1665,28 @@ def is_test_file(rel_posix: str) -> bool:
     return Path(name).suffix in TEST_CODE_EXTS and any(p.lower() in TEST_DIR_NAMES for p in parts[:-1])
 
 
-def _scan_test_references_split(root: Path, ids: list[str]) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
-    """Map requirement/scenario/test-case IDs to active and `@deferred` test files."""
+STATIC_READ_RE = re.compile(r"\b(?:readFileSync|readFile|read_text|read_bytes|open)\s*\(")
+STATIC_ASSERT_RE = re.compile(r"\b(?:toContain|toMatch|assertIn|includes|assert\s+.*?\bin\b)")
+APP_IMPORT_RE = re.compile(
+    r"""(?:\bfrom\s+["'](?:\.\.?/|#/|@/|~/)|\brequire\s*\(\s*["'](?:\.\.?/|#/|@/|~/)|\bimport\s*\(\s*["'](?:\.\.?/|#/|@/|~/)|^\s*(?:from|import)\s+(?:src|app|lib|server|api|pkg|internal|core)\b|\b(?:fetch|request|supertest|subprocess\.run|page\.goto|render|mount)\s*\()""",
+    re.M,
+)
+
+
+def _is_static_source_grep_test(content: str) -> bool:
+    """True when a test file only reads source text to match strings and imports/invokes no app code."""
+    return bool(STATIC_READ_RE.search(content) and STATIC_ASSERT_RE.search(content) and not APP_IMPORT_RE.search(content))
+
+
+def _scan_test_references_split(
+    root: Path, ids: list[str]
+) -> tuple[dict[str, list[str]], dict[str, list[str]], set[str]]:
+    """Map requirement/scenario/test-case IDs to active and `@deferred` test files, plus static-only test files."""
     active_found: dict[str, set[str]] = defaultdict(set)
     deferred_found: dict[str, set[str]] = defaultdict(set)
+    static_only_files: set[str] = set()
     if not ids or not root.is_dir():
-        return {}, {}
+        return {}, {}, set()
     alternation = "|".join(re.escape(i) for i in sorted(set(ids), key=len, reverse=True))
     id_re = re.compile(r"(?<![A-Za-z0-9_-])(" + alternation + r")(?![A-Za-z0-9_])")
     scanned = 0
@@ -1631,11 +1710,13 @@ def _scan_test_references_split(root: Path, ids: list[str]) -> tuple[dict[str, l
                 return (
                     {k: sorted(v) for k, v in active_found.items()},
                     {k: sorted(v) for k, v in deferred_found.items()},
+                    static_only_files,
                 )
             try:
                 content = fpath.read_text(encoding="utf-8", errors="replace")[:TEST_SCAN_BYTES_LIMIT]
             except OSError:
                 continue
+            file_matched_active = False
             prev_deferred = False
             for line in content.splitlines():
                 line_deferred = bool(DEFERRED_TAG_RE.search(line))
@@ -1646,16 +1727,20 @@ def _scan_test_references_split(root: Path, ids: list[str]) -> tuple[dict[str, l
                             deferred_found[m.group(1)].add(rel_posix)
                         else:
                             active_found[m.group(1)].add(rel_posix)
+                            file_matched_active = True
                 prev_deferred = line_deferred and not line.strip().endswith("}")
+            if file_matched_active and _is_static_source_grep_test(content):
+                static_only_files.add(rel_posix)
     return (
         {k: sorted(v) for k, v in active_found.items()},
         {k: sorted(v) for k, v in deferred_found.items()},
+        static_only_files,
     )
 
 
 def scan_test_references(root: Path, ids: list[str]) -> dict[str, list[str]]:
     """Map requirement/scenario IDs to the test files whose source mentions them (e.g. `it("[R-16] ...")`)."""
-    active_found, _ = _scan_test_references_split(root, ids)
+    active_found, _, _ = _scan_test_references_split(root, ids)
     return active_found
 
 
@@ -1771,9 +1856,9 @@ def compute_coverage(bundle: dict, root: Path | None = None, junit_paths: list[P
 
     all_ids = sorted(active_sources)
     if root is not None:
-        tested_in, deferred_tests = _scan_test_references_split(root, all_ids)
+        tested_in, deferred_tests, static_only_files = _scan_test_references_split(root, all_ids)
     else:
-        tested_in, deferred_tests = {}, {}
+        tested_in, deferred_tests, static_only_files = {}, {}, set()
     junit_data = parse_junit_files(junit_paths, all_ids) if junit_paths else None
     junit_by_id = junit_data["by_id"] if junit_data else {}
 
@@ -1817,6 +1902,19 @@ def compute_coverage(bundle: dict, root: Path | None = None, junit_paths: list[P
                 if r and not r.get("deferred") and not r["tested_in"] and r.get("junit_status") != "passed":
                     done_task_untested.append({"task": tid, "id": r["id"]})
 
+    static_by_file: dict[str, list[str]] = defaultdict(list)
+    must_static_only: list[str] = []
+    if root is not None and static_only_files:
+        for r in rows:
+            if r.get("deferred") or not r["tested_in"]:
+                continue
+            if all(tf in static_only_files for tf in r["tested_in"]):
+                for tf in r["tested_in"]:
+                    static_by_file[tf].append(r["id"])
+                if r["must"]:
+                    must_static_only.append(r["id"])
+    static_only_tests = [{"file": f, "ids": sorted(set(ids))} for f, ids in sorted(static_by_file.items())]
+
     out: dict = {
         "total_items": len(rows),
         "covered": sum(1 for r in rows if r["covered_by"]),
@@ -1829,6 +1927,8 @@ def compute_coverage(bundle: dict, root: Path | None = None, junit_paths: list[P
             r["id"] for r in rows
             if r["must"] and not r["tested_in"] and not r.get("deferred") and r.get("junit_status") != "passed"
         ] if root is not None else [],
+        "must_static_only": sorted(set(must_static_only)),
+        "static_only_tests": static_only_tests,
         "outline": sorted(outline_ids),
         "deferred": sorted(r["id"] for r in rows if r.get("deferred")),
         "withdrawn": sorted(withdrawn_ids),
@@ -2395,13 +2495,13 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
             ["map", "--focus", *existing_touch[:6], "--budget", str(map_budget), "--root", str(root)],
         )
 
-    # Optional active project-memory context (if memory.py is installed and task has work ID)
+    # Optional active project-memory context (task-scoped records + active work context)
     memory_summary = None
-    if task["work"]:
+    if task["work"] or task["id"]:
         mem_raw = _run_sibling_helper(
             root,
             ".agents/skills/project-memory/scripts/memory.py",
-            ["context", task["work"], "--active-only", "--compact"],
+            ["context", task["work"] or f"task:{task['id']}", "--active-only", "--compact"],
         )
         if mem_raw:
             try:
@@ -2414,6 +2514,28 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
                 }
             except json.JSONDecodeError:
                 memory_summary = None
+        task_log_raw = _run_sibling_helper(
+            root,
+            ".agents/skills/project-memory/scripts/memory.py",
+            ["log", "--task", task["id"], "--limit", "10", "--compact"],
+        )
+        if task_log_raw:
+            try:
+                tlog = json.loads(task_log_raw)
+                entries = tlog.get("entries") or []
+                if entries:
+                    memory_summary = memory_summary or {}
+                    memory_summary["task_records"] = [
+                        {
+                            "handle": e.get("handle") or e.get("id"),
+                            "kind": e.get("kind"),
+                            "state": e.get("state"),
+                            "summary": e.get("summary"),
+                        }
+                        for e in entries[:8]
+                    ]
+            except json.JSONDecodeError:
+                pass
 
     path_scoped = [d for d in ctx_for["docs"] if d["path"] != task["path"]]
     read_first: list[str] = []
@@ -2659,6 +2781,70 @@ def render_status_text(st: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def sync_sources(root: Path, bundle: dict, types: set[str] | None = None, apply: bool = False) -> dict:
+    """Refresh stale pinned `sources[].revision` SHAs in matching docs (dry-run unless apply=True)."""
+    allowed = types or {"wiki", "qa"}
+    git_sha_cache: dict[str, str | None] = {}
+    updates: list[dict[str, str]] = []
+    by_doc: dict[str, list[dict[str, str]]] = defaultdict(list)
+    for item in bundle.get("stale_sources") or []:
+        rel = item.get("doc")
+        src = item.get("source")
+        old_rev = item.get("recorded_revision")
+        if not rel or not src or not old_rev or not GIT_SHA_RE.fullmatch(old_rev):
+            continue
+        doc = bundle["docs"].get(rel)
+        if not doc or str(doc["meta"].get("type") or "") not in allowed:
+            continue
+        latest = git_file_head(root, src, git_sha_cache)
+        if not latest or latest.startswith(old_rev) or old_rev.startswith(latest):
+            continue
+        by_doc[rel].append({"doc": rel, "source": src, "from": old_rev, "to": latest[:12]})
+
+    files_updated: list[str] = []
+    for rel, changes in sorted(by_doc.items()):
+        path = root / rel
+        if path.is_symlink() or not path.is_file():
+            continue
+        original = path.read_text(encoding="utf-8")
+        newline = "\r\n" if "\r\n" in original else "\n"
+        lines = original.splitlines()
+        if not lines or lines[0].strip() != "---":
+            continue
+        try:
+            end_fm = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
+        except StopIteration:
+            continue
+        target_map = {c["source"]: c for c in changes}
+        current_src: str | None = None
+        changed = False
+        for i in range(1, end_fm):
+            m_path = re.match(r'^(\s*-\s*path:\s*)(["\']?)([^"\']+)\2\s*$', lines[i])
+            if m_path:
+                current_src = m_path.group(3).strip()
+                continue
+            m_rev = re.match(r'^(\s*revision:\s*)(["\']?)([0-9a-fA-F]{7,40})\2(\s*)$', lines[i])
+            if m_rev and current_src and current_src in target_map:
+                c = target_map[current_src]
+                quote = m_rev.group(2)
+                lines[i] = f"{m_rev.group(1)}{quote}{c['to']}{quote}{m_rev.group(4)}"
+                updates.append(c)
+                changed = True
+                current_src = None
+            elif lines[i].lstrip().startswith("- "):
+                current_src = None
+        if changed and apply:
+            _atomic_write(path, newline.join(lines) + (newline if original.endswith(("\n", "\r\n")) else ""))
+            files_updated.append(rel)
+
+    return {
+        "apply": apply,
+        "types": sorted(allowed),
+        "updates": updates,
+        "files_updated": files_updated,
+    }
+
+
 def configure_stdio() -> None:
     """Write UTF-8 even when a Windows console or pipe defaults to a legacy code page."""
     for stream in (sys.stdout, sys.stderr):
@@ -2671,7 +2857,7 @@ def main() -> int:
     configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("validate", "analyze", "next", "release", "mark", "context-for", "packet", "status", "coverage", "index", "impact", "view"):
+    for name in ("validate", "analyze", "next", "release", "mark", "context-for", "packet", "status", "coverage", "index", "impact", "view", "sync-sources"):
         p = sub.add_parser(name)
         p.add_argument("--root", type=Path, default=Path.cwd())
         if name == "validate":
@@ -2729,6 +2915,10 @@ def main() -> int:
         elif name == "view":
             p.add_argument("--format", choices=("mermaid", "json"), default="mermaid")
             p.add_argument("--compact", action="store_true")
+        elif name == "sync-sources":
+            p.add_argument("--types", default="wiki,qa", help="comma-separated OKF doc types to refresh (default: wiki,qa)")
+            p.add_argument("--apply", action="store_true", help="write refreshed revision SHAs to files (dry-run by default)")
+            p.add_argument("--compact", action="store_true")
 
     args = parser.parse_args()
     root = args.root.resolve()
@@ -2745,6 +2935,7 @@ def main() -> int:
             "stale_sources": bundle["stale_sources"],
             "docs_without_frontmatter": bundle["docs_without_frontmatter"],
             "decision_drift": bundle["decision_drift"],
+            "decision_memory_drift": bundle["decision_memory_drift"],
             "unlabelled_severe_closures": bundle["unlabelled_severe_closures"],
             "warnings": bundle["warnings"],
             "errors": bundle["errors"],
@@ -2836,7 +3027,7 @@ def main() -> int:
             print(f"work-graph: {exc}", file=sys.stderr)
             return 1
         print(dump(cov))
-        if args.strict and (cov["must_uncovered"] or cov["must_untested"] or cov.get("junit_failed")):
+        if args.strict and (cov["must_uncovered"] or cov["must_untested"] or cov.get("must_static_only") or cov.get("junit_failed")):
             return 1
         return 0
 
@@ -2863,6 +3054,11 @@ def main() -> int:
             print(render_mermaid(bundle), end="")
         else:
             print(dump({"tasks": bundle["tasks"]}))
+        return 0
+
+    if args.cmd == "sync-sources":
+        types = {t.strip() for t in str(args.types or "").split(",") if t.strip()} or {"wiki", "qa"}
+        print(dump(sync_sources(root, bundle, types=types, apply=args.apply)))
         return 0
     return 0
 

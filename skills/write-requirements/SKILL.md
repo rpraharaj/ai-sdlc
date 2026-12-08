@@ -50,7 +50,10 @@ Use [project memory](../project-memory/SKILL.md) to recover the work ID and upst
 1. Read `AGENTS.md` if present. Read `context/glossary.md` and `context/systems-of-record.md` if present.
 2. Read the PRD and verify the authorized human's approval or waiver for this revision. If decision rights or the signer cannot be established, stop. List its goals and Must/Should if it has them. Do not add goals the PRD does not have.
 3. Find the home: first existing `docs/requirements/`, a path `AGENTS.md` names, or offer to create `docs/requirements/`.
-4. Name: `docs/requirements/YYYY-MM-DD-<slug>.md`.
+4. **Adaptive granularity (do not cram multi-module apps into one monolith):**
+   - **Tier S (`<= 15` requirements / 1–2 areas):** single file `docs/requirements/YYYY-MM-DD-<slug>.md`.
+   - **Tier M (`> 15` requirements or 3+ domain modules):** split into **one file per capability/module** under `docs/requirements/<slug>.md` (plus an optional cross-cutting `docs/requirements/quality-<slug>.md` for shared authz/a11y/UX rules), then run `work_graph.py index --doc docs/index.md` so totals stay generated.
+   - **Tier L (multi-PRD enterprise):** `docs/requirements/<prd-area>/REQ-<AREA>-<slug>.md` (or `docs/features/<prd-area>/`), one file per feature, with `work_graph.py index --doc docs/index.md`.
 5. Open [references/requirements-template.md](references/requirements-template.md). Copy every heading. Write `n/a` when unused.
 6. Each requirement:
    - id `R-…`
@@ -65,7 +68,7 @@ Use [project memory](../project-memory/SKILL.md) to recover the work ID and upst
 
 ## Output
 
-- Path: `docs/requirements/YYYY-MM-DD-<slug>.md`
+- Path: `docs/requirements/YYYY-MM-DD-<slug>.md` (Tier S / single feature) or one file per module/feature under `docs/requirements/<slug>.md` / `docs/requirements/<prd-area>/REQ-<AREA>-<slug>.md` (Tier M/L)
 - Template: `references/requirements-template.md`
 
 ## Quality bar

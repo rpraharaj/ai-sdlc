@@ -1733,6 +1733,14 @@ dialog.palette[open] { display: flex; flex-direction: column; animation: palette
         promptBtn("Pull latest changes from upstream and re-run memory.py resume so I see teammates' updates.", "Copy Pull Prompt")
       ));
     }
+    const helperErrors = DATA.helper_errors || [];
+    if (helperErrors.length) {
+      const summary = helperErrors.map(h => (h.helper || "helper") + ": " + (h.error || "failed")).join(" · ");
+      root.appendChild(el("div", { class: "banner danger" },
+        el("div", null, el("strong", null, "Helper Error (" + helperErrors.length + "): "), summary),
+        promptBtn("Run doctor.py check and memory.py check to diagnose and fix the failing pack helper.", "Copy Fix Prompt")
+      ));
+    }
     if (conflicts.length) {
       root.appendChild(el("div", { class: "banner danger" },
         el("div", null, el("strong", null, "Decision Conflict Detected: "), "Opposing accepted decisions on topic(s): " + conflicts.join(", ")),
@@ -2032,6 +2040,7 @@ dialog.palette[open] { display: flex; flex-direction: column; animation: palette
 
     if (state.taskMode === "kanban") {
       const cols = [
+        ...(tasks.some((t) => t.status === "outline") ? [{ key: "outline", label: "Outline", match: (s) => s === "outline" }] : []),
         { key: "ready", label: "Ready / Draft", match: (s) => s === "ready" || s === "draft" },
         { key: "in_progress", label: "In Progress", match: (s) => s === "in_progress" },
         { key: "in_review", label: "In Review", match: (s) => s === "in_review" || s === "changes_requested" },

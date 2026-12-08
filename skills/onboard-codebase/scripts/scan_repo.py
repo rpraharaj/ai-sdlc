@@ -1037,8 +1037,12 @@ def extract_resource_clues(root: Path, files: list[Path]) -> dict:
     stack_versions: list[dict] = []
 
     tracked_frameworks = (
-        "@angular/core", "react", "next", "vue", "nuxt", "svelte",
-        "@nestjs/core", "express", "fastify", "hono", "typescript", "vite",
+        "@angular/core", "react", "next", "vue", "nuxt", "svelte", "astro",
+        "@tanstack/react-start", "@tanstack/react-router", "@remix-run/react",
+        "@nestjs/core", "express", "fastify", "hono",
+        "drizzle-orm", "prisma", "@prisma/client", "better-auth", "next-auth",
+        "tailwindcss", "vitest", "playwright", "@playwright/test",
+        "typescript", "vite",
     )
 
     # 1. MCP server names ONLY (never env/headers/args/secrets)
@@ -1642,13 +1646,20 @@ def scan_repository(root: Path, scope: str | None = None, cache_path: Path | Non
     out_deg: Counter[str] = Counter()
     surprising: list[dict] = []
     area_edges: Counter[tuple[str, str]] = Counter()
+    tested_target_areas: set[str] = set()
+    test_root_names = {"test", "tests", "__tests__", "spec", "specs", "e2e"}
+    shared_util_names = {"lib", "utils", "shared", "common", "types"}
     for e in edges:
         out_deg[e["from"]] += 1
         in_deg[e["to"]] += 1
         a_from, a_to = area_key(e["from"]), area_key(e["to"])
+        from_is_test = bool(TEST_FILE_RE.search(e["from"])) or (a_from.split("/")[0].lower() in test_root_names)
+        if from_is_test:
+            tested_target_areas.add(a_to)
         if a_from != a_to:
             area_edges[(a_from, a_to)] += 1
-            if not TEST_FILE_RE.search(e["from"]):
+            to_leaf = a_to.rsplit("/", 1)[-1].lower()
+            if not from_is_test and to_leaf not in shared_util_names:
                 surprising.append({
                     "from": e["from"],
                     "to": e["to"],
@@ -1674,7 +1685,14 @@ def scan_repository(root: Path, scope: str | None = None, cache_path: Path | Non
         key=lambda item: (-item["in_degree"], -item["total_degree"], item["node"]),
     )[:15]
 
-    untested_areas = sorted(a for a, cnt in code_areas.items() if cnt >= 2 and test_areas[a] == 0)
+    untested_areas = sorted(
+        a for a, cnt in code_areas.items()
+        if cnt >= 2
+        and test_areas[a] == 0
+        and a not in tested_target_areas
+        and a != "docs"
+        and not a.startswith("docs/")
+    )
     clusters = detect_clusters(code_rels, edges)
     meta = parse_manifests_and_ci(root, files)
     resource_clues = extract_resource_clues(root, files)

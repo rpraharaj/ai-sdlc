@@ -45,10 +45,10 @@ PENDING_PARTS = [
         rf"{_Q}@pending{_Q}\s*,\s*",
         r"\s@pending\b",
         r"\btest\.fail\(\);?",
-        r"\b(?:test|it|describe)\.skip\b",
+        r"\b(?:test|it|describe)\.skip(?:If)?\b",
         # Python pytest / unittest
-        r"@pytest\.mark\.(?:xfail|skip)(?:\([^)\n]*\))?",
-        r"@unittest\.skip(?:\([^)\n]*\))?",
+        r"@pytest\.mark\.(?:xfail|skip|skipif)(?:\([^)\n]*\))?",
+        r"@unittest\.skip(?:If|Unless)?(?:\([^)\n]*\))?",
         r"\bpytest\.(?:xfail|skip)\([^)\n]*\)",
         # Kotlin / Kotest
         r",\s*(?:Pending|NamedTag\(\"pending\"\))",
@@ -74,7 +74,10 @@ PENDING_PARTS = [
 ]
 
 PENDING_TOKEN = re.compile(
-    r"""@pytest\.mark\.(?:xfail|skip)|@unittest\.skip|\bpytest\.(?:xfail|skip)\(|\bPending\b|NamedTag\("pending"\)|@pending\b|\btest\.fail\(\)|\b(?:test|it|describe)\.skip\b|\bt\.Skip(?:f)?\(|#\[ignore\b|\bXCTSkip(?:If|Unless)?\(|\.disabled\b|\bskip:\s*(?:true|["'])|@tag\s+(?::skip\b|skip:)|\bGTEST_SKIP\(\)|\bignore\s*(?:\(|in\b|should\b)"""
+    r"""@pytest\.mark\.(?:xfail|skip|skipif)|@unittest\.skip(?:If|Unless)?|\bpytest\.(?:xfail|skip)\(|\bPending\b|NamedTag\("pending"\)|@pending\b|\btest\.fail\(\)|\b(?:test|it|describe)\.skip(?:If)?\b|\bt\.Skip(?:f)?\(|#\[ignore\b|\bXCTSkip(?:If|Unless)?\(|\.disabled\b|\bskip:\s*(?:true|["'])|@tag\s+(?::skip\b|skip:)|\bGTEST_SKIP\(\)|\bignore\s*(?:\(|in\b|should\b)"""
+)
+CONDITIONAL_SKIP_RE = re.compile(
+    r"""(?:\?\s*(?:describe|test|it)\s*:\s*(?:describe|test|it)\.skip\b|\b(?:describe|test|it)\.skipIf\s*\(|@pytest\.mark\.skipif\s*\(|@unittest\.skip(?:If|Unless)\s*\()"""
 )
 
 
@@ -226,6 +229,7 @@ def _glob_matches(rel_posix: str, pattern: str) -> bool:
 def collect_pending_summary(repo: Path, guarded: list[str], all_tests: bool = False) -> dict:
     """List pending or skipped acceptance/QA tests grouped by task and requirement ID."""
     entries: list[dict] = []
+    conditional_skips: list[dict] = []
     by_task: dict[str, list[dict]] = defaultdict(list)
     by_req: dict[str, list[dict]] = defaultdict(list)
     files_scanned = 0
@@ -249,10 +253,21 @@ def collect_pending_summary(repo: Path, guarded: list[str], all_tests: bool = Fa
                 continue
             files_scanned += 1
             try:
-                lines = fpath.read_text(encoding="utf-8", errors="replace").splitlines()
+                raw_text = fpath.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
+            lines = raw_text.splitlines()
+            file_reqs = sorted(set(REQ_ID_RE.findall(raw_text)))
             for idx, line in enumerate(lines):
+                cm = CONDITIONAL_SKIP_RE.search(line)
+                if cm:
+                    conditional_skips.append({
+                        "file": rel_posix,
+                        "line": idx + 1,
+                        "pattern": cm.group(0).strip(),
+                        "requirements": file_reqs,
+                        "excerpt": line.strip()[:140],
+                    })
                 m = PENDING_TOKEN.search(line)
                 if not m:
                     continue
@@ -276,6 +291,7 @@ def collect_pending_summary(repo: Path, guarded: list[str], all_tests: bool = Fa
     return {
         "files_scanned": files_scanned,
         "total_pending": len(entries),
+        "conditional_skips": conditional_skips,
         "by_task": dict(sorted(by_task.items())),
         "by_requirement": dict(sorted(by_req.items())),
         "entries": entries,
