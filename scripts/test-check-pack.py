@@ -774,7 +774,7 @@ class PackChecks(unittest.TestCase):
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
         folder = product / ".claude/skills/debug"
         shutil.rmtree(folder)
-        os.symlink("../../.agents/skills/debug", folder, target_is_directory=True)
+        os.symlink(Path("../../.agents/skills/debug"), folder, target_is_directory=True)
         res = self.install(product, "--plan-update", "--adapter", "claude", "--apply")
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertFalse(folder.is_symlink())
