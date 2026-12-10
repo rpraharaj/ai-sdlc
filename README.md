@@ -1,4 +1,4 @@
-# AI SDLC — Talk Naturally. Ship with Engineering Rigor.
+# AI SDLC: Software Delivery Workflows for AI Coding Agents
 
 ## Try it in a disposable repository
 
