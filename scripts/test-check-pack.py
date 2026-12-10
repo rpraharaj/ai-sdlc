@@ -734,7 +734,7 @@ class PackChecks(unittest.TestCase):
         self.assertIn("write-prd", check.stdout)
         self.assertNotIn("shape-work", check.stdout)
 
-        local.write_text((self.root / "skills/write-prd/SKILL.md").read_text(encoding="utf-8"), encoding="utf-8")
+        local.write_bytes((self.root / "skills/write-prd/SKILL.md").read_bytes())
         again = self.install(product, "--plan-update", "--json")
         self.assertIn(".agents/skills/write-prd/SKILL.md", json.loads(again.stdout)["already_current"])
 
