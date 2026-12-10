@@ -1,5 +1,23 @@
 # AI SDLC — Talk Naturally. Ship with Engineering Rigor.
 
+## Try it in a disposable repository
+
+Use Git, Python 3.9+, and Codex. This installs the starter preset into a fresh repository next to the toolbox.
+
+```bash
+demo_dir="$(mktemp -d)"
+git clone https://github.com/rpraharaj/ai-sdlc.git "$demo_dir/ai-sdlc"
+git init "$demo_dir/demo"
+cd "$demo_dir/ai-sdlc"
+python3 scripts/install-pack.py "$demo_dir/demo" --preset starter --navigation --adapter codex --apply
+python3 scripts/check-pack.py --installed "$demo_dir/demo" --expect-navigation
+```
+
+Look for `check-pack: installed pack ok`. The starter preset writes `AGENTS.md`, `.agents/skills/`, and `context/resources.yaml`. Open the `demo` repository in Codex and try “Help me scope a command-line expense tracker. Ask about the first use case before writing code.”
+
+For the full validation matrix, see [Check pack](https://github.com/rpraharaj/ai-sdlc/actions/workflows/check-pack.yml). For a standalone repository map, see [Context Builder](https://github.com/rpraharaj/context-builder).
+
+
 **AI SDLC** is an open-source, vendor-neutral operating system that turns any AI coding assistant (**Antigravity, Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, Kiro**, or any client that reads Markdown) into a disciplined software delivery partner.
 
 **You just have a natural conversation.** You don't need to memorize skill names, templates, or CLI flags. Behind the scenes, your coding agent automatically shapes ideas, writes enterprise-grade PRDs and designs, maps existing complex codebases before editing, writes and protects tests, verifies real command output, and guides you safely to production.
