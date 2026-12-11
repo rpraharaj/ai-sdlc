@@ -12,6 +12,7 @@ generated:
   at: "<YYYY-MM-DD>"
 verified: []
 x-sdlc-id: WIKI-CAP-<SLUG>
+x-sdlc-answers: "How does <Capability Name> work today and what business rules govern it?"
 ---
 
 # Capability: <Capability Name>

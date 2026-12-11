@@ -1,12 +1,25 @@
 {
-  "_comment": "Optional Claude Code hook template (thin pointer to AI SDLC stdlib helpers; merge into .claude/settings.json only if desired).",
+  "_comment": "Optional Claude Code hook template (thin pointer to AI SDLC stdlib helpers; merge into .claude/settings.json only if desired). SessionStart re-injects a compact ~300-token brief on fresh start, resume, and after context compaction (fail-open).",
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .agents/skills/project-memory/scripts/work_graph.py status --brief || true",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .agents/skills/project-memory/scripts/work_graph.py validate --compact"
+            "command": "python3 .agents/skills/project-memory/scripts/work_graph.py validate --compact",
+            "timeout": 10
           }
         ]
       }

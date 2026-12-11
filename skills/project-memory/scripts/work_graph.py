@@ -9,7 +9,8 @@ Usage (from product repository root):
   python3 .agents/skills/project-memory/scripts/work_graph.py mark <TASK-ID> --status STATUS [--evidence TEXT ...]
   python3 .agents/skills/project-memory/scripts/work_graph.py context-for <PATH...> [--compact]
   python3 .agents/skills/project-memory/scripts/work_graph.py packet <TASK-ID> [--budget N] [--format markdown|json]
-  python3 .agents/skills/project-memory/scripts/work_graph.py status [--format text|json] [--compact]
+  python3 .agents/skills/project-memory/scripts/work_graph.py status [--format text|json] [--brief] [--compact]
+  python3 .agents/skills/project-memory/scripts/work_graph.py search <QUERY> [--types T,...] [--budget N] [--json] [--compact]
   python3 .agents/skills/project-memory/scripts/work_graph.py coverage [--json]
   python3 .agents/skills/project-memory/scripts/work_graph.py impact <ID> [--json]
   python3 .agents/skills/project-memory/scripts/work_graph.py view [--format mermaid|json]
@@ -20,13 +21,14 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import math
 import os
 import re
 import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlsplit
 
@@ -103,6 +105,73 @@ STUB_MARKER_RE = re.compile(
 )
 CLAIMS_REL = ".agents/cache/claims.json"
 BACKTICK_TOKEN_RE = re.compile(r"`([^`\n]+)`")
+SEARCH_TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+CAMEL_SPLIT_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+SEARCH_STOP_WORDS = frozenset({
+    "the", "and", "for", "with", "that", "this", "from", "into", "when", "what",
+    "your", "our", "use", "only", "not", "are", "was", "were", "have", "has", "had",
+    "can", "will", "should", "how", "about", "need", "want", "before", "after",
+    "all", "any", "one", "out", "new", "more", "but", "its", "they", "them",
+})
+
+
+def load_pinned_session_context(root: Path) -> list[str]:
+    """Read optional `session_context:` paths from context/resources.yaml (1-10 non-secret existing repo paths)."""
+    res_path = root / "context/resources.yaml"
+    if not res_path.is_file() or res_path.is_symlink():
+        return []
+    try:
+        lines = res_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+    except OSError:
+        return []
+    pinned: list[str] = []
+    in_section = False
+    for raw in lines:
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        if indent == 0:
+            if stripped.startswith("session_context:"):
+                val = stripped.split(":", 1)[1].strip()
+                in_section = not bool(val) or val == "[]"
+                if val.startswith("[") and val.endswith("]"):
+                    for part in val[1:-1].split(","):
+                        cand = part.strip().strip('"').strip("'")
+                        if cand:
+                            pinned.append(cand)
+                    in_section = False
+            else:
+                in_section = False
+            continue
+        if not in_section:
+            continue
+        if stripped.startswith("- "):
+            rest = stripped[2:].strip()
+            if rest.startswith("path:"):
+                cand = rest.split(":", 1)[1].strip().strip('"').strip("'")
+            elif ":" not in rest:
+                cand = rest.strip('"').strip("'")
+            else:
+                cand = ""
+            if cand:
+                pinned.append(cand)
+        elif stripped.startswith("path:"):
+            cand = stripped.split(":", 1)[1].strip().strip('"').strip("'")
+            if cand:
+                pinned.append(cand)
+    out: list[str] = []
+    for rel in pinned:
+        norm = rel.replace("\\", "/").lstrip("./")
+        if not norm or ".." in PurePosixPath(norm).parts or norm.startswith("/"):
+            continue
+        full = (root / norm).resolve()
+        if full.is_relative_to(root.resolve()) and full.is_file() and not full.is_symlink():
+            if norm not in out:
+                out.append(norm)
+        if len(out) >= 10:
+            break
+    return out
 
 
 def git_file_head(root: Path, rel_path: str, cache: dict[str, str | None]) -> str | None:
@@ -1191,6 +1260,29 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
     if visited != len(tasks):
         cycle_nodes = sorted(tid for tid, deg in indeg.items() if deg > 0)
         errors.append(f"task dependency cycle detected involving: {', '.join(cycle_nodes)}")
+
+    # Anti-circular wiki check: capability/topic wiki pages should stay grounded in code, tests, specs, or ADRs.
+    for rel, doc in sorted(docs.items()):
+        meta = doc["meta"]
+        if str(meta.get("type") or "") != "wiki":
+            continue
+        tags = {str(t).lower() for t in (meta.get("tags") or []) if isinstance(t, str)}
+        if rel.endswith(("index.md", "_index.md")) or "/personas/" in rel or tags & {"persona", "overview", "index"}:
+            continue
+        srcs = meta.get("sources") or []
+        src_paths = [
+            (s.get("path") if isinstance(s, dict) else (s if isinstance(s, str) else "")).strip()
+            for s in srcs
+        ]
+        src_paths = [p for p in src_paths if p]
+        if src_paths and all(
+            p in docs and str(docs[p]["meta"].get("type") or "") == "wiki"
+            for p in src_paths
+        ):
+            warnings.append(
+                f"{rel}: wiki page cites only other wiki pages in sources ({', '.join(src_paths[:3])}); "
+                "ground sources in code, tests, specs, or ADRs to prevent circular drift"
+            )
 
     prd_acceptance, category_gaps = tier_checks(root, docs, tasks, tier, warnings)
 
@@ -2471,10 +2563,29 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
             "matched_lines": matched_lines[:15],
         })
 
-    # Path-scoped guides and past solutions
+    # Path-scoped guides, Tier 1 wiki pages, and Tier 2 past solutions
     ctx_for = compute_context_for(bundle, task["files_to_touch"]) if task["files_to_touch"] else {
         "query_paths": [], "solutions": [], "docs": [],
     }
+    wiki_paths: list[str] = []
+    for d in ctx_for["docs"]:
+        if d["type"] == "wiki" and d["path"] not in wiki_paths:
+            wiki_paths.append(d["path"])
+    for upd in (task.get("updates") or []):
+        if upd in bundle["docs"] and str(bundle["docs"][upd]["meta"].get("type") or "") == "wiki" and upd not in wiki_paths:
+            wiki_paths.append(upd)
+    wiki_excerpts = []
+    for wp in wiki_paths[:4]:
+        wdoc = bundle["docs"][wp]
+        wmeta = wdoc["meta"]
+        wiki_excerpts.append({
+            "path": wp,
+            "title": str(wmeta.get("title") or wp),
+            "status": str(wmeta.get("status") or "draft"),
+            "answers": str(wmeta.get("x-sdlc-answers") or ""),
+            "excerpt": _trim_to_tokens(wdoc["body"].strip(), 180),
+        })
+
     solution_excerpts = []
     for sol in ctx_for["solutions"][:5]:
         sbody = bundle["docs"][sol["path"]]["body"].strip()
@@ -2483,6 +2594,29 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
             "title": sol["title"],
             "excerpt": _trim_to_tokens(sbody, 150),
         })
+
+    # Optional confirmed lessons from project memory (Tier 2 alongside docs/solutions/)
+    confirmed_lessons: list[dict] = []
+    lessons_raw = _run_sibling_helper(
+        root,
+        ".agents/skills/project-memory/scripts/memory.py",
+        ["lessons", "--min-confirmations", "2", "--compact"],
+    )
+    if lessons_raw:
+        try:
+            ldata = json.loads(lessons_raw)
+            for les in (ldata.get("lessons") or []):
+                if les.get("confirmations", 0) >= 2:
+                    confirmed_lessons.append({
+                        "topic": les.get("topic", ""),
+                        "summary": les.get("summary", ""),
+                        "confirmations": les.get("confirmations", 1),
+                        "promotable": bool(les.get("promotable")),
+                    })
+            confirmed_lessons.sort(key=lambda item: (-item["confirmations"], item["topic"]))
+            confirmed_lessons = confirmed_lessons[:5]
+        except json.JSONDecodeError:
+            confirmed_lessons = []
 
     # Optional focused repo map from scan_repo.py (if installed)
     repo_map_text = None
@@ -2537,9 +2671,16 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
             except json.JSONDecodeError:
                 pass
 
+    pinned_context = load_pinned_session_context(root)
     path_scoped = [d for d in ctx_for["docs"] if d["path"] != task["path"]]
     read_first: list[str] = []
-    for item in list(task.get("read_first") or []) + [u["path"] for u in upstream_excerpts] + [d["path"] for d in path_scoped]:
+    for item in (
+        pinned_context
+        + list(task.get("read_first") or [])
+        + [w["path"] for w in wiki_excerpts]
+        + [u["path"] for u in upstream_excerpts]
+        + [d["path"] for d in path_scoped]
+    ):
         if item and item not in read_first:
             read_first.append(item)
 
@@ -2555,6 +2696,8 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
     landmines: list[str] = list(task.get("landmines") or [])
     for sol in solution_excerpts:
         landmines.append(f"{sol['title']} ({sol['path']})")
+    for les in confirmed_lessons:
+        landmines.append(f"Lesson `{les['topic']}` (confirmed: {les['confirmations']} works): {les['summary']}")
     task_blockers = sorted(set(bundle.get("blocked_by", {}).get(task_id, [])))
     task_severe = sorted(set(bundle.get("severe_bugs", {}).get(task_id, [])))
     if task_blockers:
@@ -2589,11 +2732,14 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
             "body": _trim_to_tokens(body, max(300, budget_tokens // 2)),
         },
         "read_first": read_first,
+        "pinned_session_context": pinned_context,
         "verify": verify_cmds,
         "landmines": landmines,
         "upstream_specs": upstream_excerpts,
+        "matching_wiki": wiki_excerpts,
         "path_scoped_docs": path_scoped,
         "matching_solutions": solution_excerpts,
+        "confirmed_lessons": confirmed_lessons,
         "repo_map": repo_map_text,
         "memory": memory_summary,
         "budget_tokens": budget_tokens,
@@ -2648,26 +2794,36 @@ def render_packet_markdown(packet: dict) -> str:
             for ml in u["matched_lines"]:
                 lines.append(f"  - {ml}")
 
+    if packet.get("matching_wiki"):
+        lines.extend(["", "## Tier 1 — Curated wiki & business rules (`docs/wiki/`)"])
+        for w in packet["matching_wiki"]:
+            ans = f" — *{w['answers']}*" if w.get("answers") else ""
+            lines.extend([f"### {w['title']} (`{w['path']}`, {w['status']}){ans}", "", w["excerpt"], ""])
+
     if packet["path_scoped_docs"]:
         lines.extend(["", "## Path-scoped guidelines & docs"])
         for d in packet["path_scoped_docs"]:
             lines.append(f"- `{d['path']}` [{d['type']}]: {d['title']} ({', '.join(d['reasons'])})")
 
-    if packet["matching_solutions"]:
-        lines.extend(["", "## Past solutions to heed (`docs/solutions/`) "])
+    if packet["matching_solutions"] or packet.get("confirmed_lessons"):
+        lines.extend(["", "## Tier 2 — Confirmed solutions & repo lessons"])
         for s in packet["matching_solutions"]:
             lines.extend([f"### {s['title']} (`{s['path']}`)", "", s["excerpt"], ""])
+        for les in packet.get("confirmed_lessons") or []:
+            lines.append(f"- **Lesson `{les['topic']}`** (confirmed: {les['confirmations']} works): {les['summary']}")
 
     if packet["repo_map"]:
         lines.extend(["", "## Focused codebase map", "", "```text", packet["repo_map"], "```"])
 
     if packet["memory"]:
         mem = packet["memory"]
-        lines.extend(["", "## Active project memory"])
+        lines.extend(["", "## Tier 3 — Active project memory"])
         lines.append(f"- **Open blockers:** {len(mem.get('open_blockers') or [])}")
         lines.append(f"- **Open severe bugs (S1/S2):** {len(mem.get('open_severe_bugs') or [])}")
         if mem.get("stale_evidence"):
             lines.append(f"- **Stale evidence:** {len(mem['stale_evidence'])} item(s)")
+        for rec in (mem.get("task_records") or [])[:5]:
+            lines.append(f"- `{rec['handle']}` [{rec['kind']}/{rec['state']}]: {rec['summary']}")
 
     return _trim_to_tokens("\n".join(lines), packet["budget_tokens"]) + "\n"
 
@@ -2719,6 +2875,7 @@ def compute_status(root: Path, bundle: dict) -> dict:
     else:
         recommendation = "Shape the next slice (`shape-work` or `write-dev-tasks`) to populate ready tasks."
 
+    pinned_context = load_pinned_session_context(root)
     return {
         "branch": branch or "(non-git)",
         "dirty_files_count": len(dirty),
@@ -2738,6 +2895,7 @@ def compute_status(root: Path, bundle: dict) -> dict:
         "stale_sources": len(bundle["stale_sources"]),
         "open_severe_bugs": severe_bug_count,
         "open_blockers": blocker_count,
+        "pinned_session_context": pinned_context,
         "active_claims": list(claims.values()),
         "top_ready": nxt["recommended"][:3],
         "recommended_next_action": recommendation,
@@ -2769,6 +2927,8 @@ def render_status_text(st: dict) -> str:
     if st.get("by_phase"):
         parts = [f"{ph}: {v['done']}/{v['total']} done" for ph, v in st["by_phase"].items()]
         lines.append("Phases: " + " | ".join(parts))
+    if st.get("pinned_session_context"):
+        lines.append("Pinned context: " + ", ".join(st["pinned_session_context"]))
     if st["active_claims"]:
         claim_str = ", ".join(f"{c['task_id']} ({c['owner']})" for c in st["active_claims"][:5])
         lines.append(f"Active claims: {claim_str}")
@@ -2778,6 +2938,209 @@ def render_status_text(st: dict) -> str:
             flag = " [split?]" if t["split_recommended"] else ""
             lines.append(f"  - {t['id']} [{t['priority']}] ({t['track']}, unblocks {t['unblocks_count']}): {t['title']}{flag}")
     lines.append(f"Next: {st['recommended_next_action']}")
+    return "\n".join(lines) + "\n"
+
+
+def render_status_brief(st: dict) -> str:
+    """Compact ~200-350 token plain-text session-boot / post-compaction brief for hooks."""
+    lines = [
+        f"[ai-sdlc session brief] branch={st['branch']} dirty={st['dirty_files_count']} "
+        f"tasks={st['tasks_done']}/{st['tasks_total']} done ({st['tasks_in_flight']} in-flight, {st['tasks_ready']} ready)",
+        f"gates: errors={st['validation_errors']} warnings={st['validation_warnings']} "
+        f"stale={st['stale_docs']}+{st['stale_sources']} S1/S2={st['open_severe_bugs']} blockers={st['open_blockers']}",
+    ]
+    if st.get("active_claims"):
+        claims = ", ".join(f"{c['task_id']}({c['owner']})" for c in st["active_claims"][:3])
+        lines.append(f"active_claims: {claims}")
+    if st.get("pinned_session_context"):
+        lines.append("read_first: " + ", ".join(st["pinned_session_context"][:5]))
+    if st.get("top_ready"):
+        top = st["top_ready"][0]
+        lines.append(f"top_ready: {top['id']} [{top['priority']}] {top['title']}")
+    lines.append(f"next: {st['recommended_next_action']}")
+    return "\n".join(lines) + "\n"
+
+
+def _tokenize_doc_text(value: str) -> list[str]:
+    tokens: list[str] = []
+    for raw in SEARCH_TOKEN_RE.findall(value or ""):
+        low = raw.lower().strip("._-")
+        if len(low) >= 2 and low not in SEARCH_STOP_WORDS:
+            tokens.append(low)
+        split_camel = CAMEL_SPLIT_RE.sub(" ", raw)
+        parts = [p.lower() for p in re.split(r"[^A-Za-z0-9]+", split_camel) if p]
+        if len(parts) > 1:
+            for part in parts:
+                if len(part) >= 2 and part not in SEARCH_STOP_WORDS and part != low:
+                    tokens.append(part)
+    return tokens
+
+
+def compute_search(
+    bundle: dict,
+    query: str,
+    types: set[str] | None = None,
+    statuses: set[str] | None = None,
+    budget_tokens: int = 1500,
+) -> dict:
+    """Document-level stdlib BM25 search across OKF docs (wiki, solutions, ADRs, specs) with freshness flags."""
+    if budget_tokens < 256:
+        raise ValueError("--budget must be at least 256 tokens")
+    q_clean = query.strip()
+    q_tokens = _tokenize_doc_text(q_clean)
+    if not q_tokens:
+        return {
+            "query": q_clean,
+            "types": sorted(types) if types else [],
+            "budget_tokens": budget_tokens,
+            "used_tokens_approx": 0,
+            "total_matched": 0,
+            "returned": 0,
+            "results": [],
+        }
+
+    stale_doc_set = set(bundle.get("stale_docs") or [])
+    stale_src_docs = {item.get("doc") for item in (bundle.get("stale_sources") or []) if item.get("doc")}
+    corpus: dict[str, list[str]] = {}
+    meta_by_path: dict[str, dict] = {}
+    for rel, doc in sorted(bundle["docs"].items()):
+        meta = doc["meta"]
+        dtype = str(meta.get("type") or "")
+        dstatus = str(meta.get("status") or "draft")
+        if types and dtype not in types:
+            continue
+        if statuses and dstatus not in statuses:
+            continue
+        title = str(meta.get("title") or rel)
+        desc = str(meta.get("description") or "")
+        answers = str(meta.get("x-sdlc-answers") or "")
+        tags = " ".join(str(t) for t in (meta.get("tags") or []) if isinstance(t, str))
+        body = strip_code_and_comments(doc["body"])
+        heading_and_id_lines = [
+            ln.strip() for ln in body.splitlines()
+            if ln.lstrip().startswith("#")
+            or BR_ID_RE.match(ln)
+            or REQ_ID_RE.match(ln)
+            or DECISION_ID_TABLE_RE.match(ln)
+            or AC_ROW_RE.match(ln)
+        ]
+        weighted = (
+            _tokenize_doc_text(title) * 3
+            + _tokenize_doc_text(answers) * 3
+            + _tokenize_doc_text(f"{desc} {tags} {rel}") * 2
+            + _tokenize_doc_text(" ".join(heading_and_id_lines)) * 2
+            + _tokenize_doc_text(body)
+        )
+        corpus[rel] = weighted
+        meta_by_path[rel] = doc
+
+    # Pure-stdlib BM25
+    q_terms = list(dict.fromkeys(q_tokens))
+    n_docs = len(corpus)
+    if not n_docs:
+        return {
+            "query": q_clean,
+            "types": sorted(types) if types else [],
+            "budget_tokens": budget_tokens,
+            "used_tokens_approx": 0,
+            "total_matched": 0,
+            "returned": 0,
+            "results": [],
+        }
+    avgdl = sum(len(toks) for toks in corpus.values()) / max(1, n_docs)
+    df: Counter[str] = Counter()
+    tf_map: dict[str, Counter[str]] = {}
+    for rel, toks in corpus.items():
+        counts = Counter(toks)
+        tf_map[rel] = counts
+        for term in counts:
+            df[term] += 1
+    k1, b = 1.5, 0.75
+    scored: list[tuple[str, float]] = []
+    for rel, toks in corpus.items():
+        dl = len(toks)
+        counts = tf_map[rel]
+        score = 0.0
+        for term in q_terms:
+            freq = counts.get(term, 0)
+            if not freq:
+                continue
+            idf = math.log(1.0 + (n_docs - df[term] + 0.5) / (df[term] + 0.5))
+            denom = freq + k1 * (1.0 - b + b * (dl / max(1.0, avgdl)))
+            score += idf * (freq * (k1 + 1.0) / denom)
+        if score > 0.0:
+            # Slight preference for curated wiki/solution/decision docs when tied
+            dtype = str(meta_by_path[rel]["meta"].get("type") or "")
+            if dtype in {"wiki", "solution", "decision"}:
+                score *= 1.08
+            scored.append((rel, score))
+    scored.sort(key=lambda pair: (-pair[1], pair[0]))
+
+    q_set = set(q_terms)
+    used_tokens = 0
+    results: list[dict] = []
+    for rel, score in scored:
+        doc = meta_by_path[rel]
+        meta = doc["meta"]
+        body_lines = [ln.strip() for ln in doc["body"].splitlines() if ln.strip()]
+        snippet_candidates: list[tuple[int, str]] = []
+        matched_ids: list[str] = []
+        for ln in body_lines:
+            ltoks = set(_tokenize_doc_text(ln))
+            overlap = len(ltoks & q_set)
+            if overlap:
+                snippet_candidates.append((overlap, ln[:220]))
+                for id_match in re.findall(r"\b(?:BR|R|SC|D|AC|TASK)-[A-Za-z0-9_-]+\b", ln):
+                    if id_match not in matched_ids:
+                        matched_ids.append(id_match)
+        snippet_candidates.sort(key=lambda pair: -pair[0])
+        snippets = [text_ln for _, text_ln in snippet_candidates[:3]]
+        entry = {
+            "path": rel,
+            "type": str(meta.get("type") or ""),
+            "title": str(meta.get("title") or rel),
+            "status": str(meta.get("status") or "draft"),
+            "answers": str(meta.get("x-sdlc-answers") or ""),
+            "stale": (rel in stale_doc_set) or (rel in stale_src_docs),
+            "score": round(score, 4),
+            "matched_ids": matched_ids[:8],
+            "snippets": snippets,
+        }
+        est = max(25, len(json.dumps(entry, separators=(",", ":"))) // 4)
+        if results and used_tokens + est > budget_tokens:
+            break
+        results.append(entry)
+        used_tokens += est
+
+    return {
+        "query": q_clean,
+        "types": sorted(types) if types else [],
+        "budget_tokens": budget_tokens,
+        "used_tokens_approx": used_tokens,
+        "total_matched": len(scored),
+        "returned": len(results),
+        "results": results,
+    }
+
+
+def render_search_markdown(data: dict) -> str:
+    lines = [f"# OKF Document Search: `{data['query']}`", ""]
+    lines.append(
+        f"_Returned {data['returned']} of {data['total_matched']} matching doc(s) "
+        f"(~{data['used_tokens_approx']}/{data['budget_tokens']} tokens)_"
+    )
+    lines.append("")
+    if not data["results"]:
+        lines.append("_(No matching documents.)_")
+        return "\n".join(lines) + "\n"
+    for r in data["results"]:
+        stale_flag = " [STALE]" if r["stale"] else ""
+        ids_note = f" | IDs: {', '.join(r['matched_ids'])}" if r["matched_ids"] else ""
+        lines.append(f"- **`{r['path']}`** [{r['type']} | {r['status']}{stale_flag}] — {r['title']}{ids_note}")
+        if r["answers"]:
+            lines.append(f"  - *Answers:* {r['answers']}")
+        for snip in r["snippets"]:
+            lines.append(f"  - {snip}")
     return "\n".join(lines) + "\n"
 
 
@@ -2857,7 +3220,7 @@ def main() -> int:
     configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("validate", "analyze", "next", "release", "mark", "context-for", "packet", "status", "coverage", "index", "impact", "view", "sync-sources"):
+    for name in ("validate", "analyze", "next", "release", "mark", "context-for", "packet", "status", "search", "coverage", "index", "impact", "view", "sync-sources"):
         p = sub.add_parser(name)
         p.add_argument("--root", type=Path, default=Path.cwd())
         if name == "validate":
@@ -2898,6 +3261,14 @@ def main() -> int:
             p.add_argument("--compact", action="store_true")
         elif name == "status":
             p.add_argument("--format", choices=("text", "json"), default="text")
+            p.add_argument("--brief", action="store_true", help="compact ~300-token plain-text session-boot / post-compaction brief")
+            p.add_argument("--compact", action="store_true")
+        elif name == "search":
+            p.add_argument("query", help="free-text search query across OKF docs (wiki, solutions, ADRs, requirements)")
+            p.add_argument("--types", help="comma-separated OKF doc types to search (e.g. wiki,solution,decision)")
+            p.add_argument("--status", help="comma-separated OKF statuses to include (e.g. stable,review)")
+            p.add_argument("--budget", type=int, default=1500, help="approximate token budget (default: 1500, min: 256)")
+            p.add_argument("--json", action="store_true")
             p.add_argument("--compact", action="store_true")
         elif name == "coverage":
             p.add_argument("--strict", action="store_true", help="exit non-zero if Must requirements are uncovered/untested or JUnit tests failed")
@@ -3011,10 +3382,26 @@ def main() -> int:
 
     if args.cmd == "status":
         st = compute_status(root, bundle)
-        if args.format == "json" or compact:
+        if args.brief:
+            print(render_status_brief(st), end="")
+        elif args.format == "json" or compact:
             print(dump(st))
         else:
             print(render_status_text(st), end="")
+        return 0
+
+    if args.cmd == "search":
+        types = {t.strip() for t in str(args.types or "").split(",") if t.strip()} or None
+        statuses = {s.strip() for s in str(args.status or "").split(",") if s.strip()} or None
+        try:
+            res = compute_search(bundle, args.query, types=types, statuses=statuses, budget_tokens=args.budget)
+        except ValueError as exc:
+            print(f"work-graph: {exc}", file=sys.stderr)
+            return 1
+        if args.json or compact:
+            print(dump(res))
+        else:
+            print(render_search_markdown(res), end="")
         return 0
 
     if args.cmd == "coverage":

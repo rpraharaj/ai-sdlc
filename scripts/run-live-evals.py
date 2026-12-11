@@ -31,9 +31,12 @@ ROOT = Path(__file__).resolve().parents[1]
 LIVE_DIR = ROOT / "evals" / "live"
 TRIGGER_CASES = LIVE_DIR / "trigger-cases.json"
 BEHAVIORAL_CASES = LIVE_DIR / "behavioral-cases.json"
+CONTINUITY_CASES = LIVE_DIR / "continuity-cases.json"
 
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "skills" / "project-memory" / "scripts"))
 from pack_files import ENGINEERING_SKILLS, MINIMAL_SKILLS, STARTER_SKILLS  # noqa: E402
+import memory as project_memory  # noqa: E402
 
 
 def preset_skills(root: Path, preset: str) -> set[str]:
@@ -230,12 +233,77 @@ def run_behavioral_evals(cases: list[dict], catalog: dict[str, dict], runner_cmd
     return results
 
 
+def run_continuity_evals(cases: list[dict], runner_cmd: str | None) -> list[dict]:
+    """Measure memory recall precision (offline) and correction-rate delta with vs without memory (live)."""
+    results: list[dict] = []
+    for case in cases:
+        recs = case.get("records") or []
+        docs = {
+            r["id"]: project_memory.tokenize_search_text(
+                f"{r.get('topic', '')} {r.get('topic', '')} {r.get('summary', '')} {r.get('reason', '')}"
+            )
+            for r in recs
+        }
+        q_tokens = project_memory.tokenize_search_text(case.get("query") or case.get("prompt", ""))
+        ranked = project_memory.bm25_rank(docs, q_tokens)
+        top_id = ranked[0][0] if ranked else ""
+        recall_hit = top_id == case.get("expected_top_record")
+        by_id = {r["id"]: r for r in recs}
+        recalled_ctx = [by_id[rid] for rid, _ in ranked[:3] if rid in by_id]
+
+        if runner_cmd:
+            raw_no_mem, t_no, err_no = invoke_runner(runner_cmd, {
+                "kind": "continuity_baseline",
+                "prompt": case["prompt"],
+                "recalled_memory": [],
+            })
+            raw_with_mem, t_with, err_with = invoke_runner(runner_cmd, {
+                "kind": "continuity_with_memory",
+                "prompt": case["prompt"],
+                "recalled_memory": recalled_ctx,
+            })
+            base_ok = (err_no is None) and grade_behavioral(raw_no_mem, case["assertions"])[0]
+            if err_with:
+                mem_ok, failures = False, [f"runner error: {err_with}"]
+            else:
+                mem_ok, failures = grade_behavioral(raw_with_mem, case["assertions"])
+            correction_avoided = (not base_ok) and mem_ok
+            passed = recall_hit and mem_ok
+            elapsed = round(t_no + t_with, 3)
+            err = err_with or err_no
+        else:
+            passed = recall_hit and bool(case.get("assertions"))
+            failures = [] if passed else [f"expected top recall {case.get('expected_top_record')!r}, got {top_id!r}"]
+            base_ok = None
+            mem_ok = None
+            correction_avoided = None
+            elapsed = 0.0
+            err = None
+        results.append({
+            "id": case["id"],
+            "expected_top_record": case.get("expected_top_record", ""),
+            "recalled_top_record": top_id,
+            "recall_hit": recall_hit,
+            "baseline_passed": base_ok,
+            "with_memory_passed": mem_ok,
+            "correction_avoided": correction_avoided,
+            "passed": passed,
+            "failures": failures,
+            "elapsed_sec": elapsed,
+            "error": err,
+        })
+    return results
+
+
 def render_html_report(report: dict) -> str:
     esc = html.escape
     trig = report["triggers"]
     beh = report["behavioral"]
+    cont = report.get("continuity") or []
     t_pass = sum(1 for r in trig if r["passed"])
     b_pass = sum(1 for r in beh if r["passed"])
+    c_pass = sum(1 for r in cont if r["passed"])
+    c_avoided = sum(1 for r in cont if r.get("correction_avoided"))
     t_rows = "\n".join(
         f"<tr><td>{esc(r['id'])}</td><td><code>{esc(r['expected'])}</code></td>"
         f"<td><code>{esc(r['picked'])}</code></td>"
@@ -249,6 +317,13 @@ def render_html_report(report: dict) -> str:
         f"<td>{esc('; '.join(r['failures']) or 'ok')}</td>"
         f"<td>{r['elapsed_sec']}s</td></tr>"
         for r in beh
+    )
+    c_rows = "\n".join(
+        f"<tr><td>{esc(r['id'])}</td><td><code>{esc(r['expected_top_record'])}</code></td>"
+        f"<td><code>{esc(r['recalled_top_record'])}</code></td>"
+        f"<td class=\"{'ok' if r['passed'] else 'bad'}\">{'PASS' if r['passed'] else 'FAIL'}</td>"
+        f"<td>{esc('; '.join(r['failures']) or ('correction avoided' if r.get('correction_avoided') else 'ok'))}</td></tr>"
+        for r in cont
     )
     return f"""<!doctype html>
 <html lang="en">
@@ -269,11 +344,13 @@ def render_html_report(report: dict) -> str:
 </style>
 </head>
 <body>
-  <h1>AI SDLC Behavioral &amp; Trigger Eval Report</h1>
+  <h1>AI SDLC Behavioral, Trigger &amp; Continuity Eval Report</h1>
   <p>Mode: <strong>{esc(report['mode'])}</strong> | Preset: <strong>{esc(report['preset'])}</strong> | Runner: <code>{esc(report['runner'])}</code></p>
   <div class="cards">
     <div class="card"><div>Trigger Accuracy</div><div class="num">{t_pass} / {len(trig)}</div></div>
     <div class="card"><div>Behavioral Checks</div><div class="num">{b_pass} / {len(beh)}</div></div>
+    <div class="card"><div>Memory Continuity</div><div class="num">{c_pass} / {len(cont)}</div></div>
+    <div class="card"><div>Corrections Avoided</div><div class="num">{c_avoided}</div></div>
     <div class="card"><div>Catalog Size</div><div class="num">{report['catalog_size']} skills</div></div>
   </div>
   <h2>Skill-Trigger Results</h2>
@@ -285,6 +362,11 @@ def render_html_report(report: dict) -> str:
   <table>
     <thead><tr><th>Case</th><th>Skill</th><th>Status</th><th>Details</th><th>Time</th></tr></thead>
     <tbody>{b_rows or '<tr><td colspan="5">(none run)</td></tr>'}</tbody>
+  </table>
+  <h2>Memory Continuity Results</h2>
+  <table>
+    <thead><tr><th>Case</th><th>Expected Record</th><th>Recalled Top</th><th>Status</th><th>Details</th></tr></thead>
+    <tbody>{c_rows or '<tr><td colspan="5">(none run)</td></tr>'}</tbody>
   </table>
 </body>
 </html>
@@ -301,7 +383,7 @@ def configure_stdio() -> None:
 def main() -> int:
     configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("all", "triggers", "behavioral"), default="all")
+    parser.add_argument("--mode", choices=("all", "triggers", "behavioral", "continuity"), default="all")
     parser.add_argument("--preset", choices=("minimal", "starter", "engineering", "full"), default="full")
     parser.add_argument("--dry-run", action="store_true", help="validate schemas and run offline lexical baseline without calling an LLM")
     parser.add_argument("--runner-cmd", help="shell command reading JSON prompt payload from stdin and printing model response to stdout")
@@ -315,10 +397,12 @@ def main() -> int:
     catalog = load_skill_catalog(args.preset)
     trigger_cases = json.loads(TRIGGER_CASES.read_text(encoding="utf-8"))
     behavioral_cases = json.loads(BEHAVIORAL_CASES.read_text(encoding="utf-8"))
+    continuity_cases = json.loads(CONTINUITY_CASES.read_text(encoding="utf-8")) if CONTINUITY_CASES.is_file() else []
 
     runner = None if args.dry_run else args.runner_cmd
     trig_res = run_trigger_evals(trigger_cases, catalog, runner) if args.mode in ("all", "triggers") else []
     beh_res = run_behavioral_evals(behavioral_cases, catalog, runner) if args.mode in ("all", "behavioral") else []
+    cont_res = run_continuity_evals(continuity_cases, runner) if args.mode in ("all", "continuity") else []
 
     report = {
         "mode": args.mode,
@@ -331,9 +415,13 @@ def main() -> int:
             "triggers_total": len(trig_res),
             "behavioral_passed": sum(1 for r in beh_res if r["passed"]),
             "behavioral_total": len(beh_res),
+            "continuity_passed": sum(1 for r in cont_res if r["passed"]),
+            "continuity_total": len(cont_res),
+            "corrections_avoided": sum(1 for r in cont_res if r.get("correction_avoided")),
         },
         "triggers": trig_res,
         "behavioral": beh_res,
+        "continuity": cont_res,
     }
 
     if args.html:
@@ -342,10 +430,11 @@ def main() -> int:
 
     print(json.dumps(report, separators=(",", ":")) if args.compact else json.dumps(report, indent=2))
     if args.dry_run:
-        # Dry-run verifies schema validity and behavioral fixture integrity; lexical baseline accuracy is informational
+        # Dry-run verifies schema validity, behavioral fixture integrity, and stdlib BM25 continuity recall
         beh_ok = all(r["passed"] for r in beh_res)
-        return 0 if beh_ok else 1
-    all_ok = all(r["passed"] for r in trig_res) and all(r["passed"] for r in beh_res)
+        cont_ok = all(r["passed"] for r in cont_res)
+        return 0 if (beh_ok and cont_ok) else 1
+    all_ok = all(r["passed"] for r in trig_res) and all(r["passed"] for r in beh_res) and all(r["passed"] for r in cont_res)
     return 0 if all_ok else 1
 
 
