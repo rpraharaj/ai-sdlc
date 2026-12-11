@@ -479,5 +479,7 @@
   {"id":"sunset-feature-separates-contraction-and-updates-wiki","skill":"sunset-feature","assert":"skill_contains","needles":["data-change","withdrawn","acceptance_guard.py","Replaced by","stop"]},
   {"id":"write-tests-documents-brownfield-zero-test-bootstrap","skill":"write-tests","assert":"skill_contains","needles":["Brownfield / zero-test bootstrap","characterization test","AGENTS.md"]},
   {"id":"ready-to-merge-handles-missing-preset-dispatches","skill":"ready-to-merge","assert":"skill_contains","needles":["not installed in the active preset","engineering-bar","Not checked / risks"]},
-  {"id":"implement-change-quick-change-fast-path-is-risk-gated","skill":"implement-change","assert":"skill_contains","needles":["Quick Change fast-path","<= 3 files","auth/authz","DB schemas/migrations","Not checked / risks"]}
+  {"id":"implement-change-quick-change-fast-path-is-risk-gated","skill":"implement-change","assert":"skill_contains","needles":["Quick Change fast-path","<= 3 files","auth/authz","DB schemas/migrations","Not checked / risks"]},
+  {"id":"drive-delivery-dispatches-deterministically-and-stops-at-human-gates","skill":"drive-delivery","assert":"skill_contains","needles":["work_graph.py dispatch","human_gate: true","dispatch_batch","doctor.py closeout","references/dispatch-contract.md"]},
+  {"id":"drive-delivery-enforces-separation-of-duties-and-loop-caps","skill":"drive-delivery","assert":"skill_contains","needles":["Fresh read-only","reviewer","verifier","2 `changes_requested` rounds","3 failed fix retries","blocked"]}
 ]

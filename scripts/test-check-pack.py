@@ -1118,7 +1118,7 @@ class PackChecks(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         data = json.loads(proc.stdout)
-        self.assertEqual(data["catalog_size"], 81)
+        self.assertEqual(data["catalog_size"], 82)
         self.assertEqual(data["summary"]["behavioral_passed"], data["summary"]["behavioral_total"])
         self.assertGreaterEqual(data["summary"]["triggers_total"], 15)
         html_text = html_out.read_text(encoding="utf-8")

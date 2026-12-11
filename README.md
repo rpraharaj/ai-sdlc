@@ -125,7 +125,7 @@ When you're ready to turn your decisions into a repository, [`shape-idea`](skill
    - Run `git status --short` inside the `ai-sdlc` checkout. If the user downloaded a GitHub ZIP (no `.git` folder), explain in one plain sentence and clone a clean copy of `https://github.com/rpraharaj/ai-sdlc.git` into a temporary/sibling folder instead.
    - Verify the source checkout with `python3 scripts/check-pack.py --structure-only`.
 3. **Choose the right `--preset` and `--adapter` for the user:**
-   - Default to **`--preset starter --navigation`** (45 skills covering Idea → Production, `DESIGN.md`, HTML `create-mockup`, logical data modeling, Brownfield Onboarding, everyday engineering passes & fixes (`security-pass`, `performance`, `production-pass`, `data-change`, `a11y-pass`, `refactor-safely`, `upgrade-deps`, `resolve-conflicts`, `fix-ci`, `revert-change`, `triage-defect`, `write-docs`), living `project-wiki`, visual `command-center`, and `pack-doctor`). Use `--preset minimal` (22 skills) for minimum token overhead, `--preset engineering` (54 skills) for larger eng/QA/ops teams (adding incidents, postmortems, feature sunsetting, architecture, and regression packs), or `--preset full` (81 skills) for multi-role enterprise programs.
+   - Default to **`--preset starter --navigation`** (46 skills covering Idea → Production, `DESIGN.md`, HTML `create-mockup`, logical data modeling, Brownfield Onboarding, thin delivery orchestration (`drive-delivery`), everyday engineering passes & fixes (`security-pass`, `performance`, `production-pass`, `data-change`, `a11y-pass`, `refactor-safely`, `upgrade-deps`, `resolve-conflicts`, `fix-ci`, `revert-change`, `triage-defect`, `write-docs`), living `project-wiki`, visual `command-center`, and `pack-doctor`). Use `--preset minimal` (22 skills) for minimum token overhead, `--preset engineering` (55 skills) for larger eng/QA/ops teams (adding incidents, postmortems, feature sunsetting, architecture, and regression packs), or `--preset full` (82 skills) for multi-role enterprise programs.
    - Pass **`--adapter <client>`** matching the current coding tool (`antigravity`, `claude`, `codex`, `copilot`, `cursor`, `gemini`, or `kiro`). Never copy or edit `SKILL.md` bodies into vendor folders.
 4. **Preview first (dry run), confirm, install, and handle pre-existing `AGENTS.md`:**
    - Run: `python3 scripts/install-pack.py "<product_repo>" --preset starter --navigation --adapter <client>`
@@ -299,14 +299,14 @@ All 67 durable artifact, wiki, solution, and context templates (`docs/**`, `DESI
 
 | Location | Contents | Where it is used |
 | --- | --- | --- |
-| [`skills/`](skills/README.md) | 81 skills, 67 OKF templates, and 6 stdlib Python helpers | `.agents/skills/` (filtered by preset) |
+| [`skills/`](skills/README.md) | 82 skills, 67 OKF templates, and 6 stdlib Python helpers | `.agents/skills/` (filtered by preset) |
 | [`context/`](context/README.md) & [`templates/`](templates/consuming-AGENTS.md) | 5 OKF context templates + `resources.yaml` (MCPs, datastores, CLIs, `package_registries`, `stack_boundaries`, contracts, design systems, sibling repos, artifacts) + auto-routing `AGENTS.md` + `docs/index.md` starter | Filled & certified via `setup-context` (agent-maintained) |
 | [`agents/`](agents/README.md) | 9 permission profiles + 6 [personas](agents/personas/README.md) | Optional (`--navigation`) |
 | [`playbooks/`](playbooks/README.md) | 9 human role guides (PM, BA, Architect, UI, Backend, QA, DevOps, Program/Project Mgr) | Optional (`--navigation`) |
 | [`workflows/`](workflows/README.md) | 8 Markdown workflows with human gates & loop limits | Optional (`--navigation`, filtered by preset) |
 | [`adapters/`](adapters/README.md) | 8 thin client pointer adapters | Optional (`--adapter <client>`) |
 | [`docs/`](docs/README.md) | Architecture, OKF document standard, skill/agent/workflow standards, pilot guide | Reference in source pack |
-| [`scripts/`](scripts/) & [`evals/`](evals/README.md) | Installer (`--with-hooks`), pack validator, 82 static evals, opt-in live eval harness, and 203 automated tests | Run from source checkout |
+| [`scripts/`](scripts/) & [`evals/`](evals/README.md) | Installer (`--with-hooks`), pack validator, 84 static evals, opt-in live eval harness, and 217 automated tests | Run from source checkout |
 
 ---
 
@@ -336,7 +336,7 @@ All 67 durable artifact, wiki, solution, and context templates (`docs/**`, `DESI
 python3 scripts/check-pack.py
 ```
 
-CI ([`.github/workflows/check-pack.yml`](.github/workflows/check-pack.yml)) runs the same command on Linux, macOS, and Windows with Python 3.9 and 3.13 — checking structure, frontmatter, denylist, AST/hygiene ratchets, links, 82 static evals, and 208 tests covering the installer, validator, `memory.py`, `scan_repo.py`, `work_graph.py`, `acceptance_guard.py`, `doctor.py`, `dashboard.py`, `check_mockups.py`, gate self-tests, end-to-end delivery loop, records-to-task gates, Tier L traceability, CRM pilot enhancements, and `run-live-evals.py --dry-run`.
+CI ([`.github/workflows/check-pack.yml`](.github/workflows/check-pack.yml)) runs the same command on Linux, macOS, and Windows with Python 3.9 and 3.13 — checking structure, frontmatter, denylist, AST/hygiene ratchets, links, 84 static evals, and 217 tests covering the installer, validator, `memory.py`, `scan_repo.py`, `work_graph.py`, `acceptance_guard.py`, `doctor.py`, `dashboard.py`, `check_mockups.py`, gate self-tests, end-to-end delivery loop, records-to-task gates, Tier L traceability, CRM pilot enhancements, and `run-live-evals.py --dry-run`.
 
 - [docs/README.md](docs/README.md) — full documentation index and [docs/how-to-use.md](docs/how-to-use.md) walkthrough.
 - [docs/reference/pilot.md](docs/reference/pilot.md) — supervised two-client pilot checklist.

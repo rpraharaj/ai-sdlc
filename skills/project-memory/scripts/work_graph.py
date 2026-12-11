@@ -10,6 +10,7 @@ Usage (from product repository root):
   python3 .agents/skills/project-memory/scripts/work_graph.py context-for <PATH...> [--compact]
   python3 .agents/skills/project-memory/scripts/work_graph.py packet <TASK-ID> [--budget N] [--format markdown|json]
   python3 .agents/skills/project-memory/scripts/work_graph.py status [--format text|json] [--brief] [--compact]
+  python3 .agents/skills/project-memory/scripts/work_graph.py dispatch [--phase P] [--track T] [--max-parallel N] [--format text|json] [--compact]
   python3 .agents/skills/project-memory/scripts/work_graph.py search <QUERY> [--types T,...] [--budget N] [--json] [--compact]
   python3 .agents/skills/project-memory/scripts/work_graph.py coverage [--json]
   python3 .agents/skills/project-memory/scripts/work_graph.py impact <ID> [--json]
@@ -2961,6 +2962,621 @@ def render_status_brief(st: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+CORE_CONTEXT_FILES = (
+    "glossary.md",
+    "systems-of-record.md",
+    "definition-of-done.md",
+    "decision-rights.md",
+    "environments.md",
+)
+CONTEXT_PLACEHOLDER_RE = re.compile(r"(?:\(none yet\)|\(unknown\)|\bYYYY-MM-DD\b)")
+DISPATCH_CODE_MARKERS = (
+    "package.json", "pyproject.toml", "setup.py", "Cargo.toml", "go.mod",
+    "pom.xml", "build.gradle", "build.gradle.kts", "Gemfile", "composer.json",
+    "Makefile", "CMakeLists.txt",
+)
+DISPATCH_SOURCE_EXTS = {
+    ".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java", ".kt", ".cs",
+    ".rb", ".php", ".c", ".cpp", ".h", ".swift",
+}
+DISPATCH_SKIP_DIRS = {
+    ".git", ".agents", "docs", "context", "agents", "playbooks", "workflows",
+    "node_modules", ".venv", "venv", "dist", "build", "target", "__pycache__",
+}
+
+
+def _dispatch_profile_for_task(task: dict) -> tuple[str, str]:
+    kind = str(task.get("kind") or "dev").lower()
+    if kind in {"qa", "gate", "verify"}:
+        return ("verifier", "ready-to-merge")
+    if kind in {"design", "spec", "plan"}:
+        return ("planner", "write-design")
+    if kind in {"release", "ops"}:
+        return ("releaser", "plan-rollback")
+    return ("implementer", "implement-change")
+
+
+def _dispatch_context_state(root: Path) -> tuple[list[str], list[str]]:
+    missing: list[str] = []
+    placeholders: list[str] = []
+    ctx_dir = root / "context"
+    for name in CORE_CONTEXT_FILES:
+        fp = ctx_dir / name
+        if not fp.is_file() or fp.is_symlink():
+            missing.append(f"context/{name}")
+            continue
+        text = fp.read_text(encoding="utf-8", errors="ignore")
+        if CONTEXT_PLACEHOLDER_RE.search(text):
+            placeholders.append(f"context/{name}")
+    return missing, placeholders
+
+
+def _dispatch_has_existing_code(root: Path) -> bool:
+    for marker in DISPATCH_CODE_MARKERS:
+        fp = root / marker
+        if fp.is_file() and not fp.is_symlink():
+            return True
+    checked = 0
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in DISPATCH_SKIP_DIRS and not d.startswith("."))
+        for fname in filenames:
+            checked += 1
+            if Path(fname).suffix.lower() in DISPATCH_SOURCE_EXTS:
+                return True
+            if checked >= 400:
+                return False
+    return False
+
+
+def _review_rounds_by_task(records: list[dict]) -> dict[str, int]:
+    """Count consecutive changes_requested review rounds per task since last approved/ready review."""
+    rounds: dict[str, int] = {}
+    for rec in sorted(records, key=lambda r: r.get("at", "")):
+        rdata = rec.get("data") or {}
+        if rdata.get("kind") != "review":
+            continue
+        rtask = rdata.get("task")
+        rverdict = rdata.get("verdict")
+        if not rtask or not rverdict:
+            continue
+        if rverdict in {"approved", "ready"}:
+            rounds[rtask] = 0
+        elif rverdict == "changes_requested":
+            rounds[rtask] = rounds.get(rtask, 0) + 1
+    return rounds
+
+
+def _has_recent_verification_record(root: Path, records: list[dict], window: int = 3) -> bool:
+    if not records:
+        return False
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "--no-optional-locks", "rev-list", f"-n{max(window, 1)}", "HEAD"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
+        )
+        recent_heads = set(proc.stdout.split()) if proc.returncode == 0 else set()
+    except (OSError, subprocess.SubprocessError):
+        recent_heads = set()
+    for rec in records:
+        rdata = rec.get("data") or {}
+        if rdata.get("kind") not in {"review", "test-run", "release"}:
+            continue
+        if not recent_heads:
+            return True
+        if (rec.get("snapshot") or {}).get("head") in recent_heads:
+            return True
+    return False
+
+
+def _select_parallel_batch(recommended: list[dict], tasks_map: dict[str, dict], max_parallel: int) -> list[dict]:
+    """Select up to max_parallel mutually compatible ready tasks (distinct tracks, disjoint non-empty files)."""
+    if not recommended or max_parallel < 1:
+        return []
+    batch: list[dict] = []
+    used_tracks: set[str] = set()
+    used_files: set[str] = set()
+    for cand in recommended:
+        tid = cand["id"]
+        files = set(tasks_map.get(tid, {}).get("files_to_touch") or [])
+        if not batch:
+            batch.append(cand)
+            used_tracks.add(cand["track"])
+            used_files.update(files)
+            # Tasks with unspecified files_to_touch are never batched concurrently with other tasks.
+            if not files or max_parallel == 1:
+                break
+            continue
+        if not files:
+            continue
+        if cand["track"] in used_tracks:
+            continue
+        if used_files & files:
+            continue
+        batch.append(cand)
+        used_tracks.add(cand["track"])
+        used_files.update(files)
+        if len(batch) >= max_parallel:
+            break
+    return batch
+
+
+def _task_dispatch_entry(task: dict, profile: str, skill: str, owner: str | None = None,
+                         review_rounds: int = 0, fresh_session: bool = True) -> dict:
+    tid = task["id"]
+    claim_owner = owner or f"worker-{tid.lower()}"
+    return {
+        "id": tid,
+        "title": task["title"],
+        "status": task["status"],
+        "kind": task["kind"],
+        "track": task["track"],
+        "priority": task["priority"],
+        "phase": task.get("phase") or None,
+        "path": task["path"],
+        "agent_profile": profile,
+        "recommended_skill": skill,
+        "fresh_session_required": fresh_session,
+        "review_rounds": review_rounds,
+        "packet_command": f"python3 .agents/skills/project-memory/scripts/work_graph.py packet {tid} --compact",
+        "claim_command": f"python3 .agents/skills/project-memory/scripts/work_graph.py next --claim --task {tid} --owner {claim_owner} --compact",
+    }
+
+
+def compute_dispatch(
+    root: Path,
+    bundle: dict,
+    phase: str | None = None,
+    track: str | None = None,
+    max_parallel: int = 3,
+    owner: str | None = None,
+) -> dict:
+    """Deterministic delivery-driver resolver: next profile, skill, task batch, or human gate."""
+    max_parallel = max(1, int(max_parallel))
+    tier = bundle.get("tier")
+    mem_recs = load_memory_records(root)
+    claims = load_claims(root)
+    nxt = compute_next(bundle, track=track, claims=claims, owner=owner)
+    review_rounds = _review_rounds_by_task(mem_recs)
+
+    def _in_scope(t: dict) -> bool:
+        if phase and (t.get("phase") or "") != phase:
+            return False
+        if track and t["track"] != track:
+            return False
+        return True
+
+    scoped_tasks = {tid: t for tid, t in bundle["tasks"].items() if _in_scope(t)}
+    active_tasks = {tid: t for tid, t in scoped_tasks.items() if t["status"] != "withdrawn"}
+
+    def _result(
+        action: str,
+        stage: str,
+        summary: str,
+        *,
+        human_gate: bool = False,
+        gate_reason: str = "",
+        recommended_skill: str | None = None,
+        agent_profile: str | None = None,
+        fresh_session_required: bool = False,
+        tasks_out: list[dict] | None = None,
+        parallel_batch: list[dict] | None = None,
+        artifacts: list[str] | None = None,
+        blockers: dict | None = None,
+        next_commands: list[str] | None = None,
+    ) -> dict:
+        out: dict = {
+            "action": action,
+            "stage": stage,
+            "delivery_tier": tier,
+            "phase_filter": phase,
+            "track_filter": track,
+            "human_gate": human_gate,
+            "gate_reason": gate_reason or None,
+            "recommended_skill": recommended_skill,
+            "agent_profile": agent_profile,
+            "fresh_session_required": fresh_session_required,
+            "summary": summary,
+            "tasks": tasks_out or [],
+            "parallel_safe_batch": parallel_batch or [],
+            "artifacts": artifacts or [],
+            "next_commands": next_commands or [],
+            "stop_conditions": [
+                "Stop at every human_gate=true step; never invent approvals, stack choices, or D-* decisions.",
+                "Never edit a diff from reviewer or weaken/skip failing tests from verifier.",
+                "Cap loops at 2 changes_requested review rounds or 3 failed fix retries -> mark blocked and escalate.",
+            ],
+        }
+        if blockers:
+            out["blockers"] = blockers
+        return out
+
+    # 1. Work-graph / OKF validation errors always block dispatch.
+    if bundle["errors"]:
+        return _result(
+            "fix_validation",
+            "govern",
+            f"Fix {len(bundle['errors'])} OKF/work-graph validation error(s) before dispatching work.",
+            recommended_skill="pack-doctor",
+            agent_profile="explore",
+            artifacts=bundle["errors"][:5],
+            next_commands=["python3 .agents/skills/project-memory/scripts/work_graph.py validate --compact"],
+        )
+
+    # 2. Bootstrap check when no tasks exist yet and context/ is blank or uncertified.
+    missing_ctx, placeholder_ctx = _dispatch_context_state(root)
+    prds = [d for rel, d in sorted(bundle["docs"].items()) if d["meta"].get("type") == "prd"]
+    specs = [
+        d for rel, d in sorted(bundle["docs"].items())
+        if d["meta"].get("type") in {"requirements", "architecture", "design", "design-system", "data-model", "contract", "nfr"}
+    ]
+    if not bundle["tasks"] and (not bundle["docs"] or ((missing_ctx or placeholder_ctx) and not prds and not specs)):
+        if _dispatch_has_existing_code(root):
+            return _result(
+                "run_skill",
+                "bootstrap",
+                "Existing codebase detected with blank or uncertified context — run `onboard-codebase` (read-only), then `setup-context`.",
+                recommended_skill="onboard-codebase",
+                agent_profile="explore",
+                artifacts=missing_ctx or placeholder_ctx,
+            )
+        if not prds and not specs and missing_ctx:
+            return _result(
+                "run_skill",
+                "bootstrap",
+                "Greenfield repo with blank context — run `shape-idea` (one question at a time), then `setup-context`.",
+                recommended_skill="shape-idea",
+                agent_profile="shaper",
+                artifacts=missing_ctx,
+            )
+        return _result(
+            "run_skill",
+            "bootstrap",
+            "Context templates still contain placeholders — run `setup-context` to certify real project facts.",
+            recommended_skill="setup-context",
+            agent_profile="planner",
+            artifacts=placeholder_ctx or missing_ctx,
+        )
+
+    # 3. Hard stop: review loop limit (>=2 consecutive changes_requested reviews) on any active scoped task.
+    loop_capped = [
+        t for tid, t in sorted(active_tasks.items())
+        if t["status"] not in {"done", "withdrawn"} and review_rounds.get(tid, 0) >= 2
+    ]
+    if loop_capped:
+        entries = [
+            _task_dispatch_entry(t, "coordinator", "handoff", owner=owner, review_rounds=review_rounds.get(t["id"], 0), fresh_session=False)
+            for t in loop_capped
+        ]
+        ids_str = ", ".join(f"{t['id']} ({review_rounds[t['id']]} rounds)" for t in loop_capped)
+        return _result(
+            "escalate",
+            "deliver",
+            f"Review loop limit reached for {ids_str} — mark blocked and escalate to the human owner.",
+            human_gate=True,
+            gate_reason="2+ consecutive changes_requested review rounds require root-cause options and explicit human reopen.",
+            recommended_skill="handoff",
+            agent_profile="coordinator",
+            tasks_out=entries,
+            next_commands=[
+                f"python3 .agents/skills/project-memory/scripts/work_graph.py mark {loop_capped[0]['id']} --status blocked --compact",
+            ],
+        )
+
+    # 4. Open S1/S2 severe bugs must be fixed and verified before shipping or advancing new slices.
+    severe_ids = sorted({rid for ids in bundle["severe_bugs"].values() for rid in ids})
+    if severe_ids:
+        return _result(
+            "fix_blocker",
+            "deliver",
+            f"Resolve and verify {len(severe_ids)} open S1/S2 bug(s) before advancing delivery: {', '.join(severe_ids[:5])}.",
+            recommended_skill="debug",
+            agent_profile="implementer",
+            fresh_session_required=True,
+            blockers={"open_severe_bugs": severe_ids},
+            next_commands=["python3 .agents/skills/project-memory/scripts/memory.py log --kind bugs --open-only --compact"],
+        )
+
+    # 5. Pre-task lifecycle gates (no active tasks yet in scope).
+    if not active_tasks:
+        unapproved_prds = [d for d in prds if d["meta"].get("status", "draft") in {"outline", "draft", "review"}]
+        unapproved_specs = [d for d in specs if d["meta"].get("status", "draft") in {"outline", "draft", "review"}]
+        if not prds and not specs:
+            return _result(
+                "run_skill",
+                "shape",
+                "No PRD or task specs found — run `write-prd` (or `shape-work` for a single-behavior tool).",
+                recommended_skill="write-prd",
+                agent_profile="shaper",
+            )
+        if unapproved_prds:
+            return _result(
+                "human_gate",
+                "shape",
+                f"PRD awaiting human approval before shaping requirements/design/tasks: {', '.join(d['path'] for d in unapproved_prds)}.",
+                human_gate=True,
+                gate_reason="Owner/PM must approve PRD problem, non-goals, and success checks (flip to status: stable with verified entry and approval-home row).",
+                recommended_skill="write-prd",
+                agent_profile="shaper",
+                artifacts=[d["path"] for d in unapproved_prds],
+            )
+        if unapproved_specs:
+            return _result(
+                "human_gate",
+                "design",
+                f"Design/spec artifact(s) awaiting human approval before task breakdown: {', '.join(d['path'] for d in unapproved_specs[:5])}.",
+                human_gate=True,
+                gate_reason="Owner/architect must approve design/requirements/data direction (flip to status: stable with verified entry and approval-home row).",
+                recommended_skill="write-design",
+                agent_profile="planner",
+                artifacts=[d["path"] for d in unapproved_specs],
+            )
+        if tier in {"M", "L"} and not specs:
+            return _result(
+                "run_skill",
+                "design",
+                f"PRD is approved (Tier {tier}) with no design/requirements artifacts yet — run `write-design` (plus `write-requirements`/`write-data-model` as needed).",
+                recommended_skill="write-design",
+                agent_profile="planner",
+            )
+        plan_skill = "shape-work" if tier == "S" else "write-dev-tasks"
+        return _result(
+            "run_skill",
+            "plan",
+            f"Upstream specs are approved with no active tasks — run `{plan_skill}` to create ready tasks.",
+            recommended_skill=plan_skill,
+            agent_profile="planner",
+        )
+
+    # Helper to sort tasks by priority then id
+    def _task_sort_key(t: dict) -> tuple:
+        return (PRIORITY_RANK.get(t["priority"], 1), t["id"])
+
+    # 6a. In-review tasks -> dispatch fresh read-only reviewer immediately.
+    in_review = sorted((t for t in active_tasks.values() if t["status"] == "in_review"), key=_task_sort_key)
+    if in_review:
+        entries = [
+            _task_dispatch_entry(t, "reviewer", "review-change", owner=owner, review_rounds=review_rounds.get(t["id"], 0), fresh_session=True)
+            for t in in_review
+        ]
+        top = entries[0]
+        return _result(
+            "review_task",
+            "verify",
+            f"Review {top['id']} ({top['title']}) in a fresh read-only `reviewer` session (`review-change`).",
+            recommended_skill="review-change",
+            agent_profile="reviewer",
+            fresh_session_required=True,
+            tasks_out=entries,
+            next_commands=[top["packet_command"]],
+        )
+
+    # 6b. Changes-requested tasks -> dispatch implementer to fix findings.
+    changes_req = sorted((t for t in active_tasks.values() if t["status"] == "changes_requested"), key=_task_sort_key)
+    if changes_req:
+        entries = [
+            _task_dispatch_entry(t, "implementer", "implement-change", owner=owner, review_rounds=review_rounds.get(t["id"], 0), fresh_session=False)
+            for t in changes_req
+        ]
+        top = entries[0]
+        return _result(
+            "rework_task",
+            "deliver",
+            f"Address review findings on {top['id']} ({top['title']}) via `implementer` (round {top['review_rounds'] + 1}/2).",
+            recommended_skill="implement-change",
+            agent_profile="implementer",
+            fresh_session_required=False,
+            tasks_out=entries,
+            next_commands=[top["packet_command"]],
+        )
+
+    # Filter recommended ready tasks by phase if specified
+    recommended = [c for c in nxt["recommended"] if c["id"] in active_tasks]
+    ready_scoped = [c for c in nxt["ready"] if c["id"] in active_tasks]
+
+    # 6c. In-progress tasks -> continue active task (and surface any non-overlapping parallel-safe ready batch).
+    in_progress = sorted((t for t in active_tasks.values() if t["status"] == "in_progress"), key=_task_sort_key)
+    if in_progress:
+        top_t = in_progress[0]
+        prof, skill = _dispatch_profile_for_task(top_t)
+        entries = [
+            _task_dispatch_entry(t, *_dispatch_profile_for_task(t), owner=owner, review_rounds=review_rounds.get(t["id"], 0), fresh_session=False)
+            for t in in_progress
+        ]
+        extra_slots = max(0, max_parallel - len(in_progress))
+        extra_batch = _select_parallel_batch(recommended, bundle["tasks"], extra_slots) if extra_slots > 0 else []
+        extra_entries = [
+            _task_dispatch_entry(bundle["tasks"][c["id"]], *_dispatch_profile_for_task(bundle["tasks"][c["id"]]), owner=owner, fresh_session=True)
+            for c in extra_batch
+        ]
+        return _result(
+            "continue_task",
+            "verify" if prof == "verifier" else "deliver",
+            f"Continue in-progress task {top_t['id']} ({top_t['title']}) via `{prof}` (`{skill}`).",
+            recommended_skill=skill,
+            agent_profile=prof,
+            fresh_session_required=False,
+            tasks_out=entries,
+            parallel_batch=extra_entries,
+            next_commands=[entries[0]["packet_command"]],
+        )
+
+    # 7. Ready tasks -> dispatch single task or parallel-safe batch.
+    batch_cands = _select_parallel_batch(recommended, bundle["tasks"], max_parallel)
+    if batch_cands:
+        batch_entries = [
+            _task_dispatch_entry(
+                bundle["tasks"][c["id"]],
+                *_dispatch_profile_for_task(bundle["tasks"][c["id"]]),
+                owner=owner,
+                review_rounds=review_rounds.get(c["id"], 0),
+                fresh_session=True,
+            )
+            for c in batch_cands
+        ]
+        lead = batch_entries[0]
+        if len(batch_entries) > 1:
+            ids_str = ", ".join(e["id"] for e in batch_entries)
+            return _result(
+                "dispatch_batch",
+                "verify" if lead["agent_profile"] == "verifier" else "deliver",
+                f"Dispatch {len(batch_entries)} parallel-safe ready tasks (distinct tracks, disjoint files): {ids_str}.",
+                recommended_skill=lead["recommended_skill"],
+                agent_profile=lead["agent_profile"],
+                fresh_session_required=True,
+                tasks_out=batch_entries,
+                parallel_batch=batch_entries,
+                next_commands=[e["claim_command"] for e in batch_entries] + [e["packet_command"] for e in batch_entries],
+            )
+        return _result(
+            "dispatch_task",
+            "verify" if lead["agent_profile"] == "verifier" else "deliver",
+            f"Dispatch next ready task {lead['id']} ({lead['title']}) via `{lead['agent_profile']}` (`{lead['recommended_skill']}`).",
+            recommended_skill=lead["recommended_skill"],
+            agent_profile=lead["agent_profile"],
+            fresh_session_required=True,
+            tasks_out=batch_entries,
+            parallel_batch=batch_entries,
+            next_commands=[lead["packet_command"]],
+        )
+
+    # 8. Blocked by unresolved D-* open decisions.
+    dec_blocked = [
+        b for b in (nxt.get("blocked_by_open_decisions") or [])
+        if b["task"] in active_tasks
+    ]
+    if dec_blocked:
+        all_dids = sorted({d for b in dec_blocked for d in b["decisions"]})
+        return _result(
+            "human_gate",
+            "deliver",
+            f"Ready task(s) blocked on unresolved decision(s): {', '.join(all_dids)}.",
+            human_gate=True,
+            gate_reason="Ask the human owner to decide each open D-* item and record the accepted decision in project memory.",
+            recommended_skill="record-decision",
+            agent_profile="planner",
+            blockers={"blocked_by_open_decisions": dec_blocked},
+            next_commands=["python3 .agents/skills/project-memory/scripts/memory.py log --kind decisions --open-only --compact"],
+        )
+
+    # 9. Remaining incomplete tasks: blocked, outline/draft, or claimed/waiting.
+    incomplete = [t for t in active_tasks.values() if t["status"] != "done"]
+    if incomplete:
+        blocked_tasks = sorted((t for t in incomplete if t["status"] == "blocked" or bundle["blocked_by"].get(t["id"])), key=_task_sort_key)
+        if blocked_tasks:
+            entries = [
+                _task_dispatch_entry(t, "coordinator", "triage-blockers", owner=owner, fresh_session=False)
+                for t in blocked_tasks
+            ]
+            return _result(
+                "escalate",
+                "deliver",
+                f"{len(blocked_tasks)} task(s) are blocked and require human resolution: {', '.join(t['id'] for t in blocked_tasks[:5])}.",
+                human_gate=True,
+                gate_reason="Blocked tasks or memory blockers must be resolved or explicitly reopened by the human owner.",
+                recommended_skill="triage-blockers",
+                agent_profile="coordinator",
+                tasks_out=entries,
+                blockers={"blocked_by": {t["id"]: bundle["blocked_by"].get(t["id"], []) for t in blocked_tasks if bundle["blocked_by"].get(t["id"])}},
+            )
+        if ready_scoped:
+            return _result(
+                "wait_on_claims",
+                "deliver",
+                f"{len(ready_scoped)} ready task(s) are currently claimed or overlap with in-flight files; wait or release stale claims.",
+                recommended_skill="handoff",
+                agent_profile="coordinator",
+                next_commands=["python3 .agents/skills/project-memory/scripts/work_graph.py status --compact"],
+            )
+        outline_draft = sorted((t for t in incomplete if t["status"] in {"outline", "draft"}), key=_task_sort_key)
+        if outline_draft:
+            entries = [
+                _task_dispatch_entry(t, "planner", "write-dev-tasks", owner=owner, fresh_session=False)
+                for t in outline_draft[:5]
+            ]
+            return _result(
+                "run_skill",
+                "plan",
+                f"Promote {len(outline_draft)} outline/draft task(s) to `ready` after checking Definition of Ready (`write-dev-tasks`).",
+                recommended_skill="write-dev-tasks",
+                agent_profile="planner",
+                tasks_out=entries,
+            )
+        return _result(
+            "escalate",
+            "deliver",
+            f"{len(incomplete)} incomplete task(s) cannot run because upstream dependencies are not done.",
+            human_gate=True,
+            gate_reason="Inspect dependency graph to resolve unmet prerequisites.",
+            recommended_skill="triage-blockers",
+            agent_profile="coordinator",
+            next_commands=["python3 .agents/skills/project-memory/scripts/work_graph.py analyze --compact"],
+        )
+
+    # 10. All active scoped tasks are done -> check coverage, verification, then go-live human gate.
+    cov = compute_coverage(bundle, root)
+    missing_must = sorted(set(cov["must_uncovered"]) | set(cov["must_untested"]) | set(cov.get("must_static_only") or []))
+    if missing_must:
+        return _result(
+            "write_tests",
+            "verify",
+            f"All tracked tasks are `done`, but {len(missing_must)} Must requirement(s) lack behavioral test coverage: {', '.join(missing_must[:8])}.",
+            recommended_skill="write-tests",
+            agent_profile="implementer",
+            fresh_session_required=True,
+            artifacts=missing_must,
+            next_commands=["python3 .agents/skills/project-memory/scripts/work_graph.py coverage --strict --compact"],
+        )
+
+    if not _has_recent_verification_record(root, mem_recs):
+        return _result(
+            "verify_release",
+            "verify",
+            "All tracked tasks are `done` and Must requirements are tested — run `ready-to-merge` and `doctor.py closeout` in a fresh `verifier` session.",
+            recommended_skill="ready-to-merge",
+            agent_profile="verifier",
+            fresh_session_required=True,
+            next_commands=[
+                "python3 .agents/skills/pack-doctor/scripts/doctor.py closeout --compact",
+                "python3 .agents/skills/project-memory/scripts/work_graph.py coverage --strict --compact",
+            ],
+        )
+
+    return _result(
+        "human_gate",
+        "release",
+        "All tracked tasks are done and verified — human go-live sign-off required before `cut-release`.",
+        human_gate=True,
+        gate_reason="Named go-live owner must approve the exact release revision, Ready evidence, and spoken rollback plan per context/decision-rights.md.",
+        recommended_skill="cut-release",
+        agent_profile="releaser",
+        next_commands=["python3 .agents/skills/pack-doctor/scripts/doctor.py closeout --compact"],
+    )
+
+
+def render_dispatch_text(d: dict) -> str:
+    gate = "YES (STOP FOR HUMAN)" if d["human_gate"] else "no"
+    lines = [
+        f"Action: {d['action']} | Stage: {d['stage']} | Human gate: {gate}",
+        f"Profile: {d['agent_profile'] or 'n/a'} | Skill: {d['recommended_skill'] or 'n/a'} | Fresh session: {'yes' if d['fresh_session_required'] else 'no'}",
+        f"Summary: {d['summary']}",
+    ]
+    if d.get("gate_reason"):
+        lines.append(f"Gate reason: {d['gate_reason']}")
+    if d.get("parallel_safe_batch"):
+        lines.append("Parallel-safe batch:")
+        for t in d["parallel_safe_batch"]:
+            lines.append(f"  - {t['id']} [{t['priority']}] ({t['track']}, {t['agent_profile']}/{t['recommended_skill']}): {t['title']}")
+    elif d.get("tasks"):
+        lines.append("Tasks:")
+        for t in d["tasks"][:5]:
+            lines.append(f"  - {t['id']} [{t['status']}] ({t['agent_profile']}/{t['recommended_skill']}): {t['title']}")
+    if d.get("next_commands"):
+        lines.append("Next commands:")
+        for cmd in d["next_commands"][:4]:
+            lines.append(f"  $ {cmd}")
+    return "\n".join(lines) + "\n"
+
+
 def _tokenize_doc_text(value: str) -> list[str]:
     tokens: list[str] = []
     for raw in SEARCH_TOKEN_RE.findall(value or ""):
@@ -3220,7 +3836,7 @@ def main() -> int:
     configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("validate", "analyze", "next", "release", "mark", "context-for", "packet", "status", "search", "coverage", "index", "impact", "view", "sync-sources"):
+    for name in ("validate", "analyze", "next", "release", "mark", "context-for", "packet", "status", "dispatch", "search", "coverage", "index", "impact", "view", "sync-sources"):
         p = sub.add_parser(name)
         p.add_argument("--root", type=Path, default=Path.cwd())
         if name == "validate":
@@ -3262,6 +3878,13 @@ def main() -> int:
         elif name == "status":
             p.add_argument("--format", choices=("text", "json"), default="text")
             p.add_argument("--brief", action="store_true", help="compact ~300-token plain-text session-boot / post-compaction brief")
+            p.add_argument("--compact", action="store_true")
+        elif name == "dispatch":
+            p.add_argument("--phase", help="limit dispatch resolution to a single x-sdlc-phase")
+            p.add_argument("--track", help="limit dispatch resolution to a single x-sdlc-track")
+            p.add_argument("--max-parallel", type=int, default=3, help="maximum parallel-safe tasks to recommend in a batch (default: 3)")
+            p.add_argument("--owner", help="optional worker/session owner identifier for claim visibility")
+            p.add_argument("--format", choices=("text", "json"), default="text")
             p.add_argument("--compact", action="store_true")
         elif name == "search":
             p.add_argument("query", help="free-text search query across OKF docs (wiki, solutions, ADRs, requirements)")
@@ -3388,6 +4011,21 @@ def main() -> int:
             print(dump(st))
         else:
             print(render_status_text(st), end="")
+        return 0
+
+    if args.cmd == "dispatch":
+        out = compute_dispatch(
+            root,
+            bundle,
+            phase=args.phase,
+            track=args.track,
+            max_parallel=args.max_parallel,
+            owner=args.owner,
+        )
+        if args.format == "json" or compact:
+            print(dump(out))
+        else:
+            print(render_dispatch_text(out), end="")
         return 0
 
     if args.cmd == "search":

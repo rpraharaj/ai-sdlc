@@ -1388,6 +1388,290 @@ x-sdlc-threats: [TM-01, TM-99]
             pkt = json.loads(run_wg(repo, "packet", "TASK-SEC-01", "--compact").stdout)
             self.assertEqual(pkt["task"]["threats"], ["TM-01", "TM-99"])
 
+    def test_dispatch_bootstrap_and_upstream_human_gates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            # 1. Greenfield empty repo -> shape-idea
+            d0 = json.loads(run_wg(repo, "dispatch", "--compact").stdout)
+            self.assertEqual(d0["action"], "run_skill")
+            self.assertEqual(d0["stage"], "bootstrap")
+            self.assertEqual(d0["recommended_skill"], "shape-idea")
+            self.assertEqual(d0["agent_profile"], "shaper")
+            self.assertFalse(d0["human_gate"])
+
+            # 2. Existing code with blank context -> onboard-codebase
+            write(repo / "src/app.py", "print('hello')\n")
+            d1 = json.loads(run_wg(repo, "dispatch", "--compact").stdout)
+            self.assertEqual(d1["action"], "run_skill")
+            self.assertEqual(d1["recommended_skill"], "onboard-codebase")
+            self.assertEqual(d1["agent_profile"], "explore")
+
+            # 3. Certified context + draft PRD -> human_gate at shape
+            for name in ("glossary.md", "systems-of-record.md", "definition-of-done.md", "decision-rights.md", "environments.md"):
+                write(repo / "context" / name, f"---\ntype: context\ntitle: \"{name}\"\nstatus: draft\n---\n\nConfigured.\n")
+            write(repo / "docs/prd/app.md", """---
+type: prd
+title: "App PRD"
+status: draft
+---
+# App PRD
+""")
+            d2 = json.loads(run_wg(repo, "dispatch", "--compact").stdout)
+            self.assertEqual(d2["action"], "human_gate")
+            self.assertEqual(d2["stage"], "shape")
+            self.assertTrue(d2["human_gate"])
+            self.assertIn("docs/prd/app.md", d2["artifacts"])
+
+            # 4. Approved PRD + draft design -> human_gate at design
+            write(repo / "docs/prd/app.md", """---
+type: prd
+title: "App PRD"
+status: stable
+verified:
+  - by: "owner"
+    at: "2026-12-01"
+---
+# App PRD
+""")
+            write(repo / "docs/design/app.md", """---
+type: design
+title: "App design"
+status: draft
+---
+# App design
+""")
+            d3 = json.loads(run_wg(repo, "dispatch", "--compact").stdout)
+            self.assertEqual(d3["action"], "human_gate")
+            self.assertEqual(d3["stage"], "design")
+            self.assertTrue(d3["human_gate"])
+
+            # 5. Approved design -> write-dev-tasks (planner)
+            write(repo / "docs/design/app.md", """---
+type: design
+title: "App design"
+status: stable
+verified:
+  - by: "architect"
+    at: "2026-12-02"
+---
+# App design
+""")
+            d4 = json.loads(run_wg(repo, "dispatch", "--compact").stdout)
+            self.assertEqual(d4["action"], "run_skill")
+            self.assertEqual(d4["stage"], "plan")
+            self.assertEqual(d4["recommended_skill"], "write-dev-tasks")
+            self.assertEqual(d4["agent_profile"], "planner")
+            self.assertFalse(d4["human_gate"])
+
+    def test_dispatch_parallel_batch_enforces_disjoint_tracks_and_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "docs/tasks/TASK-A.md", """---
+type: task
+title: "API endpoint"
+status: draft
+x-sdlc-id: "TASK-A"
+x-sdlc-kind: "dev"
+x-sdlc-track: "backend"
+x-sdlc-priority: "high"
+x-sdlc-task-status: "ready"
+x-sdlc-files-to-touch: [src/api.py]
+---
+# TASK-A
+""")
+            write(repo / "docs/tasks/TASK-B.md", """---
+type: task
+title: "UI form"
+status: draft
+x-sdlc-id: "TASK-B"
+x-sdlc-kind: "dev"
+x-sdlc-track: "frontend"
+x-sdlc-priority: "high"
+x-sdlc-task-status: "ready"
+x-sdlc-files-to-touch: [src/ui.tsx]
+---
+# TASK-B
+""")
+            write(repo / "docs/tasks/TASK-C.md", """---
+type: task
+title: "Overlapping API validation"
+status: draft
+x-sdlc-id: "TASK-C"
+x-sdlc-kind: "dev"
+x-sdlc-track: "data"
+x-sdlc-priority: "medium"
+x-sdlc-task-status: "ready"
+x-sdlc-files-to-touch: [src/api.py]
+---
+# TASK-C
+""")
+            write(repo / "docs/tasks/TASK-D.md", """---
+type: task
+title: "Unspecified files task"
+status: draft
+x-sdlc-id: "TASK-D"
+x-sdlc-kind: "dev"
+x-sdlc-track: "ops"
+x-sdlc-priority: "low"
+x-sdlc-task-status: "ready"
+x-sdlc-files-to-touch: []
+---
+# TASK-D
+""")
+            d_batch = json.loads(run_wg(repo, "dispatch", "--max-parallel", "4", "--compact").stdout)
+            self.assertEqual(d_batch["action"], "dispatch_batch")
+            self.assertFalse(d_batch["human_gate"])
+            batch_ids = [t["id"] for t in d_batch["parallel_safe_batch"]]
+            self.assertEqual(batch_ids, ["TASK-A", "TASK-B"])
+
+            # max-parallel 1 dispatches single task
+            d_one = json.loads(run_wg(repo, "dispatch", "--max-parallel", "1", "--compact").stdout)
+            self.assertEqual(d_one["action"], "dispatch_task")
+            self.assertEqual([t["id"] for t in d_one["tasks"]], ["TASK-A"])
+
+            # Default text format renders cleanly
+            txt = run_wg(repo, "dispatch")
+            self.assertEqual(txt.returncode, 0, txt.stderr)
+            self.assertIn("Action: dispatch_batch", txt.stdout)
+            self.assertIn("TASK-A", txt.stdout)
+
+    def test_dispatch_review_rework_loop_cap_and_release_gate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            task_path = repo / "docs/tasks/TASK-REV-01.md"
+            write(task_path, """---
+type: task
+title: "Checkout total"
+status: draft
+x-sdlc-id: "TASK-REV-01"
+x-sdlc-kind: "dev"
+x-sdlc-track: "backend"
+x-sdlc-task-status: "in_review"
+x-sdlc-files-to-touch: [src/checkout.py]
+---
+# TASK-REV-01
+""")
+            # 1. in_review -> fresh read-only reviewer
+            d_rev = json.loads(run_wg(repo, "dispatch", "--compact").stdout)
+            self.assertEqual(d_rev["action"], "review_task")
+            self.assertEqual(d_rev["agent_profile"], "reviewer")
+            self.assertEqual(d_rev["recommended_skill"], "review-change")
+            self.assertTrue(d_rev["fresh_session_required"])
+
+            # 2. changes_requested with 1 round -> rework_task (implementer)
+            write(repo / ".agents/knowledge/records/rev1.json", json.dumps({
+                "id": "event:rev1",
+                "at": "2026-12-01T10:00:00Z",
+                "data": {"kind": "review", "task": "TASK-REV-01", "verdict": "changes_requested"},
+            }))
+            task_path.write_text(task_path.read_text(encoding="utf-8").replace('"in_review"', '"changes_requested"'), encoding="utf-8")
+            d_rework = json.loads(run_wg(repo, "dispatch", "--compact").stdout)
+            self.assertEqual(d_rework["action"], "rework_task")
+            self.assertEqual(d_rework["agent_profile"], "implementer")
+            self.assertFalse(d_rework["human_gate"])
+
+            # 3. 2nd consecutive changes_requested -> hard stop escalate
+            write(repo / ".agents/knowledge/records/rev2.json", json.dumps({
+                "id": "event:rev2",
+                "at": "2026-12-01T11:00:00Z",
+                "data": {"kind": "review", "task": "TASK-REV-01", "verdict": "changes_requested"},
+            }))
+            d_cap = json.loads(run_wg(repo, "dispatch", "--compact").stdout)
+            self.assertEqual(d_cap["action"], "escalate")
+            self.assertTrue(d_cap["human_gate"])
+            self.assertEqual(d_cap["agent_profile"], "coordinator")
+
+            # 4. Approved + done without verification record -> verify_release (verifier)
+            (repo / ".agents/knowledge/records/rev1.json").unlink()
+            (repo / ".agents/knowledge/records/rev2.json").unlink()
+            write(task_path, """---
+type: task
+title: "Checkout total"
+status: stable
+verified:
+  - by: "owner"
+    at: "2026-12-01"
+x-sdlc-id: "TASK-REV-01"
+x-sdlc-kind: "dev"
+x-sdlc-track: "backend"
+x-sdlc-task-status: "done"
+x-sdlc-evidence: ["pytest: 3/3 pass"]
+---
+# TASK-REV-01
+""")
+            d_ver = json.loads(run_wg(repo, "dispatch", "--compact").stdout)
+            self.assertEqual(d_ver["action"], "verify_release")
+            self.assertEqual(d_ver["agent_profile"], "verifier")
+            self.assertEqual(d_ver["recommended_skill"], "ready-to-merge")
+            self.assertTrue(d_ver["fresh_session_required"])
+
+            # 5. With verification record -> human go-live gate before cut-release
+            write(repo / ".agents/knowledge/records/ver1.json", json.dumps({
+                "id": "event:ver1",
+                "at": "2026-12-01T12:00:00Z",
+                "data": {"kind": "review", "task": "TASK-REV-01", "verdict": "approved"},
+            }))
+            d_rel = json.loads(run_wg(repo, "dispatch", "--compact").stdout)
+            self.assertEqual(d_rel["action"], "human_gate")
+            self.assertEqual(d_rel["stage"], "release")
+            self.assertTrue(d_rel["human_gate"])
+            self.assertEqual(d_rel["recommended_skill"], "cut-release")
+            self.assertEqual(d_rel["agent_profile"], "releaser")
+
+    def test_dispatch_open_decision_gate_and_phase_filter(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "docs/requirements/auth.md", """---
+type: requirements
+title: "Auth requirements"
+status: stable
+verified:
+  - by: "owner"
+    at: "2026-12-01"
+---
+# Auth requirements
+
+| ID | Question | Status |
+| --- | --- | --- |
+| D-AUTH-1 | OAuth provider? | open |
+""")
+            write(repo / "docs/tasks/TASK-P1.md", """---
+type: task
+title: "Auth setup"
+status: draft
+x-sdlc-id: "TASK-P1"
+x-sdlc-kind: "dev"
+x-sdlc-track: "backend"
+x-sdlc-phase: "phase-1"
+x-sdlc-task-status: "ready"
+x-sdlc-blocked-by: [D-AUTH-1]
+x-sdlc-files-to-touch: [src/auth.py]
+---
+# TASK-P1
+""")
+            write(repo / "docs/tasks/TASK-P2.md", """---
+type: task
+title: "Phase 2 QA gate"
+status: draft
+x-sdlc-id: "TASK-P2"
+x-sdlc-kind: "qa"
+x-sdlc-track: "qa"
+x-sdlc-phase: "phase-2"
+x-sdlc-task-status: "ready"
+x-sdlc-files-to-touch: [tests/test_p2.py]
+---
+# TASK-P2
+""")
+            d_p1 = json.loads(run_wg(repo, "dispatch", "--phase", "phase-1", "--compact").stdout)
+            self.assertEqual(d_p1["action"], "human_gate")
+            self.assertTrue(d_p1["human_gate"])
+            self.assertEqual(d_p1["blockers"]["blocked_by_open_decisions"][0]["decisions"], ["D-AUTH-1"])
+
+            d_p2 = json.loads(run_wg(repo, "dispatch", "--phase", "phase-2", "--compact").stdout)
+            self.assertEqual(d_p2["action"], "dispatch_task")
+            self.assertEqual(d_p2["agent_profile"], "verifier")
+            self.assertEqual(d_p2["tasks"][0]["id"], "TASK-P2")
+
 
 if __name__ == "__main__":
     unittest.main()

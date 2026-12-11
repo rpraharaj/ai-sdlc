@@ -71,6 +71,7 @@ STARTER_SKILLS = MINIMAL_SKILLS | frozenset({
     "open-pr",
     "ship-notes",
     "handoff",
+    "drive-delivery",
 })
 
 ENGINEERING_SKILLS = STARTER_SKILLS | frozenset({
