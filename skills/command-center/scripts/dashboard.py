@@ -46,12 +46,36 @@ EMBEDDED_SECRET_RE = re.compile(
     r"(?:"
     r"(?:https?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqp|amqps)://[^/\s:@]+:[^/\s@]+@"
     r"|_authToken\s*=\s*\S+"
-    r"|AKIA[0-9A-Z]{16}"
-    r"|ghp_[A-Za-z0-9]{36}"
-    r"|github_pat_[A-Za-z0-9_]{20,}"
-    r"|sk-[A-Za-z0-9]{20,}"
-    r"|xox[baprs]-[A-Za-z0-9-]+"
-    r"|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"
+    r"|\bAKIA[0-9A-Z]{16}\b"
+    r"|\bASIA[0-9A-Z]{16}\b"
+    r"|\bdop_v1_[0-9a-f]{64}\b"
+    r"|\bgh[pousr]_[A-Za-z0-9]{36}\b"
+    r"|\bgithub_pat_[A-Za-z0-9_]{20,}\b"
+    r"|\bglpat-[A-Za-z0-9_-]{20,}\b"
+    r"|\bnpm_[A-Za-z0-9]{30,}\b"
+    r"|\bpypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{20,}\b"
+    r"|\bsk-ant-[A-Za-z0-9_-]{20,}\b"
+    r"|\bsk-(?:proj|admin)-[A-Za-z0-9_-]{20,}\b"
+    r"|\bsk_(?:live|test)_[A-Za-z0-9]{16,}\b"
+    r"|\brk_(?:live|test)_[A-Za-z0-9]{16,}\b"
+    r"|\bsk-[A-Za-z0-9]{20,}\b"
+    r"|\bAIza[0-9A-Za-z_-]{35}\b"
+    r"|\bya29\.[0-9A-Za-z_-]{20,}\b"
+    r"|\bxai-[A-Za-z0-9]{20,}\b"
+    r"|\bgsk_[A-Za-z0-9]{20,}\b"
+    r"|\bhf_[A-Za-z0-9]{20,}\b"
+    r"|\br8_[A-Za-z0-9]{20,}\b"
+    r"|\bpplx-[A-Za-z0-9]{20,}\b"
+    r"|\bdapi[0-9a-f]{32}\b"
+    r"|\bsq0(?:atp|csp)-[A-Za-z0-9_-]{20,}\b"
+    r"|\bshpat_[0-9a-f]{32}\b"
+    r"|\bxox[baprs]-[A-Za-z0-9-]{10,}\b"
+    r"|https://hooks\.slack\.com/services/T[A-Za-z0-9_]+/B[A-Za-z0-9_]+/[A-Za-z0-9_]+"
+    r"|\bSG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b"
+    r"|\bkey-[0-9a-f]{32}\b"
+    r"|\b(?:SK|AC)[0-9a-f]{32}\b"
+    r"|\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"
+    r"|-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----"
     r"|\bBearer\s+[A-Za-z0-9._~+/=-]{16,}"
     r")"
 )
@@ -66,6 +90,7 @@ RESOURCE_SECTIONS = (
     "observability_and_flags",
     "related_repos",
     "artifacts",
+    "session_context",
 )
 
 
@@ -769,7 +794,9 @@ def collect_payload(root: Path, since: str = "14d", include_docs: bool = True, m
     resume = _run_checked("memory.py resume", mem_script, ["resume", "--since", since, "--limit", "40", "--compact"])
     log_all = _run_checked("memory.py log", mem_script, ["log", "--kind", "all", "--since", since, "--limit", "100", "--include-commits", "--compact"])
     lessons = run_json_helper(mem_script, ["lessons", "--compact"], root) or {"min_confirmations": 3, "lessons": []}
+    memory_stats = run_json_helper(mem_script, ["stats", "--since", since, "--compact"], root) or {}
     log_all["lessons"] = lessons
+    log_all["stats"] = memory_stats
 
     wg_validate = _run_checked("work_graph.py validate", wg_script, ["validate", "--root", str(root), "--compact"])
     wg_next = run_json_helper(wg_script, ["next", "--root", str(root), "--compact"], root) or {}

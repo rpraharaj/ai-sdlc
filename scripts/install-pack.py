@@ -36,6 +36,8 @@ ADAPTER_POINTERS = {
 HOOK_TEMPLATES = {
     "git": ("adapters/generic/githooks/pre-commit", ".githooks/pre-commit"),
     "claude": ("adapters/claude/hooks-example.json", ".claude/ai-sdlc-hooks.example.json"),
+    "codex": ("adapters/codex/hooks-example.json", ".codex/ai-sdlc-hooks.example.json"),
+    "cursor": ("adapters/cursor/hooks-example.json", ".cursor/ai-sdlc-hooks.example.json"),
     "kiro": ("adapters/kiro/hooks/verify-on-stop.json", ".kiro/hooks/ai-sdlc-verify-on-stop.json"),
 }
 

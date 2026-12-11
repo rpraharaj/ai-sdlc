@@ -6,13 +6,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
 import sys
 import tempfile
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict, deque
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
@@ -32,7 +33,16 @@ NON_BUG_CATEGORIES = {"risk", "doc_gap"}
 ISSUE_DETAIL_FIELDS = ("repro", "expected", "actual", "environment", "root_cause")
 DECISION_DETAIL_FIELDS = ("question", "reason", "decided_by")
 DETAIL_LIMIT = 1000
-REF_LIST_FIELDS = ("resolves", "reopens", "supersedes", "contradicts")
+REF_LIST_FIELDS = ("resolves", "reopens", "supersedes", "contradicts", "refines")
+BRANCH_SCOPES = ("all", "merged", "current")
+SEARCH_STOP_WORDS = frozenset({
+    "the", "and", "for", "with", "that", "this", "from", "into", "when", "what",
+    "your", "our", "use", "only", "not", "are", "was", "were", "have", "has", "had",
+    "can", "will", "should", "how", "about", "need", "want", "before", "after",
+    "all", "any", "one", "out", "new", "more", "but", "its", "they", "them",
+})
+SEARCH_TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+CAMEL_SPLIT_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 SHORT_REF = re.compile(r"(?:event:|[A-Z]{1,4}-)?([0-9a-f]{8,63})")
 HANDLE_PREFIXES = {"decision": "DEC", "question": "Q"}
 CHECKPOINT_STATUSES = {"in_progress", "blocked", "ready_for_review", "handoff"}
@@ -51,6 +61,58 @@ EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")
 PHONE_CANDIDATE_RE = re.compile(r"(?<![\w./:#@-])\+?\(?\d[\d ().-]{7,}\d(?![\w/:-])")
 NANP_PHONE_RE = re.compile(r"^\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}$")
 ISO_DATE_IN_TEXT_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+SSN_US_RE = re.compile(r"(?<![\w-])(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}(?![\w-])")
+CREDIT_CARD_CANDIDATE_RE = re.compile(r"(?<![\w-])(?:\d[ -]?){13,19}(?![\w-])")
+
+# Unified Memory Defense secret patterns (matched before email/phone so credential URLs classify accurately).
+SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("anthropic_key", re.compile(r"\bsk-ant-[A-Za-z0-9_-]{20,}\b")),
+    ("openai_project_key", re.compile(r"\bsk-proj-[A-Za-z0-9_-]{20,}\b")),
+    ("openai_admin_key", re.compile(r"\bsk-admin-[A-Za-z0-9_-]{20,}\b")),
+    ("openai_key", re.compile(r"\bsk-[A-Za-z0-9]{20,}\b")),
+    ("google_api_key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
+    ("google_oauth_token", re.compile(r"\bya29\.[0-9A-Za-z_-]{20,}\b")),
+    ("xai_key", re.compile(r"\bxai-[A-Za-z0-9]{20,}\b")),
+    ("groq_key", re.compile(r"\bgsk_[A-Za-z0-9]{20,}\b")),
+    ("huggingface_token", re.compile(r"\bhf_[A-Za-z0-9]{20,}\b")),
+    ("replicate_token", re.compile(r"\br8_[A-Za-z0-9]{20,}\b")),
+    ("perplexity_key", re.compile(r"\bpplx-[A-Za-z0-9]{20,}\b")),
+    ("databricks_token", re.compile(r"\bdapi[0-9a-f]{32}\b")),
+    ("aws_access_key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("aws_session_token", re.compile(r"\bASIA[0-9A-Z]{16}\b")),
+    ("digitalocean_token", re.compile(r"\bdop_v1_[0-9a-f]{64}\b")),
+    ("github_fg_pat", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b")),
+    ("github_token", re.compile(r"\bghp_[A-Za-z0-9]{36}\b")),
+    ("github_app_token", re.compile(r"\bghs_[A-Za-z0-9]{36}\b")),
+    ("github_user_token", re.compile(r"\bghu_[A-Za-z0-9]{36}\b")),
+    ("github_refresh", re.compile(r"\bghr_[A-Za-z0-9]{36}\b")),
+    ("github_oauth", re.compile(r"\bgho_[A-Za-z0-9]{36}\b")),
+    ("gitlab_pat", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}\b")),
+    ("npm_token", re.compile(r"\bnpm_[A-Za-z0-9]{30,}\b")),
+    ("pypi_token", re.compile(r"\bpypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{20,}\b")),
+    ("npm_auth_token", re.compile(r"_authToken\s*=\s*\S+")),
+    ("stripe_secret", re.compile(r"\bsk_(?:live|test)_[A-Za-z0-9]{16,}\b")),
+    ("stripe_restricted", re.compile(r"\brk_(?:live|test)_[A-Za-z0-9]{16,}\b")),
+    ("square_token", re.compile(r"\bsq0(?:atp|csp)-[A-Za-z0-9_-]{20,}\b")),
+    ("shopify_token", re.compile(r"\bshpat_[0-9a-f]{32}\b")),
+    ("slack_token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
+    ("slack_webhook", re.compile(r"https://hooks\.slack\.com/services/T[A-Za-z0-9_]+/B[A-Za-z0-9_]+/[A-Za-z0-9_]+")),
+    ("sendgrid_key", re.compile(r"\bSG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b")),
+    ("mailgun_key", re.compile(r"\bkey-[0-9a-f]{32}\b")),
+    ("twilio_api_key", re.compile(r"\bSK[0-9a-f]{32}\b")),
+    ("twilio_account_sid", re.compile(r"\bAC[0-9a-f]{32}\b")),
+    ("telegram_bot", re.compile(r"\b\d{8,10}:[A-Za-z0-9_-]{35}\b")),
+    ("db_url_postgres", re.compile(r"postgres(?:ql)?://[^/\s:@]+:[^/\s@]+@[^\s'\"]*")),
+    ("db_url_mysql", re.compile(r"(?:mysql|mariadb)://[^/\s:@]+:[^/\s@]+@[^\s'\"]*")),
+    ("db_url_mongodb", re.compile(r"mongodb(?:\+srv)?://[^/\s:@]+:[^/\s@]+@[^\s'\"]*")),
+    ("db_url_redis", re.compile(r"rediss?://[^/\s:@]+:[^/\s@]+@[^\s'\"]*")),
+    ("credential_url", re.compile(r"(?:https?|amqps?)://[^/\s:@]+:[^/\s@]+@[^\s'\"]*")),
+    ("private_key_pem", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----")),
+    ("jwt", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")),
+    ("bearer_token", re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]{16,}")),
+)
+EXCLUDABLE_DEFENSE_PATTERNS = frozenset({"email", "phone", "ssn_us", "credit_card"})
+LEGACY_PII_KINDS = frozenset({"email", "phone"})
 ANSI_ESC_RE = re.compile(
     r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"
     r"|\x1b[PX^_][^\x1b\x07]*(?:\x07|\x1b\\)"
@@ -233,36 +295,103 @@ def list_field(value: dict, name: str) -> list:
     return items
 
 
+def _luhn_valid(digits: str) -> bool:
+    if not digits.isdigit() or not 13 <= len(digits) <= 19:
+        return False
+    total = 0
+    for idx, ch in enumerate(reversed(digits)):
+        val = ord(ch) - 48
+        if idx % 2 == 1:
+            val *= 2
+            if val > 9:
+                val -= 9
+        total += val
+    return total % 10 == 0
+
+
+def find_sensitive_data(value: str, exclude: set[str] | None = None) -> list[tuple[str, str]]:
+    """Return (kind, match) pairs for secrets, credentials, and PII without overlapping double-matches."""
+    skip = exclude or set()
+    hits: list[tuple[int, int, str, str]] = []
+
+    def overlaps(start: int, end: int) -> bool:
+        return any(not (end <= s or start >= e) for s, e, _, _ in hits)
+
+    for label, pattern in SECRET_PATTERNS:
+        for m in pattern.finditer(value):
+            if not overlaps(m.start(), m.end()):
+                hits.append((m.start(), m.end(), label, m.group(0)))
+
+    if "email" not in skip:
+        for m in EMAIL_RE.finditer(value):
+            if not overlaps(m.start(), m.end()):
+                hits.append((m.start(), m.end(), "email", m.group(0)))
+
+    if "ssn_us" not in skip:
+        for m in SSN_US_RE.finditer(value):
+            if not overlaps(m.start(), m.end()):
+                hits.append((m.start(), m.end(), "ssn_us", m.group(0)))
+
+    if "credit_card" not in skip:
+        for m in CREDIT_CARD_CANDIDATE_RE.finditer(value):
+            cand = m.group(0).strip()
+            digits = "".join(ch for ch in cand if ch.isdigit())
+            if _luhn_valid(digits) and not overlaps(m.start(), m.end()):
+                hits.append((m.start(), m.end(), "credit_card", cand))
+
+    if "phone" not in skip:
+        for m in PHONE_CANDIDATE_RE.finditer(value):
+            cand = m.group(0).strip()
+            digits = sum(ch.isdigit() for ch in cand)
+            if not 10 <= digits <= 15 or ISO_DATE_IN_TEXT_RE.search(cand):
+                continue
+            if (cand.startswith("+") or NANP_PHONE_RE.match(cand)) and not overlaps(m.start(), m.end()):
+                hits.append((m.start(), m.end(), "phone", cand))
+
+    hits.sort(key=lambda item: item[0])
+    return [(kind, match) for _, _, kind, match in hits]
+
+
 def find_pii(value: str) -> list[tuple[str, str]]:
-    """Return (kind, match) pairs for emails and phone numbers; dates, counts, SHAs, and versions are not phones."""
-    hits = [("email", m.group(0)) for m in EMAIL_RE.finditer(value)]
-    for m in PHONE_CANDIDATE_RE.finditer(value):
-        cand = m.group(0).strip()
-        digits = sum(ch.isdigit() for ch in cand)
-        if not 10 <= digits <= 15 or ISO_DATE_IN_TEXT_RE.search(cand):
-            continue
-        if cand.startswith("+") or NANP_PHONE_RE.match(cand):
-            hits.append(("phone", cand))
-    return hits
+    """Back-compat alias returning (kind, match) pairs for secrets and PII."""
+    return find_sensitive_data(value)
 
 
 def mask(value: str) -> str:
     return value[:2] + "*" * max(1, len(value) - 4) + value[-2:] if len(value) > 4 else "*" * len(value)
 
 
-def guard_pii(field: str, value: str, redact: bool) -> str:
-    hits = find_pii(value)
+def guard_pii(field: str, value: str, redact: bool, exclude: set[str] | None = None) -> str:
+    hits = find_sensitive_data(value, exclude=exclude)
     if not hits:
         return value
     if redact:
-        for _, match in hits:
-            value = value.replace(match, "[redacted]")
+        for kind, match in hits:
+            replacement = "[redacted]" if kind in LEGACY_PII_KINDS else f"[REDACTED:{kind}]"
+            value = value.replace(match, replacement, 1)
         return value
     kind, match = hits[0]
+    category = "personal data" if kind in LEGACY_PII_KINDS else "sensitive data"
     raise ValueError(
-        f"{field} looks like personal data ({kind} {mask(match)!r}); remove it, "
+        f"{field} looks like {category} ({kind} {mask(match)!r}); remove it, "
         "or re-run `memory.py capture --redact` to mask it"
     )
+
+
+def validate_exclude_patterns(patterns: list[str] | None) -> set[str]:
+    if not patterns:
+        return set()
+    known_secrets = {label for label, _ in SECRET_PATTERNS}
+    result: set[str] = set()
+    for pat in patterns:
+        if pat in EXCLUDABLE_DEFENSE_PATTERNS:
+            result.add(pat)
+        elif pat in known_secrets:
+            raise ValueError(f"--exclude-pattern cannot exclude credential/secret pattern {pat!r}")
+        else:
+            allowed = ", ".join(sorted(EXCLUDABLE_DEFENSE_PATTERNS))
+            raise ValueError(f"unknown --exclude-pattern {pat!r} (excludable PII patterns: {allowed})")
+    return result
 
 
 def reject_extra(raw: dict, restricted: set[str], allowed: set[str], kind: str) -> None:
@@ -275,11 +404,11 @@ def reject_extra(raw: dict, restricted: set[str], allowed: set[str], kind: str) 
         )
 
 
-def evidence_field(raw: dict, redact: bool) -> list[str]:
+def evidence_field(raw: dict, redact: bool, exclude: set[str] | None = None) -> list[str]:
     items = list_field(raw, "evidence")
     if len(items) > 20:
         raise ValueError("evidence must list at most 20 entries")
-    return [guard_pii("evidence", text(item, "evidence entry", 300), redact) for item in items]
+    return [guard_pii("evidence", text(item, "evidence entry", 300), redact, exclude=exclude) for item in items]
 
 def is_bug(item: dict) -> bool:
     """Bugs are `category: bug`, or issues with a severity unless they are risks or doc gaps."""
@@ -372,16 +501,16 @@ def prepare_capture(root: Path, raw: dict) -> dict:
     return raw
 
 
-def capture_payload(raw: object, redact: bool = False) -> dict:
+def capture_payload(raw: object, redact: bool = False, exclude: set[str] | None = None) -> dict:
     fields = {
         "work", "kind", "summary", "source", "paths", "artifacts", "links", "task", "feature",
         "topic", "status", "supersedes", "severity", "category", "blocks", "resolves",
-        "fix_commit", "regression_test", "contradicts", "next_step", "discovered_from", "compacts", "evidence",
+        "fix_commit", "regression_test", "contradicts", "refines", "next_step", "discovered_from", "compacts", "evidence",
         "verdict", "resolution", "reopens", "options", *ISSUE_DETAIL_FIELDS, *DECISION_DETAIL_FIELDS,
     }
     restricted = {
         "topic", "status", "supersedes", "severity", "category", "blocks",
-        "resolves", "fix_commit", "regression_test", "contradicts", "next_step", "discovered_from", "compacts",
+        "resolves", "fix_commit", "regression_test", "contradicts", "refines", "next_step", "discovered_from", "compacts",
         "evidence", "verdict", "resolution", "reopens", "options", *ISSUE_DETAIL_FIELDS, *DECISION_DETAIL_FIELDS,
     }
     if not isinstance(raw, dict):
@@ -392,7 +521,7 @@ def capture_payload(raw: object, redact: bool = False) -> dict:
     kind = raw.get("kind")
     if not isinstance(kind, str) or kind not in KINDS:
         raise ValueError(f"unknown record kind {kind!r} (expected one of {', '.join(sorted(KINDS))})")
-    summary = guard_pii("summary", text(raw.get("summary"), "summary"), redact)
+    summary = guard_pii("summary", text(raw.get("summary"), "summary"), redact, exclude=exclude)
     data = {"kind": kind, "work": work_ref(raw.get("work")), "summary": summary}
     if "source" in raw:
         data["source"] = source_ref(raw["source"])
@@ -415,17 +544,17 @@ def capture_payload(raw: object, redact: bool = False) -> dict:
         reject_extra(raw, restricted, {"topic", "status", "supersedes", "options", *DECISION_DETAIL_FIELDS}, kind)
         for field in DECISION_DETAIL_FIELDS:
             if field in raw:
-                data[field] = guard_pii(field, text(raw[field], field, DETAIL_LIMIT), redact)
+                data[field] = guard_pii(field, text(raw[field], field, DETAIL_LIMIT), redact, exclude=exclude)
         if "options" in raw:
             options = list_field(raw, "options")
             if not 2 <= len(options) <= 8:
                 raise ValueError("options must list 2 to 8 choices")
-            data["options"] = [guard_pii("options", text(item, "option", 300), redact) for item in options]
+            data["options"] = [guard_pii("options", text(item, "option", 300), redact, exclude=exclude) for item in options]
     elif kind == "issue":
         reject_extra(raw, restricted, {"severity", "category", "blocks", "discovered_from", "reopens", *ISSUE_DETAIL_FIELDS}, kind)
         for field in ISSUE_DETAIL_FIELDS:
             if field in raw:
-                data[field] = guard_pii(field, text(raw[field], field, DETAIL_LIMIT), redact)
+                data[field] = guard_pii(field, text(raw[field], field, DETAIL_LIMIT), redact, exclude=exclude)
         if "reopens" in raw:
             reopens = list_field(raw, "reopens")
             if not reopens or any(not isinstance(item, str) or not EVENT_ID.fullmatch(item) for item in reopens):
@@ -500,21 +629,26 @@ def capture_payload(raw: object, redact: bool = False) -> dict:
                 raise ValueError("checkpoint status must be in_progress, blocked, ready_for_review, or handoff")
             data["status"] = raw["status"]
         if "next_step" in raw:
-            data["next_step"] = guard_pii("next_step", text(raw["next_step"], "next_step"), redact)
+            data["next_step"] = guard_pii("next_step", text(raw["next_step"], "next_step"), redact, exclude=exclude)
         if "evidence" in raw:
-            data["evidence"] = evidence_field(raw, redact)
+            data["evidence"] = evidence_field(raw, redact, exclude=exclude)
     elif kind == "implementation":
         reject_extra(raw, restricted, {"evidence"}, kind)
         if "evidence" in raw:
-            data["evidence"] = evidence_field(raw, redact)
+            data["evidence"] = evidence_field(raw, redact, exclude=exclude)
     elif kind == "lesson":
-        reject_extra(raw, restricted, {"topic", "contradicts"}, kind)
+        reject_extra(raw, restricted, {"topic", "contradicts", "refines"}, kind)
         data["topic"] = text(raw.get("topic"), "lesson topic")
         if "contradicts" in raw:
             for item in list_field(raw, "contradicts"):
                 if not isinstance(item, str) or not EVENT_ID.fullmatch(item):
                     raise ValueError("contradicts must contain lesson event:<sha256> IDs")
             data["contradicts"] = sorted(set(raw["contradicts"]))
+        if "refines" in raw:
+            for item in list_field(raw, "refines"):
+                if not isinstance(item, str) or not EVENT_ID.fullmatch(item):
+                    raise ValueError("refines must contain lesson event:<sha256> IDs")
+            data["refines"] = sorted(set(raw["refines"]))
     elif kind == "rollup":
         reject_extra(raw, restricted, {"compacts"}, kind)
         comp = list_field(raw, "compacts")
@@ -647,15 +781,26 @@ def save(root: Path, data: dict, state: dict, basis: dict) -> dict:
     return record
 
 
-def capture(root: Path, raw: object, redact: bool = False) -> dict:
+def capture(root: Path, raw: object, redact: bool = False, exclude: set[str] | None = None) -> dict:
     if isinstance(raw, dict):
         raw = prepare_capture(root, raw)
-    data = capture_payload(raw, redact)
+    data = capture_payload(raw, redact, exclude=exclude)
+    similar_hint: list[dict] = []
+    if data["kind"] == "lesson":
+        try:
+            existing = read_records(root)
+            similar_hint = find_similar_lesson_topics(data["topic"], existing)
+        except ValueError:
+            similar_hint = []
     state = snapshot(root)
     key = {}
     if data["paths"] or data["artifacts"] or data["kind"] in {"review", "checkpoint", "release"}:
         key["snapshot"] = state["fingerprint"]
-    return save(root, data, state, key)
+    saved = save(root, data, state, key)
+    if similar_hint:
+        # Non-persisted advisory hint returned to the caller; never written into the SHA-256 record file.
+        return {**saved, "similar_topics": similar_hint}
+    return saved
 
 
 def evidence(record: dict, state: dict) -> str:
@@ -954,6 +1099,144 @@ def project_view(root: Path, state: dict, records: list[dict], checks: list[dict
             "diagnostics": sorted(set(diagnostics))}
 
 
+def tokenize_search_text(value: str) -> list[str]:
+    """Tokenize free text and code identifiers into searchable lowercase terms."""
+    tokens: list[str] = []
+    for raw in SEARCH_TOKEN_RE.findall(value or ""):
+        low = raw.lower().strip("._-")
+        if len(low) >= 2 and low not in SEARCH_STOP_WORDS:
+            tokens.append(low)
+        split_camel = CAMEL_SPLIT_RE.sub(" ", raw)
+        parts = [p.lower() for p in re.split(r"[^A-Za-z0-9]+", split_camel) if p]
+        if len(parts) > 1:
+            for part in parts:
+                if len(part) >= 2 and part not in SEARCH_STOP_WORDS and part != low:
+                    tokens.append(part)
+    return tokens
+
+
+def bm25_rank(docs: dict[str, list[str]], query_tokens: list[str], k1: float = 1.5, b: float = 0.75) -> list[tuple[str, float]]:
+    """Pure-stdlib BM25 ranking over tokenized documents."""
+    if not docs or not query_tokens:
+        return []
+    q_terms = list(dict.fromkeys(query_tokens))
+    n_docs = len(docs)
+    avgdl = sum(len(toks) for toks in docs.values()) / max(1, n_docs)
+    df: Counter[str] = Counter()
+    tf_map: dict[str, Counter[str]] = {}
+    for doc_id, toks in docs.items():
+        counts = Counter(toks)
+        tf_map[doc_id] = counts
+        for term in counts:
+            df[term] += 1
+    scored: list[tuple[str, float]] = []
+    for doc_id, toks in docs.items():
+        dl = len(toks)
+        counts = tf_map[doc_id]
+        score = 0.0
+        for term in q_terms:
+            freq = counts.get(term, 0)
+            if not freq:
+                continue
+            idf = math.log(1.0 + (n_docs - df[term] + 0.5) / (df[term] + 0.5))
+            denom = freq + k1 * (1.0 - b + b * (dl / max(1.0, avgdl)))
+            score += idf * (freq * (k1 + 1.0) / denom)
+        if score > 0.0:
+            scored.append((doc_id, score))
+    scored.sort(key=lambda pair: (-pair[1], pair[0]))
+    return scored
+
+
+def rrf_fuse(ranked_lists: list[list[str]], k: int = 60) -> dict[str, float]:
+    """Reciprocal Rank Fusion (score = sum 1 / (k + rank)) across ranked ID lists."""
+    scores: dict[str, float] = defaultdict(float)
+    for items in ranked_lists:
+        for rank, item_id in enumerate(items, start=1):
+            scores[item_id] += 1.0 / (k + rank)
+    return dict(scores)
+
+
+def topic_similarity(a: str, b: str) -> float:
+    """Blended token-Jaccard and character 3-gram Jaccard similarity for lesson topic dedup."""
+    ta = set(tokenize_search_text(a))
+    tb = set(tokenize_search_text(b))
+    tok_sim = (len(ta & tb) / len(ta | tb)) if (ta and tb) else 0.0
+    na = re.sub(r"[^a-z0-9]+", "", a.lower())
+    nb = re.sub(r"[^a-z0-9]+", "", b.lower())
+    ga = {na[i:i + 3] for i in range(max(0, len(na) - 2))} if len(na) >= 3 else ({na} if na else set())
+    gb = {nb[i:i + 3] for i in range(max(0, len(nb) - 2))} if len(nb) >= 3 else ({nb} if nb else set())
+    gram_sim = (len(ga & gb) / len(ga | gb)) if (ga and gb) else 0.0
+    return max(tok_sim, 0.5 * tok_sim + 0.5 * gram_sim)
+
+
+def find_similar_lesson_topics(topic: str, records: list[dict], threshold: float = 0.45) -> list[dict]:
+    """Return active lesson topics lexically close to `topic` (excluding exact match)."""
+    retired: set[str] = set()
+    for rec in records:
+        if rec["data"].get("kind") == "lesson":
+            retired.update(rec["data"].get("contradicts", []))
+    active_topics = sorted({
+        rec["data"]["topic"]
+        for rec in records
+        if rec["data"].get("kind") == "lesson" and rec["id"] not in retired and rec["data"].get("topic") != topic
+    })
+    matches: list[dict] = []
+    for existing in active_topics:
+        sim = topic_similarity(topic, existing)
+        if sim >= threshold:
+            matches.append({"topic": existing, "similarity": round(sim, 2)})
+    matches.sort(key=lambda item: (-item["similarity"], item["topic"]))
+    return matches[:5]
+
+
+def branch_status_map(root: Path, state: dict, records: list[dict]) -> dict[str, str]:
+    """Classify each record's Git provenance relative to HEAD: ancestor, current_branch, other_branch, or unknown."""
+    head = state.get("head")
+    current_branch = state.get("branch")
+    ancestor_cache: dict[str, bool] = {}
+
+    def is_ancestor(sha: str) -> bool:
+        if sha == head:
+            return True
+        if sha in ancestor_cache:
+            return ancestor_cache[sha]
+        try:
+            proc = subprocess.run(
+                ["git", "--no-optional-locks", "merge-base", "--is-ancestor", sha, head],
+                cwd=root, capture_output=True, timeout=5,
+            )
+            ok = proc.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            ok = False
+        ancestor_cache[sha] = ok
+        return ok
+
+    statuses: dict[str, str] = {}
+    for rec in records:
+        snap = rec.get("snapshot", {})
+        rec_head = snap.get("head")
+        rec_branch = snap.get("branch")
+        if not head or not rec_head:
+            statuses[rec["id"]] = "current_branch" if (current_branch and rec_branch == current_branch) else "unknown"
+        elif is_ancestor(rec_head):
+            statuses[rec["id"]] = "ancestor"
+        elif current_branch and rec_branch == current_branch:
+            statuses[rec["id"]] = "current_branch"
+        else:
+            statuses[rec["id"]] = "other_branch"
+    return statuses
+
+
+def matches_branch_scope(status: str, branch_scope: str) -> bool:
+    if branch_scope == "all":
+        return True
+    if branch_scope == "merged":
+        return status in {"ancestor", "unknown"}
+    if branch_scope == "current":
+        return status in {"ancestor", "current_branch", "unknown"}
+    return True
+
+
 def focus(view: dict, query: str, limit: int, hops: int = 3, active_only: bool = False) -> dict:
     index = {
         node["id"]: node for node in view["nodes"]
@@ -969,6 +1252,11 @@ def focus(view: dict, query: str, limit: int, hops: int = 3, active_only: bool =
         exact = [ref for ref in index if ref.casefold() in {token, f"file:{token}"}]
         matched = exact or [ref for ref, node in index.items()
                             if token in ref.casefold() or token in node.get("label", "").casefold()]
+        if not matched:
+            q_tokens = tokenize_search_text(query)
+            if q_tokens:
+                docs = {ref: tokenize_search_text(f"{ref} {node.get('label', '')}") for ref, node in index.items()}
+                matched = [ref for ref, _ in bm25_rank(docs, q_tokens)]
     else:
         matched = [ref for ref in reversed(index) if not ref.startswith(("component:", "file:"))] or list(index)
     selected = set(matched[:limit])
@@ -1216,6 +1504,8 @@ def record_entry(
     closed_decisions: set[str] = frozenset(),
     handles: dict[str, str] | None = None,
     reopened: set[str] = frozenset(),
+    branch_statuses: dict[str, str] | None = None,
+    lesson_confirmations: dict[str, int] | None = None,
 ) -> dict:
     item = record["data"]
     ref = record["id"]
@@ -1238,11 +1528,15 @@ def record_entry(
         "state": entry_state,
         "summary": item["summary"],
     }
+    if branch_statuses and ref in branch_statuses:
+        entry["branch_status"] = branch_statuses[ref]
+    if kind == "lesson" and lesson_confirmations and item.get("topic") in lesson_confirmations:
+        entry["confirmations"] = lesson_confirmations[item["topic"]]
     if handles and ref in handles:
         entry["handle"] = handles[ref]
     for field in ("topic", "status", "severity", "category", "next_step", "blocks", "resolves", "resolution", "reopens",
-                  "fix_commit", "regression_test", "source", "discovered_from", "compacts", "task", "feature", "verdict",
-                  *ISSUE_DETAIL_FIELDS, "options", *DECISION_DETAIL_FIELDS):
+                  "refines", "fix_commit", "regression_test", "source", "discovered_from", "compacts", "task", "feature",
+                  "verdict", *ISSUE_DETAIL_FIELDS, "options", *DECISION_DETAIL_FIELDS):
         if field in item and item[field] not in (None, [], ""):
             entry[field] = item[field]
     if record.get("paths"):
@@ -1384,12 +1678,15 @@ def build_log(
     include_commits: bool = False,
     task_filter: str | None = None,
     feature_filter: str | None = None,
+    branch_scope: str = "all",
 ) -> dict:
     superseded, resolved_issues, resolved_questions, retired_lessons = resolution_sets(records)
     closed_decisions = closed_decision_ids(records)
     handles = handle_map(records)
     reopened = reopened_ids(records)
     compacted = compacted_ids(records)
+    b_statuses = branch_status_map(root, state, records)
+    lesson_conf = {les["topic"]: les["confirmations"] for les in summarize_lessons(records)["lessons"]}
     entries = []
     for rec in sorted(records, key=lambda r: (r["at"], r["id"]), reverse=True):
         if rec["id"] in compacted:
@@ -1405,10 +1702,12 @@ def build_log(
             continue
         if branch_filter and rec["snapshot"].get("branch") != branch_filter:
             continue
+        if not matches_branch_scope(b_statuses.get(rec["id"], "unknown"), branch_scope):
+            continue
         if since is not None and parse_timestamp(rec["at"]) < since:
             continue
         entry = record_entry(rec, state, superseded, resolved_issues, resolved_questions, retired_lessons,
-                             closed_decisions, handles, reopened)
+                             closed_decisions, handles, reopened, b_statuses, lesson_conf)
         if open_only and entry["state"] in {"resolved", "reopened", "retired"} | CLOSED_DECISION_STATES:
             continue
         entries.append(entry)
@@ -1422,6 +1721,7 @@ def build_log(
         "task": task_filter,
         "feature": feature_filter,
         "branch": branch_filter,
+        "branch_scope": branch_scope,
         "count": len(entries),
         "entries": entries,
     }
@@ -1470,6 +1770,10 @@ def render_log_markdown(log_data: dict) -> str:
             for key in ("severity", "category", "status", "topic"):
                 if e.get(key):
                     details_parts.append(f"{key}={e[key]}")
+            if e.get("confirmations"):
+                details_parts.append(f"confirmed={e['confirmations']}w")
+            if e.get("branch_status") == "other_branch":
+                details_parts.append(f"unmerged:{e.get('branch') or 'other'}")
             if e.get("next_step"):
                 details_parts.append(f"next: {e['next_step']}")
             lines.append(
@@ -1519,12 +1823,16 @@ def build_resume(
     limit: int = 15,
     task_filter: str | None = None,
     feature_filter: str | None = None,
+    branch_scope: str = "all",
 ) -> dict:
     superseded, resolved_issues, resolved_questions, retired_lessons = resolution_sets(records)
     closed_decisions = closed_decision_ids(records)
     handles = handle_map(records)
     reopened = reopened_ids(records)
     compacted = compacted_ids(records)
+    b_statuses = branch_status_map(root, state, records)
+    lesson_summary = summarize_lessons(records)
+    lesson_conf = {les["topic"]: les["confirmations"] for les in lesson_summary["lessons"]}
     sync = git_sync_status(root)
     ordered = sorted(records, key=lambda r: (r["at"], r["id"]), reverse=True)
 
@@ -1538,6 +1846,7 @@ def build_resume(
     open_decisions: list[dict] = []
     recent_lessons: list[dict] = []
     seen_accepted: set[tuple] = set()
+    other_branch_count = 0
 
     for rec in ordered:
         if rec["id"] in compacted:
@@ -1551,8 +1860,13 @@ def build_resume(
             continue
         if branch_filter and rec["snapshot"].get("branch") != branch_filter:
             continue
+        b_stat = b_statuses.get(rec["id"], "unknown")
+        if b_stat == "other_branch":
+            other_branch_count += 1
+        if not matches_branch_scope(b_stat, branch_scope):
+            continue
         entry = record_entry(rec, state, superseded, resolved_issues, resolved_questions, retired_lessons,
-                             closed_decisions, handles, reopened)
+                             closed_decisions, handles, reopened, b_statuses, lesson_conf)
         kind = item["kind"]
         in_window = since is None or parse_timestamp(rec["at"]) >= since
 
@@ -1585,7 +1899,7 @@ def build_resume(
     open_issues.sort(key=severity_rank)
 
     commits = recent_git_commits(root, records, limit=limit, since=since)
-    promotable_count = len(summarize_lessons(records, promotable_only=True)["lessons"])
+    promotable_count = sum(1 for les in lesson_summary["lessons"] if les["promotable"])
     # Uncommitted pack files would otherwise bury real work in progress, so they are reported as one count.
     pack_paths = pack_install_paths(root)
     dirty_all = sorted(state["working_changes"].keys())
@@ -1593,6 +1907,8 @@ def build_resume(
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "since": since.isoformat() if since else None,
+        "branch_scope": branch_scope,
+        "other_branch_records": other_branch_count,
         "workspace": {
             "branch": state["branch"],
             "head": state["head"],
@@ -1675,7 +1991,8 @@ def render_resume_markdown(brief: dict) -> str:
         lines.append("- _(none)_")
     else:
         for dec in brief["active_decisions"]:
-            lines.append(f"- **{dec.get('topic', '-')}** ({dec.get('status', '-')}): {dec['summary']}")
+            branch_note = f" [unmerged branch: `{dec.get('branch')}`]" if dec.get("branch_status") == "other_branch" else ""
+            lines.append(f"- **{dec.get('topic', '-')}** ({dec.get('status', '-')}){branch_note}: {dec['summary']}")
     if brief["decision_conflicts"]:
         lines.append(f"- **Decision conflicts:** {', '.join(brief['decision_conflicts'].keys())}")
 
@@ -1697,7 +2014,10 @@ def render_resume_markdown(brief: dict) -> str:
         if brief["diagnostics"]:
             lines.append(f"- **Diagnostics:** {'; '.join(brief['diagnostics'])}")
         for les in brief["recent_lessons"][:5]:
-            lines.append(f"- **Lesson (`{les.get('topic', '-')}`):** {les['summary']}")
+            conf = les.get("confirmations")
+            proof = f" (confirmed: {conf} {'work' if conf == 1 else 'works'})" if conf else ""
+            branch_note = f" [unmerged: `{les.get('branch')}`]" if les.get("branch_status") == "other_branch" else ""
+            lines.append(f"- **Lesson (`{les.get('topic', '-')}`)**{proof}{branch_note}: {les['summary']}")
         if brief["promotable_lessons_count"]:
             lines.append(f"- **Promotable lessons:** {brief['promotable_lessons_count']} ready for `AGENTS.md` review (`memory.py lessons --promotable`)")
 
@@ -1705,21 +2025,35 @@ def render_resume_markdown(brief: dict) -> str:
 
 
 def summarize_lessons(records: list[dict], min_confirmations: int = 3, promotable_only: bool = False) -> dict:
-    """Aggregate repo micro-skills (lessons): promote at >= min_confirmations distinct work IDs, retire on contradiction."""
+    """Aggregate repo micro-skills (lessons): track evolution history, proof counts, near-duplicate topics, and promotion."""
+    handles = handle_map(records)
     retired: set[str] = set()
     for rec in records:
         if rec["data"].get("kind") == "lesson":
             retired.update(rec["data"].get("contradicts", []))
     by_topic: dict[str, dict] = {}
-    for rec in records:
+    for rec in sorted(records, key=lambda r: (r["at"], r["id"])):
         item = rec["data"]
         if item.get("kind") != "lesson" or rec["id"] in retired:
             continue
         topic = item["topic"]
-        bucket = by_topic.setdefault(topic, {"topic": topic, "summary": item["summary"], "works": set(), "events": []})
+        bucket = by_topic.setdefault(
+            topic,
+            {"topic": topic, "summary": item["summary"], "works": set(), "events": [], "history": []},
+        )
         bucket["summary"] = item["summary"]
         bucket["works"].add(item["work"])
         bucket["events"].append(rec["id"])
+        hist_item = {
+            "id": rec["id"],
+            "handle": handles.get(rec["id"], rec["id"]),
+            "at": rec["at"],
+            "work": item["work"],
+            "summary": item["summary"],
+        }
+        if item.get("refines"):
+            hist_item["refines"] = item["refines"]
+        bucket["history"].append(hist_item)
     entries = []
     for topic in sorted(by_topic):
         b = by_topic[topic]
@@ -1731,11 +2065,482 @@ def summarize_lessons(records: list[dict], min_confirmations: int = 3, promotabl
             "topic": topic,
             "summary": b["summary"],
             "confirmations": count,
+            "evolution_count": len(b["history"]),
             "promotable": promotable,
             "works": sorted(b["works"]),
             "events": b["events"],
+            "history": b["history"],
         })
-    return {"min_confirmations": min_confirmations, "retired_count": len(retired), "lessons": entries}
+    similar_pairs: list[dict] = []
+    topics_sorted = sorted(by_topic)
+    for i, left in enumerate(topics_sorted):
+        for right in topics_sorted[i + 1:]:
+            sim = topic_similarity(left, right)
+            if sim >= 0.45:
+                similar_pairs.append({"topics": [left, right], "similarity": round(sim, 2)})
+    similar_pairs.sort(key=lambda item: (-item["similarity"], item["topics"]))
+    return {
+        "min_confirmations": min_confirmations,
+        "retired_count": len(retired),
+        "similar_topics": similar_pairs[:10],
+        "lessons": entries,
+    }
+
+
+def parse_until(value: str) -> datetime:
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value.strip()):
+        raise ValueError("--until must be an ISO date (YYYY-MM-DD)")
+    return datetime.fromisoformat(value.strip() + "T23:59:59+00:00")
+
+
+def _record_search_tokens(rec: dict, handle: str) -> list[str]:
+    item = rec["data"]
+    parts = [
+        rec["id"],
+        handle,
+        item.get("kind", ""),
+        item.get("work", ""),
+        item.get("task", ""),
+        item.get("feature", ""),
+        item.get("topic", ""),
+        item.get("topic", ""),
+        item.get("summary", ""),
+        item.get("summary", ""),
+        item.get("next_step", ""),
+        *(item.get(f, "") for f in ISSUE_DETAIL_FIELDS),
+        *(item.get(f, "") for f in DECISION_DETAIL_FIELDS),
+        *(item.get("options") or []),
+        *(item.get("evidence") or []),
+        *rec.get("paths", {}).keys(),
+        *item.get("artifacts", {}).keys(),
+    ]
+    return tokenize_search_text(" ".join(str(p) for p in parts if p))
+
+
+def search_records(
+    root: Path,
+    state: dict,
+    records: list[dict],
+    view: dict,
+    query: str = "",
+    log_kind: str = "all",
+    active_only: bool = False,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    branch_scope: str = "all",
+    hops: int = 2,
+    budget_tokens: int = 2048,
+) -> dict:
+    """Deterministic 3-way hybrid search (BM25 + Graph neighborhood + Temporal) fused via RRF and token-budgeted."""
+    if budget_tokens < 256:
+        raise ValueError("--budget must be at least 256 tokens")
+    superseded, resolved_issues, resolved_questions, retired_lessons = resolution_sets(records)
+    closed_decisions = closed_decision_ids(records)
+    handles = handle_map(records)
+    reopened = reopened_ids(records)
+    compacted = compacted_ids(records)
+    b_statuses = branch_status_map(root, state, records)
+    lesson_conf = {les["topic"]: les["confirmations"] for les in summarize_lessons(records)["lessons"]}
+
+    candidates: dict[str, dict] = {}
+    entries_by_id: dict[str, dict] = {}
+    for rec in records:
+        rid = rec["id"]
+        if rid in compacted:
+            continue
+        item = rec["data"]
+        if not matches_log_kind(item, log_kind, active_only):
+            continue
+        if not matches_branch_scope(b_statuses.get(rid, "unknown"), branch_scope):
+            continue
+        rec_ts = parse_timestamp(rec["at"])
+        if since is not None and rec_ts < since:
+            continue
+        if until is not None and rec_ts > until:
+            continue
+        entry = record_entry(rec, state, superseded, resolved_issues, resolved_questions, retired_lessons,
+                             closed_decisions, handles, reopened, b_statuses, lesson_conf)
+        if active_only and entry["state"] in {"resolved", "reopened", "retired"} | CLOSED_DECISION_STATES:
+            continue
+        candidates[rid] = rec
+        entries_by_id[rid] = entry
+
+    q_clean = query.strip()
+    q_tokens = tokenize_search_text(q_clean)
+    doc_tokens = {rid: _record_search_tokens(rec, handles.get(rid, "")) for rid, rec in candidates.items()}
+
+    # 1. BM25 keyword signal
+    bm25_hits = bm25_rank(doc_tokens, q_tokens) if q_tokens else []
+    bm25_ids = [rid for rid, _ in bm25_hits]
+    bm25_scores = dict(bm25_hits)
+
+    # Exact handle / ID / work / path seed hits
+    q_low = q_clean.casefold()
+    exact_ids: list[str] = []
+    if q_low:
+        for rid, rec in candidates.items():
+            handle = handles.get(rid, "").casefold()
+            item = rec["data"]
+            if (q_low in {rid.casefold(), handle, str(item.get("work", "")).casefold(),
+                          str(item.get("task", "")).casefold(), str(item.get("topic", "")).casefold()}
+                    or any(q_low == p.casefold() for p in rec.get("paths", {}))):
+                exact_ids.append(rid)
+
+    # 2. Graph neighborhood signal (BFS from exact + top BM25 seeds across view edges)
+    graph_ids: list[str] = []
+    graph_scores: dict[str, float] = {}
+    seeds = list(dict.fromkeys(exact_ids + bm25_ids[:5]))
+    if seeds and hops > 0:
+        adj: dict[str, set[str]] = defaultdict(set)
+        for edge in view.get("edges", []):
+            if edge.get("source") == "git:inventory":
+                continue
+            adj[edge["from"]].add(edge["to"])
+            adj[edge["to"]].add(edge["from"])
+        for seed in seeds:
+            dist_map: dict[str, int] = {seed: 0}
+            queue: deque[str] = deque([seed])
+            while queue:
+                cur = queue.popleft()
+                d = dist_map[cur]
+                if d >= hops:
+                    continue
+                for nb in adj.get(cur, ()):
+                    if nb not in dist_map:
+                        dist_map[nb] = d + 1
+                        queue.append(nb)
+            for node_id, d in dist_map.items():
+                if node_id in candidates:
+                    graph_scores[node_id] = graph_scores.get(node_id, 0.0) + (1.0 / (1.0 + d))
+        graph_ids = [rid for rid, _ in sorted(graph_scores.items(), key=lambda kv: (-kv[1], kv[0]))]
+
+    # 3. Temporal signal (recency or midpoint-spread within explicit [since, until] window)
+    if since is not None and until is not None and len(candidates) > 1:
+        mid_ts = (since.timestamp() + until.timestamp()) / 2.0
+        span = max(1.0, until.timestamp() - since.timestamp())
+        buckets: dict[int, list[tuple[float, str]]] = defaultdict(list)
+        for rid, rec in candidates.items():
+            ts = parse_timestamp(rec["at"]).timestamp()
+            b_idx = min(3, max(0, int(4 * (ts - since.timestamp()) / span)))
+            prox = 1.0 - min(1.0, abs(ts - mid_ts) / (span / 2.0))
+            rel = bm25_scores.get(rid, 0.0)
+            buckets[b_idx].append((rel + 0.1 * prox, rid))
+        for b_list in buckets.values():
+            b_list.sort(key=lambda pair: (-pair[0], pair[1]))
+        temporal_ids: list[str] = []
+        depth = 0
+        while len(temporal_ids) < len(candidates):
+            added = False
+            for b_idx in sorted(buckets):
+                if depth < len(buckets[b_idx]):
+                    temporal_ids.append(buckets[b_idx][depth][1])
+                    added = True
+            if not added:
+                break
+            depth += 1
+    else:
+        temporal_ids = [
+            rid for rid, _ in sorted(candidates.items(), key=lambda kv: (kv[1]["at"], kv[0]), reverse=True)
+        ]
+
+    # Fuse via RRF (when query is given, restrict pool to lexically or structurally matched items)
+    if q_clean:
+        pool = set(exact_ids) | set(bm25_ids) | set(graph_ids)
+        ranked_lists = [
+            exact_ids,
+            bm25_ids,
+            graph_ids,
+            [rid for rid in temporal_ids if rid in pool],
+        ]
+        rrf_scores = rrf_fuse([lst for lst in ranked_lists if lst], k=60)
+        ordered_ids = [rid for rid, _ in sorted(rrf_scores.items(), key=lambda kv: (-kv[1], kv[0])) if rid in pool]
+    else:
+        rrf_scores = rrf_fuse([temporal_ids], k=60)
+        ordered_ids = temporal_ids
+
+    # Token-budgeted selection
+    used_tokens = 0
+    results: list[dict] = []
+    for rid in ordered_ids:
+        item_entry = dict(entries_by_id[rid])
+        signals = []
+        if rid in exact_ids:
+            signals.append("exact")
+        if rid in bm25_scores:
+            signals.append("bm25")
+        if rid in graph_scores:
+            signals.append("graph")
+        if rid in temporal_ids:
+            signals.append("temporal")
+        item_entry["score"] = round(rrf_scores.get(rid, 0.0), 5)
+        item_entry["signals"] = signals
+        est = max(20, len(json.dumps(item_entry, separators=(",", ":"))) // 4)
+        if results and used_tokens + est > budget_tokens:
+            break
+        results.append(item_entry)
+        used_tokens += est
+
+    return {
+        "query": q_clean,
+        "kind": log_kind,
+        "active_only": active_only,
+        "branch_scope": branch_scope,
+        "since": since.isoformat() if since else None,
+        "until": until.isoformat() if until else None,
+        "budget_tokens": budget_tokens,
+        "used_tokens_approx": used_tokens,
+        "total_matched": len(ordered_ids),
+        "returned": len(results),
+        "results": results,
+    }
+
+
+def render_search_markdown(data: dict) -> str:
+    lines = [f"# Project Memory Search: `{data['query'] or '(all)'}`", ""]
+    lines.append(
+        f"_Returned {data['returned']} of {data['total_matched']} match(es) "
+        f"(~{data['used_tokens_approx']}/{data['budget_tokens']} tokens, scope={data['branch_scope']})_"
+    )
+    lines.append("")
+    if not data["results"]:
+        lines.append("_(No matching records.)_")
+        return "\n".join(lines)
+    for item in data["results"]:
+        handle = item.get("handle", item["id"])
+        tags = [item["kind"], item["state"]]
+        if item.get("topic"):
+            tags.append(f"topic={item['topic']}")
+        if item.get("confirmations"):
+            tags.append(f"confirmed:{item['confirmations']}w")
+        if item.get("branch_status") == "other_branch":
+            tags.append(f"unmerged:{item.get('branch') or 'other'}")
+        lines.append(
+            f"- **`{handle}`** [{' | '.join(tags)}] (`{item['work']}`, {item['at'][:10]}, "
+            f"signals={','.join(item.get('signals', []))}): {item['summary']}"
+        )
+    return "\n".join(lines)
+
+
+def _slugify(value: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", (value or "general").lower()).strip("-")
+    return (slug or "general")[:64]
+
+
+def export_memory_tree(
+    root: Path,
+    state: dict,
+    records: list[dict],
+    out_dir: Path | None = None,
+    branch_scope: str = "all",
+) -> dict:
+    """Project active decisions, consolidated lessons, and open issues into a deterministic OKF v0.3 Markdown tree."""
+    superseded, resolved_issues, resolved_questions, retired_lessons = resolution_sets(records)
+    closed_decisions = closed_decision_ids(records)
+    handles = handle_map(records)
+    reopened = reopened_ids(records)
+    compacted = compacted_ids(records)
+    b_statuses = branch_status_map(root, state, records)
+
+    scoped_records = [
+        rec for rec in sorted(records, key=lambda r: (r["at"], r["id"]))
+        if rec["id"] not in compacted and matches_branch_scope(b_statuses.get(rec["id"], "unknown"), branch_scope)
+    ]
+    lesson_summary = summarize_lessons(scoped_records)
+    lesson_conf = {les["topic"]: les["confirmations"] for les in lesson_summary["lessons"]}
+
+    today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    stale_after = (datetime.now(timezone.utc) + timedelta(days=90)).strftime("%Y-%m-%d")
+
+    def okf_header(title: str, desc: str, tags: list[str]) -> str:
+        return "\n".join([
+            "---",
+            "type: wiki",
+            f"title: {json.dumps(title)}",
+            f"description: {json.dumps(desc)}",
+            "status: draft",
+            f'stale_after: "{stale_after}"',
+            f"tags: [{', '.join(tags)}]",
+            "sources: []",
+            "generated:",
+            '  by: "memory.py export-tree"',
+            f'  at: "{today_iso}"',
+            "verified: []",
+            "---",
+            "",
+        ])
+
+    files: list[dict] = []
+
+    # 1. Lessons grouped by topic
+    lesson_links: list[str] = []
+    for les in lesson_summary["lessons"]:
+        slug = _slugify(les["topic"])
+        rel = f"lessons/{slug}.md"
+        body_lines = [
+            okf_header(f"Lesson: {les['topic']}", les["summary"], ["memory-tree", "lesson"]),
+            f"# Lesson: {les['topic']}",
+            "",
+            f"- **Current rule:** {les['summary']}",
+            f"- **Confirmations:** {les['confirmations']} work(s) ({', '.join(les['works'])})",
+            f"- **Promotable:** {'yes' if les['promotable'] else 'no'}",
+            "",
+            "## Evolution history",
+            "",
+        ]
+        for h in les["history"]:
+            body_lines.append(f"- `{h['handle']}` ({h['at'][:10]}, `{h['work']}`): {h['summary']}")
+        files.append({"path": rel, "content": "\n".join(body_lines) + "\n"})
+        lesson_links.append(f"- [{les['topic']}]({slug}.md) — confirmed {les['confirmations']}x: {les['summary']}")
+    if lesson_links:
+        files.append({
+            "path": "lessons/index.md",
+            "content": okf_header("Lessons Index", "Consolidated project lessons grouped by topic.", ["memory-tree", "lesson"])
+            + "# Lessons Index\n\n" + "\n".join(lesson_links) + "\n",
+        })
+
+    # 2. Active decisions grouped by feature or topic
+    dec_groups: dict[str, list[dict]] = defaultdict(list)
+    for rec in scoped_records:
+        if rec["data"].get("kind") != "decision":
+            continue
+        entry = record_entry(rec, state, superseded, resolved_issues, resolved_questions, retired_lessons,
+                             closed_decisions, handles, reopened, b_statuses, lesson_conf)
+        if entry["state"] in CLOSED_DECISION_STATES:
+            continue
+        area = entry.get("feature") or entry.get("topic") or "general"
+        dec_groups[_slugify(area)].append(entry)
+    dec_links: list[str] = []
+    for area_slug in sorted(dec_groups):
+        rel = f"decisions/{area_slug}.md"
+        body_lines = [
+            okf_header(f"Decisions: {area_slug}", f"Active decisions for {area_slug}.", ["memory-tree", "decision"]),
+            f"# Active Decisions — {area_slug}",
+            "",
+        ]
+        for d in dec_groups[area_slug]:
+            b_note = f" [unmerged: `{d.get('branch')}`]" if d.get("branch_status") == "other_branch" else ""
+            body_lines.append(f"- **`{d.get('handle', d['id'])}`** ({d.get('topic', '-')}, `{d.get('status', '-')}`){b_note}: {d['summary']}")
+            if d.get("reason"):
+                body_lines.append(f"  - Reason: {d['reason']}")
+        files.append({"path": rel, "content": "\n".join(body_lines) + "\n"})
+        dec_links.append(f"- [{area_slug}]({area_slug}.md) ({len(dec_groups[area_slug])} active)")
+    if dec_links:
+        files.append({
+            "path": "decisions/index.md",
+            "content": okf_header("Decisions Index", "Active project decisions grouped by area.", ["memory-tree", "decision"])
+            + "# Active Decisions Index\n\n" + "\n".join(dec_links) + "\n",
+        })
+
+    # 3. Open issues & bugs
+    open_items: list[dict] = []
+    for rec in scoped_records:
+        if rec["data"].get("kind") != "issue":
+            continue
+        entry = record_entry(rec, state, superseded, resolved_issues, resolved_questions, retired_lessons,
+                             closed_decisions, handles, reopened, b_statuses, lesson_conf)
+        if entry["state"] == "open":
+            open_items.append(entry)
+    if open_items:
+        open_items.sort(key=severity_rank)
+        body_lines = [
+            okf_header("Open Issues & Bugs", "Active unresolved issues and bugs.", ["memory-tree", "issue"]),
+            "# Open Issues & Bugs",
+            "",
+        ]
+        for iss in open_items:
+            sev = iss.get("severity") or "-"
+            cat = iss.get("category") or "issue"
+            body_lines.append(f"- **`{iss.get('handle', iss['id'])}`** [{sev} / {cat}] (`{iss['work']}`): {iss['summary']}")
+        files.append({"path": "issues/open.md", "content": "\n".join(body_lines) + "\n"})
+
+    # Root index.md
+    root_lines = [
+        okf_header("Project Memory Tree", "Deterministic OKF projection of project memory.", ["memory-tree"]),
+        "# Project Memory Tree",
+        "",
+        f"- **Branch:** `{state.get('branch') or 'detached'}` (scope: `{branch_scope}`)",
+        f"- **Active lessons:** {len(lesson_summary['lessons'])}",
+        f"- **Active decision groups:** {len(dec_groups)}",
+        f"- **Open issues/bugs:** {len(open_items)}",
+        "",
+    ]
+    if lesson_links:
+        root_lines.append("- [Lessons](lessons/index.md)")
+    if dec_links:
+        root_lines.append("- [Active Decisions](decisions/index.md)")
+    if open_items:
+        root_lines.append("- [Open Issues & Bugs](issues/open.md)")
+    files.insert(0, {"path": "index.md", "content": "\n".join(root_lines) + "\n"})
+
+    written: list[str] = []
+    if out_dir is not None:
+        resolved_out = (root / out_dir).resolve() if not out_dir.is_absolute() else out_dir.resolve()
+        if not resolved_out.is_relative_to(root):
+            raise ValueError("--out must stay inside the repository root (recommended: .agents/cache/memory-tree)")
+        for item in files:
+            dest = resolved_out / item["path"]
+            if dest.is_symlink():
+                raise ValueError(f"refusing to write through symlink: {dest}")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(item["content"], encoding="utf-8")
+            written.append(dest.relative_to(root).as_posix())
+
+    return {
+        "branch_scope": branch_scope,
+        "file_count": len(files),
+        "written": written,
+        "files": files if out_dir is None else [{"path": f["path"]} for f in files],
+    }
+
+
+def compute_stats(root: Path, state: dict, since: datetime | None = None) -> dict:
+    """Compute local-only project memory health and velocity metrics (zero telemetry)."""
+    records, corrupt = scan_records(root)
+    view = project_view(root, state, records, [])
+    superseded, resolved_issues, resolved_questions, retired_lessons = resolution_sets(records)
+    closed_decisions = closed_decision_ids(records)
+    b_statuses = branch_status_map(root, state, records)
+    lesson_summary = summarize_lessons(records)
+    by_kind: Counter[str] = Counter()
+    active_decisions = 0
+    open_decisions = 0
+    for rec in records:
+        item = rec["data"]
+        k = item.get("kind", "unknown")
+        by_kind[k] += 1
+        if k == "decision":
+            ds = decision_state(rec, superseded, closed_decisions)
+            if ds not in CLOSED_DECISION_STATES:
+                active_decisions += 1
+                if item.get("status") == "proposed":
+                    open_decisions += 1
+    commits = recent_git_commits(root, records, limit=50, since=since)
+    uncaptured = sum(1 for c in commits if not c["captured"])
+    coverage_pct = round(100.0 * (len(commits) - uncaptured) / len(commits), 1) if commits else 100.0
+    other_branch = sum(1 for st in b_statuses.values() if st == "other_branch")
+    return {
+        "branch": state.get("branch"),
+        "head": state.get("head"),
+        "total_records": len(records),
+        "corrupt_records_count": len(corrupt),
+        "by_kind": dict(sorted(by_kind.items())),
+        "active_decisions": active_decisions,
+        "open_decisions": open_decisions,
+        "decision_conflicts": len(view["decision_conflicts"]),
+        "open_issues": len(view["open_issues"]),
+        "open_bugs": len(view["open_bugs"]),
+        "open_severe_bugs": len(view["open_severe_bugs"]),
+        "open_blockers": sum(len(v) for v in view["open_blockers"].values()),
+        "open_questions": len(view["open_questions"]),
+        "stale_evidence_count": len(view["stale_evidence"]),
+        "active_lessons": len(lesson_summary["lessons"]),
+        "promotable_lessons": sum(1 for les in lesson_summary["lessons"] if les["promotable"]),
+        "similar_lesson_pairs": len(lesson_summary["similar_topics"]),
+        "other_branch_records": other_branch,
+        "recent_commits_total": len(commits),
+        "uncaptured_commits_count": uncaptured,
+        "capture_coverage_pct": coverage_pct,
+    }
 
 
 def configure_stdio() -> None:
@@ -1754,7 +2559,9 @@ def main() -> int:
     new_id.add_argument("kind")
     entry = commands.add_parser("capture", help="capture a durable event from a JSON file or stdin (-)")
     entry.add_argument("input")
-    entry.add_argument("--redact", action="store_true", help="mask emails and phone numbers in summary, next_step, and evidence instead of rejecting them")
+    entry.add_argument("--redact", action="store_true", help="mask detected secrets ([REDACTED:<type>]) and PII instead of rejecting the record")
+    entry.add_argument("--exclude-pattern", action="append", default=[], metavar="LABEL",
+                       help="skip a specific PII pattern (email, phone, ssn_us, credit_card); credential patterns cannot be excluded")
     ls = commands.add_parser("lessons", help="list confirmed repo micro-skills (lessons) ready for promotion")
     ls.add_argument("--promotable", action="store_true", help="only return lessons meeting confirmation threshold")
     ls.add_argument("--min-confirmations", type=int, default=3)
@@ -1765,6 +2572,8 @@ def main() -> int:
     res.add_argument("--task", help="optional task ID filter (e.g. TASK-CRM-05)")
     res.add_argument("--feature", help="optional feature/requirement doc ID filter (e.g. FEAT-01 or REQ-AUTH)")
     res.add_argument("--branch", help="optional branch name filter")
+    res.add_argument("--branch-scope", choices=BRANCH_SCOPES, default="all",
+                     help="filter by Git ancestry: all (default), merged (ancestor of HEAD), or current (ancestor + current branch)")
     res.add_argument("--limit", type=int, default=15, help="maximum entries per section")
     res.add_argument("--format", choices=("json", "markdown"), default="json")
     res.add_argument("--compact", action="store_true", help="token-lean minified JSON output")
@@ -1776,10 +2585,31 @@ def main() -> int:
     lg.add_argument("--task", help="optional task ID filter (e.g. TASK-CRM-05)")
     lg.add_argument("--feature", help="optional feature/requirement doc ID filter (e.g. FEAT-01 or REQ-AUTH)")
     lg.add_argument("--branch", help="optional branch name filter")
+    lg.add_argument("--branch-scope", choices=BRANCH_SCOPES, default="all",
+                    help="filter by Git ancestry: all (default), merged (ancestor of HEAD), or current (ancestor + current branch)")
     lg.add_argument("--limit", type=int, default=30)
     lg.add_argument("--include-commits", action="store_true", help="include recent Git commits alongside memory entries")
     lg.add_argument("--format", choices=("json", "markdown"), default="json")
     lg.add_argument("--compact", action="store_true", help="token-lean minified JSON output")
+    srch = commands.add_parser("search", help="ranked 3-way hybrid search (BM25 + graph + temporal via RRF) with token budget")
+    srch.add_argument("query", nargs="?", default="", help="free-text terms, topic, handle, work ID, or path")
+    srch.add_argument("--kind", choices=LOG_KINDS, default="all")
+    srch.add_argument("--active-only", action="store_true", help="exclude resolved issues/questions, closed decisions, and retired lessons")
+    srch.add_argument("--since", help="optional start window (e.g. 7d, 2w, YYYY-MM-DD)")
+    srch.add_argument("--until", help="optional end date (YYYY-MM-DD)")
+    srch.add_argument("--branch-scope", choices=BRANCH_SCOPES, default="all",
+                      help="filter by Git ancestry: all (default), merged, or current")
+    srch.add_argument("--hops", type=int, default=2, help="graph neighborhood hops around matched seeds (default: 2)")
+    srch.add_argument("--budget", type=int, default=2048, help="approximate token budget (default: 2048, min: 256)")
+    srch.add_argument("--format", choices=("json", "markdown"), default="json")
+    srch.add_argument("--compact", action="store_true", help="token-lean minified JSON output")
+    tree = commands.add_parser("export-tree", help="project active decisions, lessons, and open issues into an OKF Markdown tree")
+    tree.add_argument("--out", type=Path, help="optional repo-relative output dir (recommended: .agents/cache/memory-tree)")
+    tree.add_argument("--branch-scope", choices=BRANCH_SCOPES, default="all")
+    tree.add_argument("--compact", action="store_true", help="token-lean minified JSON output")
+    st = commands.add_parser("stats", help="local-only project memory health and commit-capture metrics")
+    st.add_argument("--since", default="14d", help="commit coverage window (e.g. 7d, 14d, YYYY-MM-DD, or 'all')")
+    st.add_argument("--compact", action="store_true", help="token-lean minified JSON output")
     cmp = commands.add_parser("compact", help="roll up closed historical records older than an ISO date (non-destructive)")
     cmp.add_argument("--before", required=True, help="ISO date cutoff YYYY-MM-DD")
     cmp.add_argument("--apply", action="store_true", help="write the rollup record (default is dry-run)")
@@ -1816,8 +2646,9 @@ def main() -> int:
             return 0
         root = Path(os.fsdecode(git(Path.cwd(), "rev-parse", "--show-toplevel")).strip()).resolve()
         if args.action == "capture":
+            exclude = validate_exclude_patterns(args.exclude_pattern)
             raw = json.load(sys.stdin) if args.input == "-" else json.loads(Path(args.input).read_text(encoding="utf-8"))
-            print(json.dumps(capture(root, raw, args.redact), indent=2))
+            print(json.dumps(capture(root, raw, args.redact, exclude=exclude), indent=2))
             return 0
         if args.action == "lessons":
             if args.min_confirmations < 1:
@@ -1845,11 +2676,47 @@ def main() -> int:
                 include_commits=args.include_commits,
                 task_filter=args.task,
                 feature_filter=args.feature,
+                branch_scope=args.branch_scope,
             )
             if args.format == "markdown":
                 print(render_log_markdown(log_data))
             else:
                 print(dump_json(log_data, args.compact))
+            return 0
+        if args.action == "search":
+            if args.hops < 0:
+                raise ValueError("--hops must be non-negative")
+            since_dt = None if (not args.since or args.since == "all") else parse_since(args.since)
+            until_dt = parse_until(args.until) if args.until else None
+            state = snapshot(root)
+            records = read_records(root)
+            view = project_view(root, state, records, [])
+            result = search_records(
+                root, state, records, view,
+                query=args.query,
+                log_kind=args.kind,
+                active_only=args.active_only,
+                since=since_dt,
+                until=until_dt,
+                branch_scope=args.branch_scope,
+                hops=args.hops,
+                budget_tokens=args.budget,
+            )
+            if args.format == "markdown":
+                print(render_search_markdown(result))
+            else:
+                print(dump_json(result, args.compact))
+            return 0
+        if args.action == "export-tree":
+            state = snapshot(root)
+            records = read_records(root)
+            result = export_memory_tree(root, state, records, out_dir=args.out, branch_scope=args.branch_scope)
+            print(dump_json(result, args.compact))
+            return 0
+        if args.action == "stats":
+            since_dt = None if (not args.since or args.since == "all") else parse_since(args.since)
+            state = snapshot(root)
+            print(dump_json(compute_stats(root, state, since=since_dt), args.compact))
             return 0
         if args.action == "resume":
             if args.limit < 1:
@@ -1866,6 +2733,7 @@ def main() -> int:
                 limit=args.limit,
                 task_filter=args.task,
                 feature_filter=args.feature,
+                branch_scope=args.branch_scope,
             )
             if args.format == "markdown":
                 print(render_resume_markdown(brief))

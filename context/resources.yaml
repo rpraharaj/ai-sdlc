@@ -30,3 +30,6 @@ design_and_ui: []
 observability_and_flags: []
 related_repos: []
 artifacts: []
+# Optional 1-3 canonical docs pinned into `work_graph.py status --brief` and `packet` Read first
+# (e.g., `- path: docs/wiki/index.md`)
+session_context: []

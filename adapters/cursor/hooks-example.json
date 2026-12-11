@@ -1,0 +1,16 @@
+{
+  "_comment": "Optional Cursor hook template (thin pointer to AI SDLC stdlib helpers; merge into .cursor/hooks.json only if desired). Re-injects a compact ~300-token brief on session start and after compaction (fail-open).",
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "python3 .agents/skills/project-memory/scripts/work_graph.py status --brief || true"
+      }
+    ],
+    "stop": [
+      {
+        "command": "python3 .agents/skills/project-memory/scripts/work_graph.py validate --compact"
+      }
+    ]
+  }
+}

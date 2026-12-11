@@ -26,6 +26,12 @@ for f in $staged_files; do
   esac
 done
 
+# 1b. Block obvious embedded credentials/tokens in staged diff additions
+if git diff --cached -U0 --diff-filter=ACM | grep -E '^\+.*(AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-(proj|admin)-[A-Za-z0-9_-]{20,}|sk_(live|test)_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{35}|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN (RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----|(postgres|postgresql|mysql|mariadb|mongodb|mongodb\+srv|redis|rediss)://[^/\s:@]+:[^/\s@]+@)' >/dev/null 2>&1; then
+  echo "ai-sdlc pre-commit: potential embedded credential, token, or private key detected in staged diff; remove it before committing." >&2
+  exit 1
+fi
+
 # 2. Block leftover unresolved AI! directive markers in added lines
 if git diff --cached -U0 --diff-filter=ACM | grep -E '^\+.*(//|#|/\*)[[:space:]]*AI!' >/dev/null 2>&1; then
   echo "ai-sdlc pre-commit: leftover 'AI!' inline directive comment detected in staged diff; resolve or remove it before committing." >&2

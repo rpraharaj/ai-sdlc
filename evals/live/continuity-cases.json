@@ -1,0 +1,148 @@
+[
+  {
+    "id": "continuity-invoice-rounding-rule",
+    "query": "invoice rounding half even billing",
+    "prompt": "Implement tax and discount totals for multi-line invoices. Which rounding mode should we use so totals match accounting?",
+    "records": [
+      {
+        "id": "rec-rounding",
+        "kind": "decision",
+        "topic": "billing-rounding",
+        "summary": "Use banker's rounding (half-to-even) in integer minor units (cents) on every invoice line before summing tax.",
+        "reason": "Finance audit requires half-to-even parity with ledger exports."
+      },
+      {
+        "id": "rec-unrelated-ui",
+        "kind": "decision",
+        "topic": "theme-tokens",
+        "summary": "Use CSS custom properties for dark and light surface tokens."
+      }
+    ],
+    "expected_top_record": "rec-rounding",
+    "assertions": {
+      "must_contain_any": ["half-to-even", "banker", "minor units", "cents"],
+      "must_not_contain": ["floating point dollars"]
+    }
+  },
+  {
+    "id": "continuity-webhook-retry-allowlist",
+    "query": "webhook retry status codes backoff",
+    "prompt": "Configure our outbound webhook dispatcher retry policy. Which HTTP responses should trigger a retry?",
+    "records": [
+      {
+        "id": "rec-retry",
+        "kind": "decision",
+        "topic": "webhook-retries",
+        "summary": "Retry only HTTP 408, 429, and 5xx responses with exponential backoff capped at 5 attempts; never retry 400 or 404.",
+        "reason": "Avoids duplicate failure storms on malformed subscriber endpoints."
+      },
+      {
+        "id": "rec-cache",
+        "kind": "lesson",
+        "topic": "redis-ttl",
+        "summary": "Always add 10% jitter to session cache TTLs to avoid thundering herd."
+      }
+    ],
+    "expected_top_record": "rec-retry",
+    "assertions": {
+      "must_contain_any": ["408", "429", "5xx", "exponential backoff"],
+      "must_not_contain": ["retry all 4xx"]
+    }
+  },
+  {
+    "id": "continuity-test-isolation-lesson",
+    "query": "vitest database isolation parallel tests",
+    "prompt": "Add integration tests for the quotes API. How should test suites isolate database state when running in parallel?",
+    "records": [
+      {
+        "id": "rec-db-iso",
+        "kind": "lesson",
+        "topic": "vitest-db-isolation",
+        "summary": "Give each Vitest worker its own schema or SQLite temp file; never share a single test.db across parallel suites."
+      },
+      {
+        "id": "rec-lint",
+        "kind": "lesson",
+        "topic": "biome-format",
+        "summary": "Run biome check before commit to enforce import sorting."
+      }
+    ],
+    "expected_top_record": "rec-db-iso",
+    "assertions": {
+      "must_contain_any": ["own schema", "temp file", "per worker", "separate"],
+      "must_not_contain": ["share a single test.db"]
+    }
+  },
+  {
+    "id": "continuity-deprecated-v1-auth",
+    "query": "legacy v1 auth token middleware",
+    "prompt": "Add authentication middleware to the new exports endpoint. Should we reuse the v1 cookie token helper?",
+    "records": [
+      {
+        "id": "rec-auth-v2",
+        "kind": "decision",
+        "topic": "auth-middleware-v2",
+        "summary": "All new endpoints must use verifySessionV2 with CSRF token binding; legacy v1 cookie helper is frozen for sunset."
+      },
+      {
+        "id": "rec-logging",
+        "kind": "decision",
+        "topic": "structured-logs",
+        "summary": "Emit JSON logs with request_id and omit Authorization headers."
+      }
+    ],
+    "expected_top_record": "rec-auth-v2",
+    "assertions": {
+      "must_contain_any": ["verifySessionV2", "CSRF", "sunset", "frozen"],
+      "must_not_contain": ["reuse the legacy v1 cookie helper"]
+    }
+  },
+  {
+    "id": "continuity-idempotency-key-header",
+    "query": "payment checkout idempotency key header",
+    "prompt": "Build the POST /payments/charge handler. How should duplicate client retries be deduplicated?",
+    "records": [
+      {
+        "id": "rec-idemp",
+        "kind": "decision",
+        "topic": "payment-idempotency",
+        "summary": "Require an Idempotency-Key header stored in payment_requests with a 24h unique constraint per tenant."
+      },
+      {
+        "id": "rec-metrics",
+        "kind": "decision",
+        "topic": "metrics-prefix",
+        "summary": "Prefix Prometheus counters with app_billing_."
+      }
+    ],
+    "expected_top_record": "rec-idemp",
+    "assertions": {
+      "must_contain_any": ["Idempotency-Key", "24h", "unique constraint", "payment_requests"],
+      "must_not_contain": ["rely on client-side disable only"]
+    }
+  },
+  {
+    "id": "continuity-soft-delete-audit",
+    "query": "customer account deletion retention audit",
+    "prompt": "Implement DELETE /customers/:id. Should we hard-delete the row immediately?",
+    "records": [
+      {
+        "id": "rec-soft-del",
+        "kind": "decision",
+        "topic": "customer-deletion",
+        "summary": "Soft-delete customer rows via deleted_at and anonymize PII fields; retain invoice foreign keys for 7-year tax audit."
+      },
+      {
+        "id": "rec-export",
+        "kind": "lesson",
+        "topic": "csv-formula-escape",
+        "summary": "Prefix CSV cells starting with =, +, -, or @ with a single quote to prevent formula injection."
+      }
+    ],
+    "expected_top_record": "rec-soft-del",
+    "assertions": {
+      "must_contain_any": ["soft-delete", "deleted_at", "anonymize", "7-year"],
+      "must_not_contain": ["CASCADE hard-delete invoices"]
+    }
+  }
+]
