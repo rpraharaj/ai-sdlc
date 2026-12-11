@@ -72,6 +72,7 @@ CORE = [
     "project-wiki",
     "pack-doctor",
     "command-center",
+    "drive-delivery",
     "shape-idea",
     "setup-context",
     "onboard-codebase",

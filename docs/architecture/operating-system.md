@@ -90,7 +90,7 @@ There is no request server. Control flow is:
 4. Skill reads required inputs from the consuming repo. If missing or unapproved, it **stops**.
 5. Skill writes or checks one artifact, running bundled mechanical guards where applicable (`scan_repo.py`, `work_graph.py validate`, `acceptance_guard.py`, `memory.py`, `doctor.py`).
 6. Bounded loops prevent runaway retries (max 2 review rounds per slice, max 3 fix retries per task before marking `blocked` and escalating to a human).
-7. Skill names the next skill. A workflow, if used, is just this sequence written down, with explicit human gates.
+7. Skill names the next skill. A workflow, if used, is just this sequence written down, with explicit human gates. For multi-slice delivery, `drive-delivery` acts as a thin, gate-respecting dispatcher over `work_graph.py dispatch` — delegating each step into its least-privilege profile (and fresh sub-sessions when the host supports them) rather than collapsing all permissions into a single master agent.
 
 Sync, human-paced. No background jobs in the pack itself.
 

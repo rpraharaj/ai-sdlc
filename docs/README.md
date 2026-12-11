@@ -35,7 +35,7 @@ Wave 0–3 (pack files) are in the tree: context, skills, agents, playbooks, wor
 ## Implemented in this repo
 
 - `context/` — Wave 0 templates (5 OKF `type: context` docs + `resources.yaml` registry for MCPs, CLIs, `package_registries`, `stack_boundaries`, datastores, contracts, design systems, observability/flags, sibling repos, and reference artifacts)
-- `skills/` — full standalone catalog (81 skills: onboarding, design system, HTML mockups, data modeling, living `project-wiki`, visual `command-center`, program, recovery, and core engineering) plus 6 stdlib helpers (`scan_repo.py`, `memory.py`, `work_graph.py`, `acceptance_guard.py`, `doctor.py`, `dashboard.py`)
+- `skills/` — full standalone catalog (82 skills: onboarding, design system, HTML mockups, data modeling, thin delivery dispatch, living `project-wiki`, visual `command-center`, program, recovery, and core engineering) plus 6 stdlib helpers (`scan_repo.py`, `memory.py`, `work_graph.py`, `acceptance_guard.py`, `doctor.py`, `dashboard.py`)
 - `agents/` — nine permission profiles + six optional personas
 - `playbooks/` — nine role cards
 - `workflows/` — eight Markdown workflows (including `idea-to-production` and `onboard-repo`)

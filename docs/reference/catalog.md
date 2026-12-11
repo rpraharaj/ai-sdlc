@@ -123,6 +123,7 @@ Legend:
 | `project-wiki` | Core | anyone | Living visual Project Wiki (`docs/wiki/`), per-capability functional guides, `BR-*` business rules, and persona entry guides |
 | `command-center` | Core | anyone | Offline single-file HTML Software Factory Command Center dashboard (`.agents/cache/command-center.html`) |
 | `pack-doctor` | Core | anyone (auto-triggered) | Automatic diagnosis, Tier 0 ephemeral self-heal (`doctor.py`), recovery routing, and the read-only slice close-out check (`doctor.py closeout`) |
+| `drive-delivery` | Core | anyone | Thin, gate-respecting delivery dispatcher driven by `work_graph.py dispatch`, delegating into least-privilege agent profiles and fresh sub-sessions when supported |
 
 ## Wave 1 — implemented (twelve)
 
@@ -141,7 +142,7 @@ Legend:
 
 ## Core — implemented (this pack)
 
-`project-memory`, `project-wiki`, `command-center`, `pack-doctor`, `shape-idea`, `setup-context`, `onboard-codebase`, `setup-ci-cd`, `write-prd`, `shape-work`, `write-dev-tasks`, `write-architecture`, `write-design-system`, `create-mockup`, `write-data-model`, `write-design`, `record-decision`, `explore-codebase`, `explain-code`, `implement-change`, `write-tests`, `debug`, `resolve-conflicts`, `upgrade-deps`, `refactor-safely`, `data-change`, `review-change`, `lean-review`, `engineering-bar`, `security-pass`, `performance`, `production-pass`, `verify-ui`, `ready-to-merge`, `cut-release`, `ship-notes`, `incident-triage`, `write-postmortem`, `sunset-feature`, `fix-ci`, `handoff`, `start-project`, `write-docs`, `commit`, `open-pr`, `revert-change`.
+`project-memory`, `project-wiki`, `command-center`, `pack-doctor`, `drive-delivery`, `shape-idea`, `setup-context`, `onboard-codebase`, `setup-ci-cd`, `write-prd`, `shape-work`, `write-dev-tasks`, `write-architecture`, `write-design-system`, `create-mockup`, `write-data-model`, `write-design`, `record-decision`, `explore-codebase`, `explain-code`, `implement-change`, `write-tests`, `debug`, `resolve-conflicts`, `upgrade-deps`, `refactor-safely`, `data-change`, `review-change`, `lean-review`, `engineering-bar`, `security-pass`, `performance`, `production-pass`, `verify-ui`, `ready-to-merge`, `cut-release`, `ship-notes`, `incident-triage`, `write-postmortem`, `sunset-feature`, `fix-ci`, `handoff`, `start-project`, `write-docs`, `commit`, `open-pr`, `revert-change`.
 
 ## Wave 2 — implemented
 
