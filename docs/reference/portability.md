@@ -123,7 +123,7 @@ If a host can fan-out sub-sessions, an adapter may automate the same steps. The 
 
 ## Progressive disclosure is part of portability
 
-Clients load `name` + `description` for every skill at startup, then the body on activation, then `references/` on demand. That behavior is in the spec. Skills that dump everything into `SKILL.md` hurt every client equally. Keep bodies short, use `--preset minimal` or `--preset starter` to keep startup catalogs lean, and pass `--compact` to bundled helpers when minimizing output tokens. Teams using clients with many host-level MCP tools may optionally run an external tool-pruning layer (such as `microsoft/TokenEconomizer`) alongside this pack without modifying canonical files.
+Clients load `name` + `description` for every skill at startup, then the body on activation, then `references/` on demand. That behavior is in the spec. Skills that dump everything into `SKILL.md` hurt every client equally. Keep bodies short, use `--preset minimal` or `--preset starter` to keep startup catalogs lean, and pass `--compact` to bundled helpers (including `memory.py test --compact` / `--intent` for bulky test logs) when minimizing output tokens. Teams using clients with many host-level MCP tools or heavy raw shell/browser output may optionally run an external tool-pruning or context-compression plugin (such as `microsoft/TokenEconomizer` or `context-mode`) alongside this pack without modifying canonical files.
 
 ## Validation
 

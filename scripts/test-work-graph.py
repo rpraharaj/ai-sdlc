@@ -1672,6 +1672,116 @@ x-sdlc-files-to-touch: [tests/test_p2.py]
             self.assertEqual(d_p2["agent_profile"], "verifier")
             self.assertEqual(d_p2["tasks"][0]["id"], "TASK-P2")
 
+    def test_status_brief_includes_compaction_state_within_char_cap(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "docs/requirements/auth.md", """---
+type: requirements
+title: "Auth requirements"
+status: stable
+verified:
+  - by: "owner"
+    at: "2026-12-01"
+---
+# Auth
+
+| ID | Question | Status |
+| --- | --- | --- |
+| D-AUTH-1 | Token TTL? | open |
+""")
+            write(repo / "docs/tasks/TASK-ACT-01.md", """---
+type: task
+title: "Implement token refresh"
+status: draft
+x-sdlc-id: "TASK-ACT-01"
+x-sdlc-kind: "dev"
+x-sdlc-track: "backend"
+x-sdlc-task-status: "in_progress"
+x-sdlc-files-to-touch: [src/auth/tokens.py, src/auth/middleware.py]
+---
+# TASK-ACT-01
+""")
+            write(repo / ".agents/knowledge/records/cp1.json", json.dumps({
+                "id": "event:cp1",
+                "at": "2026-12-11T09:00:00Z",
+                "data": {
+                    "kind": "checkpoint",
+                    "status": "in_progress",
+                    "next_step": "Add expiry unit test and dispatch reviewer",
+                },
+            }))
+            brief = run_wg(repo, "status", "--brief").stdout
+            self.assertIn("[ai-sdlc session brief]", brief)
+            self.assertIn("in_flight: TASK-ACT-01[in_progress](src/auth/tokens.py,src/auth/middleware.py)", brief)
+            self.assertIn("open_decisions: D-AUTH-1", brief)
+            self.assertIn("checkpoint: [in_progress] Add expiry unit test", brief)
+            self.assertLess(len(brief), 1600)
+
+    def test_search_stemming_heading_chunks_fuzzy_fallback_and_multi_query(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            write(repo / "docs/wiki/capabilities/auth.md", """---
+type: wiki
+title: "Capability: Authentication"
+description: "Session validation and webhook signatures."
+status: stable
+verified:
+  - by: "owner"
+    at: "2026-12-01"
+x-sdlc-answers: "How does authentication validate session tokens and webhooks?"
+---
+# Authentication
+
+## Token validation
+
+```python
+# Comment inside code fence must not split the section
+def verify_token(tok: str) -> bool:
+    return bool(tok)
+```
+
+| Rule ID | Business Rule |
+| --- | --- |
+| `BR-AUTH-01` | Validate signed JWTs before granting access. |
+
+## Webhook signatures
+
+Verify HMAC headers on all incoming webhooks.
+""")
+            write(repo / "docs/solutions/caching.md", """---
+type: solution
+title: "Redis connection pooling"
+status: draft
+---
+## Pooling
+
+Reuse Redis connection pools across workers.
+""")
+            # 1. Morphological stemming: "authenticate" matches "Authentication", "validating" matches "validation"
+            res_stem = json.loads(run_wg(repo, "search", "authenticate validating", "--compact").stdout)
+            self.assertEqual(res_stem["match_mode"], "bm25")
+            self.assertEqual(res_stem["returned"], 1)
+            self.assertEqual(res_stem["results"][0]["path"], "docs/wiki/capabilities/auth.md")
+            self.assertIn("BR-AUTH-01", res_stem["results"][0]["matched_ids"])
+            self.assertTrue(any("[## Token validation]" in s for s in res_stem["results"][0]["snippets"]))
+
+            # 2. 0-hit trigram fuzzy fallback resolves minor typo without polluting exact queries
+            res_fuzzy = json.loads(run_wg(repo, "search", "webhok signaturs", "--compact").stdout)
+            self.assertEqual(res_fuzzy["match_mode"], "fuzzy")
+            self.assertEqual(res_fuzzy["returned"], 1)
+            self.assertEqual(res_fuzzy["results"][0]["path"], "docs/wiki/capabilities/auth.md")
+
+            # Unrelated nonsense still returns 0 (similarity floor enforced)
+            res_none = json.loads(run_wg(repo, "search", "zzzzxqwkj", "--compact").stdout)
+            self.assertEqual(res_none["returned"], 0)
+
+            # 3. Multi-query batching merges & deduplicates across queries
+            res_multi = json.loads(run_wg(repo, "search", "webhook signatures", "redis pooling", "authentication", "--compact").stdout)
+            self.assertEqual(res_multi["queries"], ["webhook signatures", "redis pooling", "authentication"])
+            paths = [r["path"] for r in res_multi["results"]]
+            self.assertEqual(len(paths), len(set(paths)))
+            self.assertEqual(set(paths), {"docs/wiki/capabilities/auth.md", "docs/solutions/caching.md"})
+
 
 if __name__ == "__main__":
     unittest.main()
