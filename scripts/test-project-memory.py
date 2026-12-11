@@ -539,6 +539,54 @@ class ProjectMemoryTests(unittest.TestCase):
         }, status=1)
         self.assertIn("verdict", bad.stderr)
 
+    def test_run_test_output_shield_preserves_fingerprint_and_filters_bulky_logs(self):
+        # 1. Bulky 180-line passing output with --compact must STILL record result="pass"
+        # even when .agents/cache/ is not in .gitignore (proving cache log writes AFTER snapshot).
+        noisy_pass = (
+            "for i in range(180): print(f'passing detail line {i}'); "
+            "print('Ran 180 tests in 0.05s'); print('OK')"
+        )
+        res = self.memory(
+            "test", "--work", "work:shield", "--case", "test:noisy",
+            "--label", "noisy unit suite", "--environment", "local",
+            "--compact", "--max-lines", "20",
+            "--", sys.executable, "-c", noisy_pass,
+        )
+        verdict = json.loads(res.stderr.strip().splitlines()[-1])
+        self.assertEqual(verdict["result"], "pass")
+        self.assertEqual(verdict["exit_code"], 0)
+        self.assertTrue(verdict["log_path"].startswith(".agents/cache/runs/"))
+        saved_log = self.root / verdict["log_path"]
+        self.assertTrue(saved_log.is_file())
+        self.assertIn("passing detail line 179", saved_log.read_text(encoding="utf-8"))
+        out_lines = res.stdout.strip().splitlines()
+        self.assertIn("[memory.py test shield]", out_lines[0])
+        self.assertLessEqual(len(out_lines), 22)
+        self.assertIn("Ran 180 tests in 0.05s", res.stdout)
+
+        # 2. Failing test with --intent extracts targeted failure lines
+        noisy_fail = (
+            "import sys\n"
+            "for i in range(100): print(f'setup noise {i}')\n"
+            "print('FAIL: test_invoice_rounding (test_billing.TestBilling)')\n"
+            "print('AssertionError: 10.01 != 10.00')\n"
+            "print('FAILED (failures=1)')\n"
+            "sys.exit(1)\n"
+        )
+        res_fail = self.memory(
+            "test", "--work", "work:shield", "--case", "test:fail",
+            "--label", "billing failure", "--environment", "local",
+            "--intent", "invoice rounding", "--max-lines", "20",
+            "--", sys.executable, "-c", noisy_fail,
+            status=1,
+        )
+        fail_verdict = json.loads(res_fail.stderr.strip().splitlines()[-1])
+        self.assertEqual(fail_verdict["result"], "fail")
+        self.assertEqual(fail_verdict["exit_code"], 1)
+        self.assertIn("test_invoice_rounding", res_fail.stdout)
+        self.assertIn("AssertionError: 10.01 != 10.00", res_fail.stdout)
+        self.assertLessEqual(len(res_fail.stdout.strip().splitlines()), 22)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1290,6 +1290,72 @@ def github_checks(repository: str, state: dict) -> list[dict]:
     return checks
 
 
+TEST_SIGNAL_RE = re.compile(
+    r"(?:^={3,}|^-{3,}|Traceback \(most recent call last\)|\b(?:FAIL(?:ED|URE)?|ERROR|AssertionError|Exception|Ran \d+ tests?|\d+ passed|\d+ failed|\d+ skipped|Test Suites?:|Tests:|OK\b))",
+    re.I,
+)
+
+
+def _summarize_test_output(
+    stdout: str,
+    stderr: str,
+    exit_code: int | None,
+    intent: str | None = None,
+    max_lines: int = 40,
+) -> tuple[list[str], int]:
+    """Filter bulky test output down to failure blocks, summary lines, or intent-matched excerpts."""
+    limit = max(10, int(max_lines))
+    combined = stdout
+    if stderr:
+        combined = f"{stdout}\n--- stderr ---\n{stderr}" if stdout else stderr
+    raw_lines = combined.splitlines()
+    total = len(raw_lines)
+    if total <= limit:
+        return raw_lines, total
+
+    intent_tokens = [tok.lower() for tok in re.findall(r"[A-Za-z0-9_.-]{2,}", intent or "")]
+    selected_idx: set[int] = set()
+
+    if intent_tokens:
+        for i, ln in enumerate(raw_lines):
+            low = ln.lower()
+            if any(tok in low for tok in intent_tokens):
+                for j in range(max(0, i - 1), min(total, i + 2)):
+                    selected_idx.add(j)
+
+    if exit_code not in (0, None):
+        in_block = 0
+        for i, ln in enumerate(raw_lines):
+            if TEST_SIGNAL_RE.search(ln):
+                selected_idx.add(i)
+                in_block = 4
+            elif in_block > 0:
+                selected_idx.add(i)
+                in_block -= 1
+    else:
+        for i, ln in enumerate(raw_lines):
+            if TEST_SIGNAL_RE.search(ln):
+                selected_idx.add(i)
+
+    # Always include the last few non-empty lines for summary counts.
+    tail_added = 0
+    for i in range(total - 1, -1, -1):
+        if raw_lines[i].strip():
+            selected_idx.add(i)
+            tail_added += 1
+            if tail_added >= 8:
+                break
+
+    ordered = sorted(selected_idx)
+    if len(ordered) > limit:
+        head_keep = limit // 2
+        tail_keep = limit - head_keep - 1
+        kept_head = [raw_lines[i] for i in ordered[:head_keep]]
+        kept_tail = [raw_lines[i] for i in ordered[-tail_keep:]]
+        return kept_head + [f"... ({len(ordered) - head_keep - tail_keep} matched lines omitted; see cached log) ..."] + kept_tail, total
+    return [raw_lines[i] for i in ordered], total
+
+
 def run_test(root: Path, args: argparse.Namespace) -> int:
     work = work_ref(args.work)
     case = reference(args.case)
@@ -1305,14 +1371,47 @@ def run_test(root: Path, args: argparse.Namespace) -> int:
     if not directory.resolve().is_relative_to(root) or not directory.is_dir():
         raise ValueError("test directory must be inside the checkout")
     attempt = uuid.uuid4().hex
+    shield = bool(getattr(args, "compact", False) or getattr(args, "intent", None))
+    raw_stdout = ""
+    raw_stderr = ""
     try:
-        result = subprocess.run(command, cwd=directory)
+        if shield:
+            result = subprocess.run(
+                command, cwd=directory, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            )
+            raw_stdout = result.stdout or ""
+            raw_stderr = result.stderr or ""
+        else:
+            result = subprocess.run(command, cwd=directory)
         code = result.returncode
     except OSError as exc:
         print(f"project-memory: test command could not start: {exc}", file=sys.stderr)
         code = None
     after = snapshot(root)
     observed = code is not None and before["fingerprint"] and before["fingerprint"] == after["fingerprint"]
+    log_rel: str | None = None
+    if shield:
+        # Write ephemeral full log ONLY after snapshot(root) so checkout fingerprinting is never affected.
+        cache_dir = root / ".agents/cache/runs"
+        try:
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            log_path = cache_dir / f"{attempt[:12]}.log"
+            full_text = raw_stdout + (f"\n--- stderr ---\n{raw_stderr}" if raw_stderr else "")
+            log_path.write_text(full_text, encoding="utf-8", errors="replace")
+            log_rel = f".agents/cache/runs/{attempt[:12]}.log"
+        except OSError:
+            log_rel = None
+        shown, total_lines = _summarize_test_output(
+            raw_stdout, raw_stderr, code,
+            intent=getattr(args, "intent", None),
+            max_lines=getattr(args, "max_lines", 40),
+        )
+        header = f"[memory.py test shield] exit={code} raw_lines={total_lines} shown={len(shown)}"
+        if log_rel:
+            header += f" log={log_rel}"
+        print(header)
+        for ln in shown:
+            print(ln)
     data = {"kind": "test-run", "work": work, "summary": label,
             "environment": environment, "exit_code": code, "case": case,
             "result": ("pass" if code == 0 else "fail") if observed else "unverified",
@@ -1325,8 +1424,10 @@ def run_test(root: Path, args: argparse.Namespace) -> int:
         before["fingerprint"] = None
     data["source"] = output_ref or f"test-run:{attempt}"
     record = save(root, data, before, {"attempt": attempt, "snapshot": before["fingerprint"]})
-    print(json.dumps({"id": record["id"], "result": data["result"], "exit_code": code}),
-          file=sys.stderr)
+    verdict = {"id": record["id"], "result": data["result"], "exit_code": code}
+    if log_rel:
+        verdict["log_path"] = log_rel
+    print(json.dumps(verdict), file=sys.stderr)
     if code is None:
         return 1
     if code == 0 and not observed:
@@ -2636,6 +2737,9 @@ def main() -> int:
     test.add_argument("--environment", required=True)
     test.add_argument("--directory", help="optional working directory relative to the repo root")
     test.add_argument("--evidence", help="optional reference to the command output in an existing evidence home")
+    test.add_argument("--compact", action="store_true", help="shield bulky output into .agents/cache/runs/ and print only summary/failure excerpts")
+    test.add_argument("--intent", help="optional keyword filter (implies --compact) to return matching excerpts from bulky test output")
+    test.add_argument("--max-lines", type=int, default=40, help="maximum filtered lines shown under --compact/--intent (default: 40)")
     test.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     try:

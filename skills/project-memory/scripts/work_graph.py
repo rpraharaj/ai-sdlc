@@ -11,7 +11,7 @@ Usage (from product repository root):
   python3 .agents/skills/project-memory/scripts/work_graph.py packet <TASK-ID> [--budget N] [--format markdown|json]
   python3 .agents/skills/project-memory/scripts/work_graph.py status [--format text|json] [--brief] [--compact]
   python3 .agents/skills/project-memory/scripts/work_graph.py dispatch [--phase P] [--track T] [--max-parallel N] [--format text|json] [--compact]
-  python3 .agents/skills/project-memory/scripts/work_graph.py search <QUERY> [--types T,...] [--budget N] [--json] [--compact]
+  python3 .agents/skills/project-memory/scripts/work_graph.py search <QUERY...> [--types T,...] [--budget N] [--json] [--compact]
   python3 .agents/skills/project-memory/scripts/work_graph.py coverage [--json]
   python3 .agents/skills/project-memory/scripts/work_graph.py impact <ID> [--json]
   python3 .agents/skills/project-memory/scripts/work_graph.py view [--format mermaid|json]
@@ -2877,6 +2877,34 @@ def compute_status(root: Path, bundle: dict) -> dict:
         recommendation = "Shape the next slice (`shape-work` or `write-dev-tasks`) to populate ready tasks."
 
     pinned_context = load_pinned_session_context(root)
+    in_flight_tasks = [
+        {
+            "id": tid,
+            "status": t["status"],
+            "track": t["track"],
+            "files": list(t["files_to_touch"][:3]),
+        }
+        for tid, t in sorted(
+            bundle["tasks"].items(),
+            key=lambda kv: (PRIORITY_RANK.get(kv[1]["priority"], 1), kv[0]),
+        )
+        if t["status"] in IN_FLIGHT
+    ][:5]
+    open_decision_ids = sorted((bundle.get("open_decisions") or {}).keys())[:8]
+    latest_checkpoint = None
+    mem_recs = load_memory_records(root)
+    checkpoints = [
+        r for r in mem_recs
+        if (r.get("data") or {}).get("kind") == "checkpoint"
+    ]
+    if checkpoints:
+        latest_cp = max(checkpoints, key=lambda r: r.get("at", ""))
+        cp_data = latest_cp.get("data") or {}
+        latest_checkpoint = {
+            "at": latest_cp.get("at", ""),
+            "status": str(cp_data.get("status") or ""),
+            "next_step": str(cp_data.get("next_step") or cp_data.get("summary") or ""),
+        }
     return {
         "branch": branch or "(non-git)",
         "dirty_files_count": len(dirty),
@@ -2897,6 +2925,9 @@ def compute_status(root: Path, bundle: dict) -> dict:
         "open_severe_bugs": severe_bug_count,
         "open_blockers": blocker_count,
         "pinned_session_context": pinned_context,
+        "in_flight_tasks": in_flight_tasks,
+        "open_decisions": open_decision_ids,
+        "latest_checkpoint": latest_checkpoint,
         "active_claims": list(claims.values()),
         "top_ready": nxt["recommended"][:3],
         "recommended_next_action": recommendation,
@@ -2942,24 +2973,50 @@ def render_status_text(st: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def render_status_brief(st: dict) -> str:
-    """Compact ~200-350 token plain-text session-boot / post-compaction brief for hooks."""
-    lines = [
+def render_status_brief(st: dict, max_chars: int = 1450) -> str:
+    """Compact priority-tiered plain-text session-boot / post-compaction brief for hooks (< 400 tokens)."""
+    header = [
         f"[ai-sdlc session brief] branch={st['branch']} dirty={st['dirty_files_count']} "
         f"tasks={st['tasks_done']}/{st['tasks_total']} done ({st['tasks_in_flight']} in-flight, {st['tasks_ready']} ready)",
         f"gates: errors={st['validation_errors']} warnings={st['validation_warnings']} "
         f"stale={st['stale_docs']}+{st['stale_sources']} S1/S2={st['open_severe_bugs']} blockers={st['open_blockers']}",
     ]
+    optional: list[str] = []
+    if st.get("pinned_session_context"):
+        optional.append("read_first: " + ", ".join(st["pinned_session_context"][:5]))
+    if st.get("in_flight_tasks"):
+        parts = []
+        for item in st["in_flight_tasks"][:3]:
+            files_part = f"({','.join(item['files'][:2])})" if item.get("files") else ""
+            parts.append(f"{item['id']}[{item['status']}]{files_part}")
+        optional.append("in_flight: " + ", ".join(parts))
+    if st.get("open_decisions"):
+        optional.append("open_decisions: " + ", ".join(st["open_decisions"][:5]))
+    cp = st.get("latest_checkpoint")
+    if isinstance(cp, dict) and cp.get("next_step"):
+        cp_status = f"[{cp['status']}] " if cp.get("status") else ""
+        cp_next = " ".join(str(cp["next_step"]).split())[:140]
+        optional.append(f"checkpoint: {cp_status}{cp_next}")
     if st.get("active_claims"):
         claims = ", ".join(f"{c['task_id']}({c['owner']})" for c in st["active_claims"][:3])
-        lines.append(f"active_claims: {claims}")
-    if st.get("pinned_session_context"):
-        lines.append("read_first: " + ", ".join(st["pinned_session_context"][:5]))
+        optional.append(f"active_claims: {claims}")
     if st.get("top_ready"):
         top = st["top_ready"][0]
-        lines.append(f"top_ready: {top['id']} [{top['priority']}] {top['title']}")
-    lines.append(f"next: {st['recommended_next_action']}")
-    return "\n".join(lines) + "\n"
+        optional.append(f"top_ready: {top['id']} [{top['priority']}] {top['title'][:80]}")
+
+    next_line = f"next: {str(st['recommended_next_action'])[:180]}"
+    lines = list(header)
+    reserved = len(next_line) + 2
+    used = sum(len(ln) + 1 for ln in lines)
+    for ln in optional:
+        if used + len(ln) + 1 + reserved <= max_chars:
+            lines.append(ln)
+            used += len(ln) + 1
+    lines.append(next_line)
+    out = "\n".join(lines) + "\n"
+    if len(out) > max_chars:
+        out = out[: max_chars - 1].rstrip() + "\n"
+    return out
 
 
 CORE_CONTEXT_FILES = (
@@ -3577,46 +3634,156 @@ def render_dispatch_text(d: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _stem_token(tok: str) -> str:
+    """Conservative stdlib suffix normalizer for pure alphabetic words (never mutates IDs)."""
+    if not tok.isalpha() or len(tok) < 4:
+        return tok
+    if len(tok) >= 5 and (tok.endswith("ies") or tok.endswith("ied")):
+        return tok[:-3] + "y"
+    if len(tok) >= 8 and tok.endswith("ating"):
+        return tok[:-5]
+    if len(tok) >= 7 and tok.endswith("ation"):
+        return tok[:-5]
+    if len(tok) >= 7 and tok.endswith("ated"):
+        return tok[:-4]
+    if len(tok) >= 7 and tok.endswith("ate"):
+        return tok[:-3]
+    if len(tok) >= 6 and tok.endswith("ing"):
+        base = tok[:-3]
+        return base[:-1] if len(base) >= 3 and base[-1] == base[-2] else base
+    if len(tok) >= 5 and (tok.endswith("ches") or tok.endswith("shes") or tok.endswith("xes") or tok.endswith("zes") or tok.endswith("ses")):
+        return tok[:-2]
+    if len(tok) >= 5 and tok.endswith("ed"):
+        base = tok[:-2]
+        return base[:-1] if len(base) >= 3 and base[-1] == base[-2] else base
+    if len(tok) >= 4 and tok.endswith("s") and not tok.endswith(("ss", "us", "is")):
+        return tok[:-1]
+    return tok
+
+
 def _tokenize_doc_text(value: str) -> list[str]:
     tokens: list[str] = []
     for raw in SEARCH_TOKEN_RE.findall(value or ""):
         low = raw.lower().strip("._-")
         if len(low) >= 2 and low not in SEARCH_STOP_WORDS:
             tokens.append(low)
+            stemmed = _stem_token(low)
+            if stemmed != low and len(stemmed) >= 3 and stemmed not in SEARCH_STOP_WORDS:
+                tokens.append(stemmed)
         split_camel = CAMEL_SPLIT_RE.sub(" ", raw)
         parts = [p.lower() for p in re.split(r"[^A-Za-z0-9]+", split_camel) if p]
         if len(parts) > 1:
             for part in parts:
                 if len(part) >= 2 and part not in SEARCH_STOP_WORDS and part != low:
                     tokens.append(part)
+                    stemmed = _stem_token(part)
+                    if stemmed != part and len(stemmed) >= 3 and stemmed not in SEARCH_STOP_WORDS:
+                        tokens.append(stemmed)
     return tokens
 
 
-def compute_search(
+def _trigrams(term: str) -> set[str]:
+    clean = re.sub(r"[^a-z0-9]", "", term.lower())
+    if len(clean) < 3:
+        return {clean} if clean else set()
+    return {clean[i:i + 3] for i in range(len(clean) - 2)}
+
+
+def _chunk_markdown_sections(body: str) -> list[tuple[str, str]]:
+    """Split Markdown by headings while keeping fenced code blocks intact inside their section."""
+    sections: list[tuple[str, list[str]]] = []
+    current_heading = ""
+    current_lines: list[str] = []
+    in_fence = False
+    fence_char = ""
+    for line in (body or "").splitlines():
+        stripped = line.strip()
+        if stripped.startswith(("```", "~~~")):
+            marker = stripped[:3]
+            if not in_fence:
+                in_fence = True
+                fence_char = marker
+            elif stripped.startswith(fence_char):
+                in_fence = False
+                fence_char = ""
+            current_lines.append(line)
+            continue
+        if not in_fence and re.match(r"^ {0,3}#{1,4}\s+\S", line):
+            if current_lines or current_heading:
+                sections.append((current_heading, current_lines))
+            current_heading = stripped
+            current_lines = []
+        else:
+            current_lines.append(line)
+    if current_lines or current_heading:
+        sections.append((current_heading, current_lines))
+    out: list[tuple[str, str]] = []
+    for heading, lines in sections:
+        text_lines = [ln.rstrip() for ln in lines if ln.strip()]
+        joined = "\n".join(text_lines).strip()
+        if heading or joined:
+            out.append((heading, joined))
+    return out
+
+
+def _extract_section_snippets(body: str, q_set: set[str], q_trigrams: set[str], fuzzy: bool = False) -> tuple[list[str], list[str]]:
+    """Return up to 3 heading-aware snippets (preserving code/table context) and matched SDLC IDs."""
+    sections = _chunk_markdown_sections(body)
+    scored_sections: list[tuple[float, str, str]] = []
+    matched_ids: list[str] = []
+    for heading, content in sections:
+        block = f"{heading}\n{content}".strip() if heading else content
+        if not block:
+            continue
+        if fuzzy:
+            btri = set()
+            for tok in set(_tokenize_doc_text(block)):
+                btri.update(_trigrams(tok))
+            overlap = len(q_trigrams & btri) / max(1, len(q_trigrams)) if q_trigrams else 0.0
+            hit = overlap >= 0.35
+        else:
+            ltoks = set(_tokenize_doc_text(block))
+            overlap = float(len(ltoks & q_set))
+            hit = overlap > 0.0
+        if not hit:
+            continue
+        for id_match in re.findall(r"\b(?:BR|R|SC|D|AC|TASK)-[A-Za-z0-9_-]+\b", block):
+            if id_match not in matched_ids:
+                matched_ids.append(id_match)
+        # Pick the tightest matching lines inside the section while keeping heading context
+        content_lines = [ln.strip() for ln in content.splitlines() if ln.strip()]
+        best_lines = [ln for ln in content_lines if not fuzzy and (set(_tokenize_doc_text(ln)) & q_set)]
+        excerpt_body = " | ".join(best_lines[:2]) if best_lines else " ".join(content_lines[:3])
+        if heading and excerpt_body:
+            snippet = f"[{heading}] {excerpt_body}"
+        else:
+            snippet = heading or excerpt_body
+        scored_sections.append((overlap, snippet[:260], heading))
+    scored_sections.sort(key=lambda item: (-item[0], item[1]))
+    snippets: list[str] = []
+    for _, snip, _ in scored_sections:
+        if snip and snip not in snippets:
+            snippets.append(snip)
+        if len(snippets) >= 3:
+            break
+    return snippets, matched_ids[:8]
+
+
+def _search_single_query(
     bundle: dict,
     query: str,
-    types: set[str] | None = None,
-    statuses: set[str] | None = None,
-    budget_tokens: int = 1500,
-) -> dict:
-    """Document-level stdlib BM25 search across OKF docs (wiki, solutions, ADRs, specs) with freshness flags."""
-    if budget_tokens < 256:
-        raise ValueError("--budget must be at least 256 tokens")
-    q_clean = query.strip()
-    q_tokens = _tokenize_doc_text(q_clean)
+    types: set[str] | None,
+    statuses: set[str] | None,
+) -> tuple[list[dict], str]:
+    q_tokens = _tokenize_doc_text(query.strip())
     if not q_tokens:
-        return {
-            "query": q_clean,
-            "types": sorted(types) if types else [],
-            "budget_tokens": budget_tokens,
-            "used_tokens_approx": 0,
-            "total_matched": 0,
-            "returned": 0,
-            "results": [],
-        }
+        return [], "bm25"
 
-    stale_doc_set = set(bundle.get("stale_docs") or [])
-    stale_src_docs = {item.get("doc") for item in (bundle.get("stale_sources") or []) if item.get("doc")}
+    stale_doc_set = {
+        (item.get("path") if isinstance(item, dict) else item)
+        for item in (bundle.get("stale_docs") or [])
+    }
+    stale_src_docs = {item.get("doc") for item in (bundle.get("stale_sources") or []) if isinstance(item, dict) and item.get("doc")}
     corpus: dict[str, list[str]] = {}
     meta_by_path: dict[str, dict] = {}
     for rel, doc in sorted(bundle["docs"].items()):
@@ -3650,19 +3817,10 @@ def compute_search(
         corpus[rel] = weighted
         meta_by_path[rel] = doc
 
-    # Pure-stdlib BM25
     q_terms = list(dict.fromkeys(q_tokens))
     n_docs = len(corpus)
     if not n_docs:
-        return {
-            "query": q_clean,
-            "types": sorted(types) if types else [],
-            "budget_tokens": budget_tokens,
-            "used_tokens_approx": 0,
-            "total_matched": 0,
-            "returned": 0,
-            "results": [],
-        }
+        return [], "bm25"
     avgdl = sum(len(toks) for toks in corpus.values()) / max(1, n_docs)
     df: Counter[str] = Counter()
     tf_map: dict[str, Counter[str]] = {}
@@ -3685,33 +3843,41 @@ def compute_search(
             denom = freq + k1 * (1.0 - b + b * (dl / max(1.0, avgdl)))
             score += idf * (freq * (k1 + 1.0) / denom)
         if score > 0.0:
-            # Slight preference for curated wiki/solution/decision docs when tied
             dtype = str(meta_by_path[rel]["meta"].get("type") or "")
             if dtype in {"wiki", "solution", "decision"}:
                 score *= 1.08
             scored.append((rel, score))
-    scored.sort(key=lambda pair: (-pair[1], pair[0]))
 
+    match_mode = "bm25"
+    q_trigrams: set[str] = set()
+    for term in q_terms:
+        if len(term) >= 3:
+            q_trigrams.update(_trigrams(term))
+
+    # Trigram fuzzy fallback runs ONLY when exact+stem BM25 finds 0 matches (preserves exact precision).
+    if not scored and q_trigrams:
+        match_mode = "fuzzy"
+        for rel, counts in tf_map.items():
+            doc_trigrams: set[str] = set()
+            for tok in counts:
+                if len(tok) >= 3:
+                    doc_trigrams.update(_trigrams(tok))
+            if not doc_trigrams:
+                continue
+            recall = len(q_trigrams & doc_trigrams) / len(q_trigrams)
+            if recall >= 0.45:
+                dtype = str(meta_by_path[rel]["meta"].get("type") or "")
+                boost = 1.08 if dtype in {"wiki", "solution", "decision"} else 1.0
+                scored.append((rel, recall * boost))
+
+    scored.sort(key=lambda pair: (-pair[1], pair[0]))
     q_set = set(q_terms)
-    used_tokens = 0
-    results: list[dict] = []
+    entries: list[dict] = []
     for rel, score in scored:
         doc = meta_by_path[rel]
         meta = doc["meta"]
-        body_lines = [ln.strip() for ln in doc["body"].splitlines() if ln.strip()]
-        snippet_candidates: list[tuple[int, str]] = []
-        matched_ids: list[str] = []
-        for ln in body_lines:
-            ltoks = set(_tokenize_doc_text(ln))
-            overlap = len(ltoks & q_set)
-            if overlap:
-                snippet_candidates.append((overlap, ln[:220]))
-                for id_match in re.findall(r"\b(?:BR|R|SC|D|AC|TASK)-[A-Za-z0-9_-]+\b", ln):
-                    if id_match not in matched_ids:
-                        matched_ids.append(id_match)
-        snippet_candidates.sort(key=lambda pair: -pair[0])
-        snippets = [text_ln for _, text_ln in snippet_candidates[:3]]
-        entry = {
+        snippets, matched_ids = _extract_section_snippets(doc["body"], q_set, q_trigrams, fuzzy=(match_mode == "fuzzy"))
+        entries.append({
             "path": rel,
             "type": str(meta.get("type") or ""),
             "title": str(meta.get("title") or rel),
@@ -3719,24 +3885,87 @@ def compute_search(
             "answers": str(meta.get("x-sdlc-answers") or ""),
             "stale": (rel in stale_doc_set) or (rel in stale_src_docs),
             "score": round(score, 4),
-            "matched_ids": matched_ids[:8],
+            "matched_ids": matched_ids,
             "snippets": snippets,
+        })
+    return entries, match_mode
+
+
+def compute_search(
+    bundle: dict,
+    query: str | list[str],
+    types: set[str] | None = None,
+    statuses: set[str] | None = None,
+    budget_tokens: int = 1500,
+) -> dict:
+    """Document-level stdlib BM25 search across OKF docs with heading chunks, 0-hit fuzzy fallback, and multi-query dedup."""
+    if budget_tokens < 256:
+        raise ValueError("--budget must be at least 256 tokens")
+    if isinstance(query, (list, tuple)):
+        queries = [str(q).strip() for q in query if str(q).strip()]
+    else:
+        q_one = str(query or "").strip()
+        queries = [q_one] if q_one else []
+    q_clean = " | ".join(queries)
+    if not queries:
+        return {
+            "query": "",
+            "types": sorted(types) if types else [],
+            "budget_tokens": budget_tokens,
+            "used_tokens_approx": 0,
+            "total_matched": 0,
+            "returned": 0,
+            "results": [],
         }
+
+    merged: dict[str, dict] = {}
+    modes: set[str] = set()
+    for q in queries:
+        hits, mode = _search_single_query(bundle, q, types, statuses)
+        if hits:
+            modes.add(mode)
+        for hit in hits:
+            rel = hit["path"]
+            existing = merged.get(rel)
+            if existing is None:
+                entry = dict(hit)
+                if len(queries) > 1:
+                    entry["matched_queries"] = [q]
+                merged[rel] = entry
+            else:
+                existing["score"] = max(existing["score"], hit["score"])
+                for mid in hit["matched_ids"]:
+                    if mid not in existing["matched_ids"] and len(existing["matched_ids"]) < 8:
+                        existing["matched_ids"].append(mid)
+                for snip in hit["snippets"]:
+                    if snip not in existing["snippets"] and len(existing["snippets"]) < 4:
+                        existing["snippets"].append(snip)
+                if len(queries) > 1 and q not in existing.get("matched_queries", []):
+                    existing.setdefault("matched_queries", []).append(q)
+
+    ranked = sorted(merged.values(), key=lambda item: (-item["score"], item["path"]))
+    used_tokens = 0
+    results: list[dict] = []
+    for entry in ranked:
         est = max(25, len(json.dumps(entry, separators=(",", ":"))) // 4)
         if results and used_tokens + est > budget_tokens:
             break
         results.append(entry)
         used_tokens += est
 
-    return {
+    out = {
         "query": q_clean,
         "types": sorted(types) if types else [],
+        "match_mode": ("fuzzy" if modes == {"fuzzy"} else ("mixed" if len(modes) > 1 else "bm25")),
         "budget_tokens": budget_tokens,
         "used_tokens_approx": used_tokens,
-        "total_matched": len(scored),
+        "total_matched": len(ranked),
         "returned": len(results),
         "results": results,
     }
+    if len(queries) > 1:
+        out["queries"] = queries
+    return out
 
 
 def render_search_markdown(data: dict) -> str:
@@ -3887,7 +4116,7 @@ def main() -> int:
             p.add_argument("--format", choices=("text", "json"), default="text")
             p.add_argument("--compact", action="store_true")
         elif name == "search":
-            p.add_argument("query", help="free-text search query across OKF docs (wiki, solutions, ADRs, requirements)")
+            p.add_argument("query", nargs="+", help="one or more free-text search queries across OKF docs (deduplicated within --budget)")
             p.add_argument("--types", help="comma-separated OKF doc types to search (e.g. wiki,solution,decision)")
             p.add_argument("--status", help="comma-separated OKF statuses to include (e.g. stable,review)")
             p.add_argument("--budget", type=int, default=1500, help="approximate token budget (default: 1500, min: 256)")
