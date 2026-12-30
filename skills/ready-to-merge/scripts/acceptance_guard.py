@@ -146,7 +146,13 @@ def line_violations(path: str, old_text: str, new_text: str) -> list[str]:
         if op == "equal":
             continue
         if op == "insert":
-            # Adding new assertions/tests is allowed; only modifying/deleting existing lines is restricted.
+            # A decorator or suite-level directive can disable an unchanged test.
+            for offset, line in enumerate(new[j1:j2], j1 + 1):
+                if PENDING_TOKEN.search(line) or CONDITIONAL_SKIP_RE.search(line) or re.search(
+                    r"\b(?:xtest|xit|xdescribe|fdescribe|fit)\s*\(|\b(?:test|it|describe)\.only\b|"
+                    r"\b(?:SkipTest|DISABLED_\w+|__unittest_skip__|pytestmark\s*=.*skip)\b", line
+                ):
+                    found.append(f"{path}:{offset}: inserted skip or test selection requires human approval")
             continue
         kept = [line for line in old[i1:i2] if strip_pending(line) or not PENDING_TOKEN.search(line)]
         if len(kept) == j2 - j1:
@@ -308,7 +314,8 @@ def main(argv: list[str] | None = None) -> int:
     chk.add_argument("--head", default=None, help="optional target commit/ref (defaults to working tree + committed changes)")
     chk.add_argument("--paths", help="comma-separated glob patterns (overrides AGENTS.md Guarded acceptance tests)")
     chk.add_argument("--waived-by", help="explicit human approval/waiver reference from context/decision-rights.md")
-    chk.add_argument("--labels", default=os.environ.get("PR_LABELS", ""), help="comma-separated PR labels (qa-approved waives)")
+    chk.add_argument("--waiver-revision", help="full approved commit SHA for --waived-by")
+    chk.add_argument("--labels", help="compatibility only, labels do not establish human approval")
 
     ps = sub.add_parser("pending-summary", help="list pending or skipped acceptance tests grouped by task and requirement")
     ps.add_argument("--paths", help="comma-separated glob patterns (overrides AGENTS.md Guarded acceptance tests)")
@@ -324,12 +331,17 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(summary, separators=(",", ":") if args.compact else None, indent=None if args.compact else 2))
         return 0
 
-    labels = {item.strip() for item in args.labels.split(",") if item.strip()}
-    waived = args.waived_by or ("label:qa-approved" if "qa-approved" in labels else None)
+    waived = args.waived_by
     guarded = discover_guarded_paths(repo, args.paths)
     try:
+        if waived or args.waiver_revision:
+            if not waived or not re.fullmatch(r"[^\s:]+:\S+", waived):
+                raise GuardError("waiver requires a signer:approval-reference")
+            candidate = git(repo, "rev-parse", "--verify", "--end-of-options", (args.head or "HEAD") + "^{commit}").strip()
+            if candidate != args.waiver_revision or (not args.head and git(repo, "status", "--porcelain", "--", *guarded)):
+                raise GuardError("waiver needs the exact approved revision and unchanged guarded paths")
         res = check_repo(repo, args.base, args.head, guarded, waived_by=waived)
-    except GuardError as exc:
+    except (GuardError, OSError, subprocess.SubprocessError) as exc:
         print(f"acceptance-guard: {exc}", file=sys.stderr)
         return 1
     for v in res.violations:

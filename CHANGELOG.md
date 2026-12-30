@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- [Maintainer review follow-up](docs/maintainers/reviews/2026-12/implementation.md)
+  - First-session routing uses the onboarding scanner and pauses for inspection when results are uncertain. Delegated delivery checks installed worker profiles with `dispatch --delegate`.
+  - Aligned Quick Change eligibility, Tier M requirements, role-card availability and optional browser guidance. Added direct evaluation cases for previously uncovered skills.
+  - Added a read-only `work_graph.py evidence` comparison for release handoffs across checkouts. Owner sign-off remains required. On upgrade, review the new consuming instructions against the product's local rules.
+
 - Stdlib memory defense, hybrid RRF search, lesson evolution, compaction hooks & continuity evals (`docs/plans/2026-12-hindsight-memory-enhancements.md`):
   - **Phase 1 (Unified Memory Defense):** `memory.py capture` now blocks ~40 stdlib secret/credential patterns (LLM, cloud, VCS, payment, comms, credentialed DB URLs, PEM private keys, JWTs, Bearer tokens) plus US SSNs and Luhn-validated credit cards alongside email/phone; `--redact` emits typed `[REDACTED:<type>]` markers for secrets/SSNs/cards (`[redacted]` preserved for email/phone) and `--exclude-pattern` allows narrow PII exclusions only. Synced expanded secret patterns into `doctor.py`, `dashboard.py`, and `.githooks/pre-commit` staged-diff checks.
   - **Phase 2 (Hybrid Search & RRF):** added `memory.py search` (pure-Python BM25 + BFS graph neighborhood + temporal recency/window spread fused via RRF `k=60`, token-budgeted via `--budget`), BM25 fallback in `memory.py context` for multi-word queries, and `work_graph.py search` (document-level BM25 over OKF wiki/solutions/ADRs/specs with `status` and `stale` flags).

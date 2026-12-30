@@ -50,8 +50,20 @@ MINIMAL_SKILLS = frozenset({
 STARTER_SKILLS = MINIMAL_SKILLS | frozenset({
     "explain-code",
     "write-requirements",
+    "write-ui-spec",
+    "write-integration-contract",
+    "write-nfr",
+    "write-test-plan",
+    "write-test-strategy",
+    "write-architecture",
+    "spec-observability",
+    "write-runbook",
+    "build-regression-pack",
     "write-design-system",
+    "design-interface",
     "create-mockup",
+    "verify-mockup",
+    "review-mockup",
     "write-data-model",
     "write-design",
     "record-decision",
@@ -75,11 +87,7 @@ STARTER_SKILLS = MINIMAL_SKILLS | frozenset({
 })
 
 ENGINEERING_SKILLS = STARTER_SKILLS | frozenset({
-    "write-architecture",
     "lean-review",
-    "build-regression-pack",
-    "write-runbook",
-    "spec-observability",
     "incident-triage",
     "write-postmortem",
     "sunset-feature",

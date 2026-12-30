@@ -7,7 +7,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.3.1"
+  version: "0.4.0"
   stage: "50-verify"
 ---
 
@@ -34,6 +34,12 @@ Prove the **changed UI** still works for a person. A screenshot of the happy pat
 - Inventing a browser harness (do not)
 
 ## Procedure
+
+For each approved mockup in scope, compare clean screenshots at identical widths, state, data, theme, fonts and browser environment. Compare layout, typography, token usage, content hierarchy, focus, behavior and responsive changes. Use an existing visual regression runner when available. Record evidence paths and intentional differences with owner decisions. Missing evidence stays unverified.
+
+Complete the primary journey through normal navigation. Check persisted state after refresh, invalid input, permission variants, recovery, long content, keyboard and responsive views. Save representative screenshots and observed results when permitted. Report broken links and unfinished controls.
+
+For managed suites, capture actual PNGs using the verification report filenames at the same CSS widths. From the product root run `python3 .agents/skills/verify-ui/scripts/compare_ui.py docs/mockups .agents/cache/actual --report .agents/cache/comparison.html` with a new private output path. Open the offline side-by-side report. Byte differences flag candidates, including encoding changes. Check intentional variations visually and record the outcome. Never regenerate the approved baseline from the application.
 
 1. Inventory routes, screens, components, CSS, and client state the change touches.
 2. Drive with the first that exists: browser/preview tool; this repo’s UI/e2e runner; running app + script; existing component test. If you cannot drive it, **unverified** and list what a human should click.

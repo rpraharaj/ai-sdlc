@@ -1,0 +1,9 @@
+{
+  "crm": "A sales rep must find a missed promise in a customer follow-up queue and schedule a call while preserving the filter. Include owner, last touch, next action and one unusually long company name.",
+  "booking": "Mobile-first appointment booking. Pick a date and time, handle the chosen slot becoming unavailable, then confirm another slot with duration and time zone visible.",
+  "finance": "A bookkeeper reconciles a transaction against an account statement, finds a discrepancy, and sees the remaining difference after matching. Include negative amounts and a long payee.",
+  "store": "A buyer compares two sizes of a travel bag, finds one sold out, adds the available option and checks delivery costs.",
+  "projects": "A project owner spots a dependency blocking a release, assigns the blocker and returns to the same filtered view.",
+  "landing": "A public site for a fictional printmaking studio. Show a distinctive original illustrated print and let a visitor choose an upcoming workshop and inspect its details.",
+  "extension": "Extend an existing compact stock list with an adjustment drawer and validation. Preserve the white canvas, ink #202933, accent #075948, 14px system type, 4px corners and ruled rows."
+}

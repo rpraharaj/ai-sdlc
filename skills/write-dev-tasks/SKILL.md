@@ -7,7 +7,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.8.0"
+  version: "0.10.0"
   stage: "20-shape"
 ---
 
@@ -42,6 +42,16 @@ If none exists and the work is large, **stop** and offer `write-prd` or `write-d
 - Parallelism that shares a contract
 
 ## Procedure
+
+Carry an assumptions register across handoffs. Separate sourced facts from proposals, including transport, response codes, runtimes and test commands. Label unverified commands proposed. For each unresolved choice affecting observable behavior, record the D-* ID, owner if known, impact and required answer. Declare the IDs in `x-sdlc-assumptions` on the scoped document. Block dependent implementation until resolution and refresh the register on approval.
+
+Put every applicable requirement, scenario and test-case ID in the task’s machine-readable `x-sdlc-covers` or batch Traces to list. Verify against approved sources with `work_graph.py trace <TASK-ID> --plan --compact` before setting ready. Carry unresolved assumptions forward as actual D-* blockers.
+
+For UI tasks link the approved view IDs, screen paths, UI spec and design revision when present. Include expected responsive/state behavior and visual comparison in verification. A requested prototype with missing or stale evidence blocks readiness.
+
+Run `work_graph.py artifacts --compact` before drafting. Resolve upstream prerequisites first. Use thin vertical slices with actual TC references, acceptance criteria, verification commands and expected files. Validate newly ready tasks again before handoff.
+
+Use [candidate verification](../project-memory/references/verification.md) to link scope, obtain digest-bound approvals, and map required check IDs to the actual commands.
 
 Use [project memory](../project-memory/SKILL.md) to retrieve the work ID and accepted baseline. Reuse existing issue or task IDs. Capture each actionable task with its design or acceptance references before handing off.
 

@@ -45,6 +45,8 @@ If there is no PRD (or the user cannot point at one), **stop**. Name `write-prd`
 
 ## Procedure
 
+Carry an assumptions register across handoffs. Separate sourced facts from proposals, including transport, response codes, runtimes and test commands. Label unverified commands proposed. For each unresolved choice affecting observable behavior, record the D-* ID, owner if known, impact and required answer. Declare the IDs in `x-sdlc-assumptions` on the scoped document. Block dependent implementation until resolution and refresh the register on approval.
+
 Use [project memory](../project-memory/SKILL.md) to recover the work ID and upstream artifacts. Reuse existing requirement IDs and capture the saved document's links to the applicable PRD goals.
 
 1. Read `AGENTS.md` if present. Read `context/glossary.md` and `context/systems-of-record.md` if present.

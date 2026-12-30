@@ -16,3 +16,5 @@ Profile: `coordinator`.
 2. `triage-blockers` then `update-raid` — do not keep a second blocker list.
 3. `write-status` cites RAID, git, or CI.
 4. `handoff` when you stop mid-increment.
+
+[Check skill availability by preset](README.md#find-the-smallest-preset) before following this card.

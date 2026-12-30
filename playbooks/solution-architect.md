@@ -19,3 +19,5 @@ Profile: `planner`. Irreversible choices need a signed ADR.
 5. Unknowns get a `write-spike` with a throwaway rule.
 
 Workflow: `design-initiative`.
+
+[Check skill availability by preset](README.md#find-the-smallest-preset) before following this card.

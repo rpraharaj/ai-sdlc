@@ -82,7 +82,10 @@ CORE = [
     "write-dev-tasks",
     "write-architecture",
     "write-design-system",
+    "design-interface",
     "create-mockup",
+    "verify-mockup",
+    "review-mockup",
     "write-data-model",
     "write-design",
     "record-decision",
@@ -519,7 +522,7 @@ def _stdlib_modules() -> set[str]:
 
 
 def check_code_and_hygiene(root: Path, errors: list[str]) -> None:
-    """Enforce stdlib-only imports, dangerous-API bans, zero-CDN HTML assets, and secret/home-path hygiene."""
+    """Enforce stdlib imports except the optional browser driver, dangerous-API bans, zero-CDN HTML assets, and secret/home-path hygiene."""
     stdlib = _stdlib_modules()
     py_files = sorted(
         p for p in [*(root / "scripts").glob("*.py"), *(root / "skills").glob("*/scripts/*.py")]
@@ -533,6 +536,12 @@ def check_code_and_hygiene(root: Path, errors: list[str]) -> None:
         except SyntaxError as exc:
             errors.append(f"{rel}: syntax error: {exc}")
             continue
+        optional_browser = set()
+        if rel in {"skills/verify-mockup/scripts/verify.py", "scripts/test-mockup-flow.py", "scripts/render-visual.py"}:
+            # Only lazy imports are permitted. Core commands and the manual path run on stock Python.
+            optional_browser = {child for fn in ast.walk(tree) if isinstance(fn, ast.FunctionDef)
+                                for child in ast.walk(fn) if isinstance(child, ast.ImportFrom)
+                                and child.module == "playwright.sync_api"}
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
@@ -545,7 +554,7 @@ def check_code_and_hygiene(root: Path, errors: list[str]) -> None:
                 top = node.module.split(".")[0]
                 if top in {"pickle", "marshal"}:
                     errors.append(f"{rel}:{node.lineno}: forbidden module {top!r}")
-                elif top not in stdlib and top not in allowed_local:
+                elif top not in stdlib and top not in allowed_local and node not in optional_browser:
                     errors.append(f"{rel}:{node.lineno}: non-stdlib import {top!r}")
             elif isinstance(node, ast.Call):
                 func = node.func
@@ -589,6 +598,61 @@ def check_code_and_hygiene(root: Path, errors: list[str]) -> None:
         for pattern, label in SECRET_AND_PATH_PATTERNS:
             if pattern.search(text):
                 errors.append(f"{rel}: hygiene check failed ({label})")
+
+
+def sync_catalog(root: Path, write: bool) -> list[str]:
+    """Generate the preset summary and offline explorer from the same install policy."""
+    paths = {p.relative_to(root).as_posix() for pattern in ("skills/*/SKILL.md", "workflows/*.md")
+             for p in root.glob(pattern)}
+    presets = ("minimal", "starter", "engineering", "full")
+    by_preset = {name: skill_names(paths, name) for name in presets}
+    rows = ["| Preset | Skills | Workflows with navigation |", "| --- | ---: | --- |"]
+    for name, names in by_preset.items():
+        workflows = ", ".join(f"`{w}`" for w in sorted(workflow_names(paths, name)))
+        rows.append(f"| `{name}` | {len(names)} | {workflows} |")
+    entries = []
+    for name in sorted(by_preset["full"]):
+        fields, _ = parse_frontmatter((root / "skills" / name / "SKILL.md").read_text(encoding="utf-8"))
+        entries.append({"name": name, "stage": fields["metadata"]["stage"],
+                        "preset": next(p for p in presets if name in by_preset[p]), "desc": fields["description"]})
+    readme = root / "README.md"
+    guide = root / "docs/guide.html"
+    original = readme.read_text(encoding="utf-8")
+    if original.count("<!-- presets:start -->") != 1 or original.count("<!-- presets:end -->") != 1:
+        return ["missing or duplicate README preset markers"]
+    updated = re.sub(r"(?s)(<!-- presets:start -->).*?(<!-- presets:end -->)",
+                     lambda m: "\n".join([m[1], *rows, m[2]]), original)
+    cards = root / "playbooks/README.md"
+    index = cards.read_text(encoding="utf-8")
+    if index.count("<!-- availability:start -->") != 1 or index.count("<!-- availability:end -->") != 1:
+        return ["missing or duplicate playbook availability markers"]
+    availability = ["| First preset | Skills added |", "| --- | --- |"]
+    for preset in presets:
+        names = ", ".join(f"`{e['name']}`" for e in entries if e["preset"] == preset)
+        availability.append(f"| `{preset}` | {names} |")
+    card_index = re.sub(r"(?s)(<!-- availability:start -->).*?(<!-- availability:end -->)",
+                        lambda m: "\n".join([m[1], *availability, m[2]]), index)
+    page = guide.read_text(encoding="utf-8")
+    encoded = json.dumps(entries, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    page = re.sub(r"(?m)^  const SKILLS = .*;$", lambda _: f"  const SKILLS = {encoded};", page)
+    total = len(entries)
+    page = re.sub(r"\d+(?=</strong><span>Modular Skills)", str(total), page)
+    page = re.sub(r"(All 7 stages|Any preset) \(\d+\)", rf"\g<1> ({total})", page)
+    for name, names in by_preset.items():
+        page = re.sub(rf"{name} — \d+ skills", f"{name} — {len(names)} skills", page)
+        page = re.sub(rf">{name} \(\d+\)", f">{name} ({len(names)})", page)
+    page = re.sub(r"full only \(\+\d+\)", f"full only (+{total - len(by_preset['engineering'])})", page)
+    for stage in {e["stage"] for e in entries}:
+        count = sum(e["stage"] == stage for e in entries)
+        page = re.sub(rf">{stage} \(\d+\)", f">{stage} ({count})", page)
+    errors = []
+    for path, result in ((readme, updated), (guide, page), (cards, card_index)):
+        if path.read_text(encoding="utf-8") != result:
+            if write:
+                path.write_text(result, encoding="utf-8")
+            else:
+                errors.append(f"{path.relative_to(root).as_posix()} catalog drift. Run python3 scripts/check-pack.py --refresh-catalog --structure-only")
+    return errors
 
 
 def validate_pack(root: Path) -> list[str]:
@@ -732,6 +796,7 @@ def configure_stdio() -> None:
 def main() -> int:
     configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--refresh-catalog", action="store_true", help="regenerate README and interactive guide catalog")
     parser.add_argument("--structure-only", action="store_true", help="structural checks only (used by validator regression tests)")
     parser.add_argument("--installed", type=Path,
                         help="check an installed product repo (skips this source pack's own unit tests)")
@@ -740,6 +805,8 @@ def main() -> int:
     if args.expect_navigation and not args.installed:
         parser.error("--expect-navigation requires --installed")
     errors = validate_pack(ROOT)
+    if not errors and (args.refresh_catalog or (not args.installed and not args.structure_only)):
+        errors.extend(sync_catalog(ROOT, args.refresh_catalog))
     installed = ""
     if args.installed:
         target = args.installed.resolve()
@@ -753,7 +820,11 @@ def main() -> int:
         run_check(ROOT / "scripts/test-doctor.py", [], errors)
         run_check(ROOT / "scripts/test-command-center.py", [], errors)
         run_check(ROOT / "scripts/test-check-mockups.py", [], errors)
+        run_check(ROOT / "scripts/test-mockup-flow.py", [], errors)
         run_check(ROOT / "scripts/test-gate-selftest.py", [], errors)
+        run_check(ROOT / "scripts/test-delivery-gates.py", [], errors)
+        run_check(ROOT / "scripts/test-artifact-flow.py", [], errors)
+        run_check(ROOT / "scripts/test-context-flow.py", [], errors)
         run_check(ROOT / "scripts/test-delivery-loop.py", [], errors)
         run_check(ROOT / "scripts/test-records-loop.py", [], errors)
         run_check(ROOT / "scripts/test-tier-l.py", [], errors)

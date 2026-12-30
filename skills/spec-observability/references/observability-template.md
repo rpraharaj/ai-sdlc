@@ -9,6 +9,7 @@ generated:
   by: "this-session"
   at: "<YYYY-MM-DD>"
 verified: []
+x-sdlc-artifacts: [monitoring]
 x-sdlc-work: "<work-or-issue-id>"
 ---
 

@@ -35,6 +35,10 @@ x-sdlc-work: "issue:CHK-42"  # shared work ID linking to project-memory
 ---
 ```
 
+### Unresolved assumptions
+
+Use `x-sdlc-assumptions: [D-INTERFACE]` on a document with an explicit `x-sdlc-work`. Each ID identifies a pending decision affecting all tasks in that work item. Use task-level `x-sdlc-blocked-by` for a narrower dependency. Record the proposed choice, supporting source or missing evidence, impact, owner when known and question to resolve. A proposal cannot serve as approval. Resolve the exact decision in scope, refresh affected documents and obtain fresh approval when content changes.
+
 ### Task DAG extensions (`type: task`)
 
 Per-task spec files (and structured task batches) use OKF's `x-sdlc-*` extension namespace so the stdlib `work_graph.py` helper can compute `next`, `coverage`, `impact`, and Mermaid views without external YAML libraries:
@@ -46,7 +50,7 @@ Per-task spec files (and structured task batches) use OKF's `x-sdlc-*` extension
 - `x-sdlc-strict`: optional `true` to promote strict traceability and ID-hygiene warnings in this document to validation errors
 - `x-sdlc-priority`: optional `high` | `medium` | `low` (defaults to `medium`; used by `work_graph.py next` alongside `parallel_safe` and `unblocks_count`)
 - `x-sdlc-depends-on`: list of upstream task IDs (must form an acyclic DAG)
-- `x-sdlc-covers`: list of requirement (`R-`) or scenario (`SC-`) IDs proven by this task
+- `x-sdlc-covers`: list of requirement (`R-`), scenario (`SC-`) and test-case (`TC-`) IDs proven by this task. Include the IDs in referenced QA rows and in the executable tests
 - `x-sdlc-files-to-touch`: expected repository-relative paths (used to verify parallel-track safety and goal-backward artifact existence)
 - `x-sdlc-key-links`: optional list of critical wiring edges (`"src/router.py -> src/billing.py"`) verified mechanically by `work_graph.py analyze`
 - `x-sdlc-updates`: optional list of canonical living doc/wiki paths updated by a brownfield Delta Spec (checked by `work_graph.py validate`)
@@ -62,6 +66,16 @@ Both short legacy IDs and area-qualified IDs are valid across specs, task `cover
 - **Test cases:** `TC-<TASK-ID>-NN` (e.g. `TC-TASK-CHK-01-01`) or legacy `TC-01`.
 - **Requirement lifecycle statuses:** active (default), `outline` (early placeholder before full drafting), and `withdrawn` (retired requirement; marked via a `withdrawn` status cell, struck-through ID, `@withdrawn` tag, or `## Withdrawn` section).
 - **Never reuse withdrawn IDs:** Once an ID is withdrawn, it is excluded from coverage gaps and must never be reassigned. Duplicate active IDs and reused withdrawn IDs emit warnings by default, and fail validation under `--strict` or `x-sdlc-strict: true`.
+
+## Artifact roles
+
+Use the [artifact policy](../../skills/project-memory/references/artifacts.md) for profile fields, optional decisions and multiple roles. Add `x-sdlc-artifacts` as a list when the OKF type is broader than its purpose, for example `[test-strategy, test-plan]` on a QA document. Preserve the native type of PRD and requirements files so acceptance links resolve. Use `x-sdlc-needs` for changes such as a new integration or reviewed prototype. Attach owner evidence and a revisit point to optional deferrals.
+
+For prototype documents, `x-sdlc-views` lists selected stable view IDs and `x-sdlc-mockup` points to the local suite. Follow the [suite contract](../../skills/create-mockup/references/suite.md).
+
+## Verification fields
+
+For a stable upstream document linked to delivery, each approval in `verified` records `by`, `at`, `revision` and `evidence`. Obtain the content digest for `revision` from `work_graph.py validate --compact`. The definition of done declares required test IDs as a nonempty list in `x-sdlc-required-checks` (default `[test:repo]`). See [candidate verification](../../skills/project-memory/references/verification.md) for the distinction between an approved specification and a verified checkout.
 
 ## Delivery tiers and enforced traceability
 

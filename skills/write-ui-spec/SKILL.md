@@ -7,7 +7,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.2.1"
+  version: "0.3.0"
   stage: "30-design"
 ---
 
@@ -41,6 +41,10 @@ If there is no journey in a spec, **stop**. Do not spec a screen from a vibe.
 - Whether a state is in this slice
 
 ## Procedure
+
+Use two passes. Before rendering, fill the inventory with stable V- IDs, routes, goals, entry, return, and requirement IDs. Record requested shared prototypes under `x-sdlc-needs`. After rendering, complete a named Views subsection for every ID, remove sample headings, and link the exact suite via the [prototype contract](../create-mockup/references/suite.md). Skip prototype fields if none was requested.
+
+Inventory all routes, navigation links and views. Confirm representative layouts with the owner. Trace each state to a journey, data binding and verification step. Include long content, retry, success, unsaved changes and return behavior where applicable.
 
 Use [project memory](../project-memory/SKILL.md) to recall the work ID and upstream requirements, and capture the saved UI spec linked to those requirements.
 

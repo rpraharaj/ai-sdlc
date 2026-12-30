@@ -355,6 +355,11 @@ class HindsightEnhancementsTests(unittest.TestCase):
             "---\ntype: solution\ntitle: \"Order idempotency lock\"\ndescription: \"Use unique key.\"\nstatus: draft\ntags: [orders]\nsources: []\ngenerated:\n  by: \"test\"\n  at: \"2026-12-11\"\nverified: []\nx-sdlc-applies-to: [\"src/orders.py\"]\n---\n\nAlways enforce unique order_key.\n",
             encoding="utf-8",
         )
+        (self.tmp / "context/definition-of-done.md").write_text(
+            "---\ntype: context\ntitle: Orders\nstatus: stable\nverified:\n  - by: Fixture\n"
+            "    at: 2026-12-11\n    evidence: review:fixture\n---\n- **Delivery tier:** S\n",
+            encoding="utf-8",
+        )
         (self.tmp / "docs/tasks/TASK-ORD-01.md").write_text(
             "---\ntype: task\ntitle: \"Add order validation\"\ndescription: \"Validate order lines.\"\nstatus: draft\ntags: [orders]\nsources: []\ngenerated:\n  by: \"test\"\n  at: \"2026-12-11\"\nverified: []\nx-sdlc-id: \"TASK-ORD-01\"\nx-sdlc-work: \"work:orders\"\nx-sdlc-task-status: ready\nx-sdlc-priority: high\nx-sdlc-files-to-touch: [\"src/orders.py\"]\n---\n\nImplement positive quantity check.\n",
             encoding="utf-8",

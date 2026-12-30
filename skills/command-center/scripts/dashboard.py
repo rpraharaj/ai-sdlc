@@ -118,7 +118,7 @@ def run_json_helper_checked(
     script: Path, args: list[str], cwd: Path, timeout: int = 25
 ) -> tuple[dict | None, str | None]:
     if not script.is_file():
-        return None, None
+        return None, "helper missing"
     try:
         proc = subprocess.run(
             [sys.executable, str(script), *args],
@@ -140,7 +140,7 @@ def run_json_helper_checked(
     if proc.returncode != 0:
         err_line = ((proc.stderr or "").strip().splitlines() or [f"exited {proc.returncode}"])[0]
         return None, redact_secrets(err_line)
-    return None, None
+    return None, "invalid helper output"
 
 
 def run_json_helper(script: Path, args: list[str], cwd: Path, timeout: int = 25) -> dict | None:
@@ -799,9 +799,14 @@ def collect_payload(root: Path, since: str = "14d", include_docs: bool = True, m
     log_all["stats"] = memory_stats
 
     wg_validate = _run_checked("work_graph.py validate", wg_script, ["validate", "--root", str(root), "--compact"])
-    wg_next = run_json_helper(wg_script, ["next", "--root", str(root), "--compact"], root) or {}
-    wg_cov_raw = run_json_helper(wg_script, ["coverage", "--root", str(root), "--compact"], root) or {}
-    wg_view = run_json_helper(wg_script, ["view", "--root", str(root), "--format", "json", "--compact"], root) or {}
+    wg_next = _run_checked("work_graph.py next", wg_script, ["next", "--compact"])
+    dispatch = _run_checked("work_graph.py dispatch", wg_script, ["dispatch", "--compact"], timeout=100)
+    closeout = _run_checked("doctor.py closeout", doc_script, ["closeout", "--compact"], timeout=100)
+    context = _run_checked("doctor.py readiness", doc_script, ["readiness", "--scope", "release", "--compact"])
+    wg_cov_raw = _run_checked("work_graph.py coverage", wg_script, ["coverage", "--compact"])
+    wg_view = _run_checked("work_graph.py view", wg_script, ["view", "--format", "json", "--compact"])
+    verification = wg_view.get("verification", {})
+    current = set(verification.get("verified_tasks", []))
 
     tasks_dict = wg_view.get("tasks") if isinstance(wg_view.get("tasks"), dict) else {}
     tasks = list(tasks_dict.values())
@@ -809,7 +814,8 @@ def collect_payload(root: Path, since: str = "14d", include_docs: bool = True, m
     coverage = {
         "total_items": wg_cov_raw.get("total_items", len(cov_items)),
         "covered": wg_cov_raw.get("covered", 0),
-        "verified": wg_cov_raw.get("verified", 0),
+        "completed": wg_cov_raw.get("completed", 0),
+        "verified": sum(bool(current.intersection(item.get("verified_by", []))) for item in cov_items),
         "outline": wg_cov_raw.get("outline", []),
         "deferred": wg_cov_raw.get("deferred", []),
         "withdrawn": wg_cov_raw.get("withdrawn", []),
@@ -819,15 +825,28 @@ def collect_payload(root: Path, since: str = "14d", include_docs: bool = True, m
                 "source": item.get("source"),
                 "status": "deferred" if item.get("deferred") else item.get("status", "active"),
                 "covered": bool(item.get("covered_by")),
-                "verified": bool(item.get("verified_by")),
+                "verified": bool(current.intersection(item.get("verified_by", []))),
                 "covered_by": item.get("covered_by", []),
-                "verified_by": item.get("verified_by", []),
+                "verified_by": sorted(current.intersection(item.get("verified_by", []))),
             }
             for item in cov_items
         ],
     }
 
     scan_raw = run_json_helper(scan_script, ["scan", "--root", str(root), "--compact"], root, timeout=30) or {}
+    # Inspect only the next eligible packet. Never embed task bodies or memory excerpts here.
+    health = wg_validate.get("context_health", {})
+    if health:
+        health["orphaned_requirements"] = [r["id"] for r in cov_items if r["id"].startswith("R-") and not r.get("covered_by")
+                                            and not r.get("deferred") and r.get("status") != "outline"]
+        health["unknown_links"] = scan_raw.get("summary", {}).get("unknown_links")
+        health["scan_truncated"] = scan_raw.get("truncated")
+        candidates = wg_next.get("recommended") or []
+        if candidates:
+            tid = candidates[0]["id"]
+            packet, failure = run_json_helper_checked(wg_script, ["packet", tid, "--compact"], root)
+            health["packet"] = {"task": tid, "error": failure, "budget": (packet or {}).get("budget_tokens"),
+                                **(packet or {}).get("context_usage", {})}
     codebase = {
         "summary": scan_raw.get("summary", {}),
         "god_nodes": (scan_raw.get("god_nodes") or [])[:15],
@@ -873,6 +892,14 @@ def collect_payload(root: Path, since: str = "14d", include_docs: bool = True, m
         },
         "resume": resume,
         "logs": log_all,
+        "delivery": {
+            "dispatch": {k: dispatch.get(k) for k in ("stage", "action", "summary", "human_gate", "gate_reason")},
+            "artifact_plan": wg_view.get("artifact_plan", {}),
+            "verification": verification,
+            "context": context,
+            "closeout": closeout.get("status", "unavailable"),
+            "blockers": [item["summary"] for item in closeout.get("items", [])],
+        },
         "work_graph": {
             "validate": wg_validate,
             "next": wg_next,
@@ -881,6 +908,7 @@ def collect_payload(root: Path, since: str = "14d", include_docs: bool = True, m
         },
         "wiki": wiki,
         "quality": {
+            "context_health": health,
             "commands": commands,
             "test_runs": test_runs,
             "shortcuts": shortcuts,

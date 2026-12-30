@@ -691,6 +691,7 @@ svg { flex-shrink: 0; }
 .row-title { font-weight: 550; font-size: 13px; line-height: 1.45; word-break: break-word; }
 .row-meta { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; margin-top: 6px; font-size: 11.5px; color: var(--ink-muted); }
 .row-meta code { color: var(--ink-dim); }
+.panel .pill { min-width: 0; max-width: 100%; height: auto; min-height: 22px; white-space: normal; overflow-wrap: anywhere; }
 .row-next { margin-top: 6px; font-size: 12.5px; color: var(--accent); display: flex; gap: 6px; align-items: baseline; }
 .row-next::before { content: "\2192"; font-weight: 700; }
 .alert-card { border-left: 3px solid var(--warn); }
@@ -1700,6 +1701,71 @@ dialog.palette[open] { display: flex; flex-direction: column; animation: palette
   }
 
   /* View 1: Mission Control */
+  function deliverySummary() {
+    const info = DATA.delivery || {};
+    const dispatch = info.dispatch || {};
+    const evidence = info.verification || {};
+    const tasks = (DATA.work_graph?.tasks || []).filter(t => t.status !== "withdrawn");
+    const finished = tasks.filter(t => t.status === "done").length;
+    const current = tasks.find(t => ["in_progress", "in_review", "changes_requested"].includes(t.status));
+    const target = current || DATA.work_graph?.next?.recommended?.[0];
+    const missing = info.context?.blockers || [];
+    const errors = (DATA.helper_errors || []).length;
+    const release = !errors && dispatch.stage === "release" && evidence.verified &&
+                    info.closeout === "clean" && !missing.length;
+    const obstacles = info.blockers || [];
+    const recommendation = errors ? "Check unavailable helpers before continuing." :
+      dispatch.stage === "release" && missing.length ? "Complete release context and rerun verification." :
+      dispatch.summary || "Run the delivery checks to identify the next step.";
+    const entry = (title, text) => el("div", { class: "row-card", style: "display:grid;align-content:start;gap:6px;min-width:0;overflow-wrap:anywhere" },
+      el("div", { class: "panel-sub" }, title), el("div", { class: "row-main" }, text));
+    return el("section", { class: "panel", "aria-label": "Delivery status" },
+      el("div", { class: "panel-head" },
+        el("h2", { class: "panel-title" }, "Next action"),
+        pill(release ? "Awaiting human release decision" : dispatch.human_gate && dispatch.stage !== "release" ?
+          "Human decision required" : "Release unconfirmed", release ? "info" : "warn")),
+      el("div", { style: "margin-bottom:14px;overflow-wrap:anywhere" }, recommendation),
+      el("div", { class: "grid-3" },
+        entry(finished + " of " + tasks.length + " tasks complete", target ?
+          [target.phase, target.id, target.title].filter(Boolean).join(" · ") : "No active task selected"),
+        entry("Candidate evidence" + (evidence.head ? " · " + evidence.head.slice(0, 8) : ""),
+          errors ? "Unavailable" : evidence.reason || "Unverified"),
+        entry("Closeout", obstacles[0] || (info.closeout === "clean" ? "Checks complete" : "Unavailable"))),
+      missing.length || obstacles.length > 1 ? el("details", { style: "margin-top:12px;overflow-wrap:anywhere" },
+        el("summary", { style: "cursor:pointer" }, "Review outstanding items"),
+        el("ul", null, obstacles.slice(1).concat(missing.map(area => "Release context · " + area))
+          .map(text => el("li", null, text)))) : null);
+  }
+
+  function artifactReadiness(plan) {
+    const rows = plan.rows || [];
+    const active = rows.filter(r => r.state !== "not applicable");
+    const ready = active.filter(r => r.state === "current").length;
+    const gaps = active.filter(r => r.state !== "current");
+    const panel = el("section", { class: "panel", "aria-label": "Artifact readiness" },
+      el("div", { class: "panel-head" }, el("h2", { class: "panel-title" }, "Artifact readiness"),
+        pill(ready + " of " + active.length + " current", gaps.length ? "warn" : "ok")));
+    if (plan.missing_skills?.length) panel.appendChild(el("p", { style: "overflow-wrap:anywhere" },
+      "Missing skills · " + plan.missing_skills.join(", ")));
+    const list = items => el("div", { style: "display:grid;gap:8px;margin-top:12px" }, items.map(r =>
+      el("div", { class: "row-card", style: "display:grid;gap:6px;min-width:0;overflow-wrap:anywhere" },
+        el("div", { style: "display:flex;align-items:center;flex-wrap:wrap;gap:8px" },
+          el("strong", null, r.role), pill(r.state, r.state === "current" ? "ok" :
+            r.state === "not applicable" ? "muted" : "warn"),
+          el("span", { class: "panel-sub" }, [r.work, r.phase].filter(Boolean).join(" · "))),
+        el("div", { class: "row-main" }, r.reason),
+        ...(r.mockup ? [el("div", { class: "panel-sub" },
+          r.mockup.generated + "/" + r.mockup.required + " views present · " +
+          r.mockup.verified + " verified · " + (r.mockup.score == null ? "Review pending" : r.mockup.score + "/100"))] : []),
+        el("div", { class: "panel-sub" }, [r.skill, ...r.paths].join(" · ")))));
+    panel.appendChild(list(gaps.slice(0, 3)));
+    const remaining = gaps.slice(3).concat(rows.filter(r => !gaps.includes(r)));
+    if (remaining.length) panel.appendChild(el("details", { style: "margin-top:12px" },
+      el("summary", { style: "cursor:pointer" }, "Review " + remaining.length + " other artifact decisions"),
+      list(remaining)));
+    return panel;
+  }
+
   function renderOverview() {
     const ws = DATA.resume?.workspace || {};
     const docStatus = DATA.doctor?.status || "unknown";
@@ -1719,7 +1785,7 @@ dialog.palette[open] { display: flex; flex-direction: column; animation: palette
     root.appendChild(el("div", { class: "view-header" },
       el("div", null,
         el("h1", null, "Mission Control"),
-        el("p", null, "Live software factory status across SDLC specs, tasks, build logs, bugs, decisions, and codebase risk.")
+        el("p", null, (DATA.meta?.repo_name || "Project") + " · " + (DATA.meta?.mode === "snapshot" ? "Snapshot" : "Updated") + " " + shortDate(DATA.meta?.generated_at) + " UTC")
       ),
       el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" },
         promptBtn("Run memory.py resume and tell me the best next step for this repo.", "Copy Catch-Up Prompt"),
@@ -1754,6 +1820,10 @@ dialog.palette[open] { display: flex; flex-direction: column; animation: palette
       ));
     }
 
+    root.appendChild(deliverySummary());
+    const plan = DATA.delivery?.artifact_plan || {};
+    if (plan.rows?.length) root.appendChild(artifactReadiness(plan));
+
     /* KPI Strip */
     const findingsCount = (DATA.doctor?.findings || []).length;
     const reqPct = totalReqs ? Math.round((verifiedReqs / totalReqs) * 100) : null;
@@ -1762,13 +1832,13 @@ dialog.palette[open] { display: flex; flex-direction: column; animation: palette
       kpiCard({ label: "Pack & Repo Health", iconName: "health", tone: statusTone(docStatus),
         value: pill(docStatus, statusTone(docStatus)),
         sub: findingsCount ? findingsCount + " diagnostic finding(s)" : "No diagnostic findings" }),
-      kpiCard({ label: "SDLC Artifacts", iconName: "layers", tone: "accent",
+      kpiCard({ label: "Document inventory", iconName: "layers", tone: "accent",
         value: [String(presentArtifacts.length), el("span", { class: "kpi-unit" }, "/ " + allArtifacts.length)],
-        meter: artPct, sub: stableArtifacts.length + " human-certified (stable)" }),
+        meter: artPct, sub: stableArtifacts.length + " marked stable" }),
       kpiCard({ label: "Requirements", iconName: "target", tone: reqPct === null ? "muted" : (reqPct >= 80 ? "ok" : "warn"),
         value: reqPct === null ? el("span", { class: "kpi-unit" }, "n/a") : [String(reqPct), el("span", { class: "kpi-unit" }, "%")],
         meter: reqPct, meterTone: reqPct !== null && reqPct >= 80 ? "ok" : "",
-        sub: totalReqs ? verifiedReqs + " of " + totalReqs + " R-IDs verified" : "No requirements table yet" }),
+        sub: totalReqs ? verifiedReqs + " of " + totalReqs + " requirements linked to current evidence" : "No requirements table yet" }),
       kpiCard({ label: "Open Bugs & Issues", iconName: "issues", tone: openSevere.length ? "danger" : (openIssues.length ? "warn" : "ok"),
         value: el("span", { style: openSevere.length ? "color:var(--danger)" : "" }, String(openIssues.length)),
         sub: openSevere.length + " S1/S2 severe · " + (DATA.resume?.open_questions || []).length + " open question(s)" }),
@@ -2395,6 +2465,38 @@ dialog.palette[open] { display: flex; flex-direction: column; animation: palette
         el("button", { type: "button", class: "btn btn-xs", onclick: () => window.print() }, "Print / Save PDF")
       )
     ));
+
+    const health = q.context_health || {};
+    const panel = el("section", { class: "panel", "aria-label": "Context health" },
+      el("div", { class: "panel-head" }, el("h2", { class: "panel-title" }, "Context health")));
+    if (!health.missing_context) {
+      panel.appendChild(el("p", null, "Context checks unavailable. Check the project memory and work graph helpers."));
+    } else {
+      const metrics = [
+        ["Tasks missing context", Object.keys(health.missing_context)],
+        ["Decision conflicts", health.decision_conflicts],
+        ["Stale decisions", health.stale_decisions],
+        ["Stale documents and sources", health.stale_sources],
+        ["Excluded session pins", health.inactive_pins],
+        ["Memory integrity errors", health.memory_errors],
+        ["Requirements without tasks", health.orphaned_requirements],
+        ["Tasks without traces", health.unlinked_tasks],
+        ["Unresolved code links", health.unknown_links]
+      ];
+      panel.appendChild(el("div", { class: "grid-3" }, metrics.map(([name, value]) =>
+        el("div", { class: "row-card", style: "min-width:0;overflow-wrap:anywhere" },
+          el("div", { class: "row-main" }, el("div", { class: "row-title" }, name),
+            Array.isArray(value) && value.length ? el("div", {class: "panel-sub"}, value.slice(0, 3).join(" · ")) : null),
+          pill(value == null ? "Unavailable" : String(Array.isArray(value) ? value.length : value),
+            value == null || (Array.isArray(value) ? value.length : value) ? "warn" : "ok")))));
+      const packet = health.packet;
+      const usage = packet && packet.estimated_tokens ? packet.task + " · " + packet.estimated_tokens + " / " +
+        packet.budget + " estimated tokens · " + Object.values(packet.omitted || {}).reduce((a,b) => a+b, 0) +
+        " items omitted" : packet ? packet.error || "Unable to inspect packet" : "No eligible task packet";
+      panel.appendChild(el("div", { class: "panel-sub", style: "margin-top:12px;overflow-wrap:anywhere" },
+        usage + (health.scan_truncated ? " · Partial code scan" : "")));
+    }
+    root.appendChild(panel);
 
     /* Repo Commands + Release Tracker */
     const cmdPanel = el("div", { class: "panel" },

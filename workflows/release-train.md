@@ -44,6 +44,7 @@ If release preparation changes files that will ship, the release owner gets thos
 6. Skill: `build-regression-pack` (draft the revision-scoped regression list, then execute every required item on the clean candidate checkout and attach command output)
    Agent profile: `verifier`
    Stop if: required items fail, are unknown or not run, or coverage gaps lack an authorized revision-bound waiver
+   Record `release:regression` evidence and refresh the candidate verdict. Run `work_graph.py artifacts --release --strict --compact`, strict closeout and unfiltered dispatch. Resolve gaps before asking for authorization.
 7. **Human gate:** DevOps + product go/no-go for the exact release revision and environment, with Ready evidence, executed regression output, notes, and rollback. Record evidence using `context/decision-rights.md`.
 8. Skill: `cut-release`
    Agent profile: `releaser`

@@ -179,9 +179,7 @@ class DoctorTests(unittest.TestCase):
         (records_dir / "bad-event.json").write_text("{broken json\n", encoding="utf-8")
 
         # Copy work_graph.py and add an invalid stable doc containing TBD
-        wg_dest = self.repo / ".agents/skills/project-memory/scripts"
-        wg_dest.mkdir(parents=True)
-        shutil.copy2(WORK_GRAPH, wg_dest / "work_graph.py")
+        self.install_memory_helpers()
         (docs_dir / "bad.md").write_text(
             "---\n"
             "id: DOC-1\n"
@@ -563,6 +561,13 @@ class DoctorTests(unittest.TestCase):
         for helper in WORK_GRAPH.parent.glob("*.py"):
             shutil.copy2(helper, scripts / helper.name)
 
+    def run_required_check(self):
+        result = subprocess.run([sys.executable, str(self.repo / ".agents/skills/project-memory/scripts/memory.py"),
+                                 "test", "--work", "work:app", "--case", "test:repo", "--label", "Suite",
+                                 "--environment", "local", "--", sys.executable, "app.py"],
+                                cwd=self.repo, capture_output=True, text=True, timeout=20, env=FIXTURE_ENV)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_closeout_lists_missing_bookkeeping_then_clears(self) -> None:
         self.install_memory_helpers()
         (self.repo / "docs/requirements").mkdir(parents=True)
@@ -594,12 +599,19 @@ class DoctorTests(unittest.TestCase):
         batch.write_text(batch.read_text(encoding="utf-8").replace("- **Evidence:**\n", "- **Evidence:** commit abc1234; tests 3/3 pass\n"), encoding="utf-8")
         (self.repo / "tests").mkdir()
         (self.repo / "tests/test_notes.py").write_text("def test_r1_saves_note():\n    \"\"\"[R-1]\"\"\"\n", encoding="utf-8")
+        spec = self.repo / "docs/requirements/app.md"
+        val = subprocess.run([sys.executable, str(WORK_GRAPH), "validate", "--compact"], cwd=self.repo,
+                             capture_output=True, text=True, timeout=20, env=FIXTURE_ENV)
+        digest = json.loads(val.stdout)["approval_digests"]["docs/requirements/app.md"]
+        spec.write_text(spec.read_text().replace("status: draft", "status: stable\nverified:\n  - by: Owner\n"
+                                                  f"    at: 2026-12-01\n    revision: {digest}\n    evidence: review:app"))
         self.git("add", ".")
         self.git("commit", "-m", "Close out slice 1")
+        self.run_required_check()
         for record in (
             {"kind": "checkpoint", "work": "work:app", "summary": "Slice 1 closed", "status": "ready_for_review",
              "next_step": "Start slice 2", "evidence": ["tests 3/3 pass"]},
-            {"kind": "review", "work": "work:app", "summary": "ready-to-merge: Ready for slice 1"},
+            {"kind": "review", "work": "work:app", "task": "TASK-APP-01", "verdict": "ready", "source": "review:slice", "summary": "ready-to-merge: Ready for slice 1"},
         ):
             proc = subprocess.run(
                 [sys.executable, str(self.repo / ".agents/skills/project-memory/scripts/memory.py"), "capture", "-"],
@@ -628,13 +640,14 @@ class DoctorTests(unittest.TestCase):
             "x-sdlc-task-status: \"done\"\nx-sdlc-covers: [R-1, R-999]\nx-sdlc-evidence: [\"commit abc1234; tests pass\"]\n---\n# Notes\n",
             encoding="utf-8",
         )
-        (self.repo / "tests/test_notes.py").write_text("def test_r1():\n    # [R-1]\n    assert True\n", encoding="utf-8")
+        (self.repo / "tests/test_notes.py").write_text("def test_r1():\n    '[R-1]'\n    assert True\n", encoding="utf-8")
         self.git("add", ".")
         self.git("commit", "-m", "Finish slice")
+        self.run_required_check()
         for record in (
             {"kind": "checkpoint", "work": "work:app", "summary": "Closed", "status": "ready_for_review",
              "next_step": "Done", "evidence": ["tests pass"]},
-            {"kind": "review", "work": "work:app", "summary": "ready-to-merge: Ready"},
+            {"kind": "review", "work": "work:app", "task": "TASK-APP-01", "verdict": "ready", "source": "review:slice", "summary": "ready-to-merge: Ready"},
         ):
             proc = subprocess.run(
                 [sys.executable, str(self.repo / ".agents/skills/project-memory/scripts/memory.py"), "capture", "-"],
@@ -642,9 +655,10 @@ class DoctorTests(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
 
-        # Default mode: clean exit 0, but SPEC_STATUS_DRIFT and TRACE_WARNINGS appear in notes
+        # Trace warnings stay advisory, while an unapproved linked requirement blocks all tiers.
         code, report = self.run_doctor("closeout")
-        self.assertEqual(code, 0, report)
+        self.assertEqual(code, 1, report)
+        self.assertEqual([i["id"] for i in report["items"]], ["APPROVAL_REQUIRED"])
         note_ids = {n["id"] for n in report["notes"]}
         self.assertIn("SPEC_STATUS_DRIFT", note_ids, report)
         self.assertIn("TRACE_WARNINGS", note_ids, report)
@@ -776,11 +790,12 @@ class DoctorTests(unittest.TestCase):
         self.assertIn("MEMORY_STALE", note_ids, rep)
         self.assertIn("WIKI_NOT_SYNCED", note_ids, rep)
 
+        self.run_required_check()
         # Adding review evidence clears Tier S closeout to clean without forcing wiki churn.
         proc = subprocess.run(
             [sys.executable, str(self.repo / ".agents/skills/project-memory/scripts/memory.py"), "capture", "-"],
             cwd=self.repo,
-            input=json.dumps({"kind": "review", "work": "work:app", "summary": "ready-to-merge: Ready"}),
+            input=json.dumps({"kind": "review", "work": "work:app", "task": "TASK-APP-01", "verdict": "ready", "source": "review:slice", "summary": "ready-to-merge: Ready"}),
             capture_output=True, text=True, timeout=20, env=FIXTURE_ENV,
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)

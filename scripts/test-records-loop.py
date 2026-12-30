@@ -163,8 +163,9 @@ class RecordsLoopTests(unittest.TestCase):
         errors = self.validate()["errors"]
         self.assertTrue(any("TASK-ATT-01" in e and "S1/S2" in e for e in errors), errors)
         self.assertFalse(any("TASK-ATT-04" in e for e in errors), errors)
-        packet = self.helper_json(WORK_GRAPH, "packet", "TASK-ATT-01", "--compact")
-        self.assertTrue(any("S1/S2" in m for m in packet["landmines"]), packet["landmines"])
+        packet = self.run_cmd(sys.executable, WORK_GRAPH, "packet", "TASK-ATT-01", "--compact")
+        self.assertEqual(packet.returncode, 1)
+        self.assertIn("S1/S2", packet.stderr)
         self.capture(work="task:TASK-ATT-01", kind="fix", status="verified", summary="Scope register by class id.",
                      fix_commit=self.sha, regression_test="test:registers#shared-room", resolves=[bug["id"]])
         self.assertEqual(self.validate()["errors"], [])

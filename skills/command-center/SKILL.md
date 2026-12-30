@@ -8,7 +8,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.1.3"
+  version: "0.3.0"
   stage: "70-govern"
 ---
 
@@ -36,6 +36,14 @@ Generate a self-contained, offline-ready HTML dashboard that fuses live Git hist
 - Do not commit `.agents/cache/command-center.html` to Git (generated snapshots cause merge conflicts). Only export outside `.agents/cache/` when the user explicitly requests a shareable snapshot (e.g., for CI artifacts or stakeholder review) and offer `--no-docs` when raw internal specs should stay out of a stakeholder export.
 
 ## Procedure
+
+Inspect Context health under Quality & Release for missing guidance, stale sources, memory errors, decision conflicts, unlinked work and unresolved code references. Packet usage applies to the first eligible task only.
+
+Surface each declared prototype with required, generated and verified view counts, review score, owner approval state and the next repair action from the artifact plan.
+
+Use the artifact readiness panel to distinguish approved content from missing roles, incomplete sections, stale sources and deferred work. Confirm the next step with dispatch after refreshing the checkout.
+
+Read the next action, closeout blockers and candidate evidence separately. A completed card or stable document alone cannot establish release readiness. Rebuild after edits.
 
 1. Choose the right execution mode from the user's intent (default to `build` — never leave `serve` blocking your foreground turn):
 

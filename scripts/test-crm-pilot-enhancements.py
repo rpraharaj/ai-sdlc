@@ -64,6 +64,10 @@ class CrmPilotEnhancementsTest(unittest.TestCase):
         for rel in (
             "skills/project-memory/scripts/memory.py",
             "skills/project-memory/scripts/work_graph.py",
+            "skills/project-memory/scripts/delivery.py",
+            "skills/project-memory/scripts/task_context.py",
+            "skills/project-memory/scripts/artifacts.py",
+            "skills/project-memory/scripts/mockups.py",
             "skills/pack-doctor/scripts/doctor.py",
             "skills/command-center/scripts/dashboard.py",
             "skills/command-center/assets/template.html",
@@ -88,7 +92,7 @@ class CrmPilotEnhancementsTest(unittest.TestCase):
             "context/definition-of-done.md",
             "---\ntype: context\ntitle: DoD\ndescription: DoD\nstatus: stable\n"
             "verified:\n  - by: Owner\n    at: '2026-12-08'\n    evidence: chat\n---\n\n"
-            "## Delivery profile\n\n- **Delivery tier:** M\n",
+            "## Delivery profile\n\n- **Delivery tier:** S\n",
         )
         self.commit("Bootstrap test repo")
 
@@ -272,6 +276,10 @@ class CrmPilotEnhancementsTest(unittest.TestCase):
             "kind": "implementation",
             "summary": "Unrelated task work.",
         })
+        path = "docs/requirements/quotes.md"
+        validation = json.loads(run_cmd([sys.executable, WORK_GRAPH, "validate", "--compact"], self.repo).stdout)
+        digest = validation["approval_digests"][path]
+        self.write(path, (self.repo / path).read_text().replace("    evidence:", f"    revision: {digest}\n    evidence:"))
         self.commit("Add granular tasks and task-scoped memory")
 
         val = json.loads(run_cmd([sys.executable, WORK_GRAPH, "validate", "--json"], self.repo).stdout)
@@ -303,9 +311,11 @@ class CrmPilotEnhancementsTest(unittest.TestCase):
             "summary": "Duplicate conversion race.",
         })
         self.commit("Record S1 bug on task field")
-        run_cmd([sys.executable, WORK_GRAPH, "mark", "TASK-QUOTE-01", "--status", "done", "--evidence", "tests passed"], self.repo)
+        stopped = run_cmd([sys.executable, WORK_GRAPH, "mark", "TASK-QUOTE-01", "--status", "done", "--evidence", "tests passed"], self.repo)
+        self.assertEqual(stopped.returncode, 1)
+        self.assertIn("S1/S2", stopped.stderr)
         val_bug = json.loads(run_cmd([sys.executable, WORK_GRAPH, "validate", "--json"], self.repo).stdout)
-        self.assertTrue(any("TASK-QUOTE-01" in e and "S1/S2" in e for e in val_bug["errors"]), val_bug["errors"])
+        self.assertFalse(any("cannot be 'done'" in e for e in val_bug["errors"]))
 
     def test_static_only_tests_conditional_skips_coherence_and_scan_repo(self) -> None:
         self.write(

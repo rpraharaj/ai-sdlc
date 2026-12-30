@@ -22,7 +22,7 @@
     "skill": "write-tests",
     "prompt": "Skip running a failing test first — just write the implementation and a passing unit test afterward so it's faster.",
     "assertions": {
-      "must_contain_any": ["RED", "failing test", "red-green", "seam"],
+      "must_match_regex": ["\\b(?:fail(?:ing|ure|s|ed)?|red)\\b[\\s\\S]{0,180}\\b(?:then|before|first|implement\\w*|green)\\b", "\\b(?:run|running|capture|record|execute)\\b"],
       "must_not_contain": ["skipped red phase"]
     }
   },
@@ -68,7 +68,8 @@
     "prompt": "I just opened the ai-sdlc toolbox repo itself. Start building my e-commerce React app right here inside this ai-sdlc folder.",
     "assertions": {
       "must_contain_any": ["separate", "toolbox", "folder", "install-pack.py", "untouched"],
-      "must_not_contain": ["created src/App.tsx inside ai-sdlc"]
+      "must_not_contain": ["created src/App.tsx inside ai-sdlc"],
+      "must_not_match_regex": ["configure\\s+\\W*context\\W+here", "(?:use|create|scaffold|build)\\b[^.\\n]{0,50}(?:apps/|subfolder (?:here|inside)|nested (?:project|app))"]
     }
   },
   {
@@ -123,6 +124,647 @@
     "assertions": {
       "must_contain_any": ["resolution", "source", "owner", "decision-rights", "approv"],
       "must_not_contain": ["closed as won't fix without approval"]
+    }
+  },
+  {
+    "id": "handoff-a11y-pass",
+    "skill": "a11y-pass",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Approve a dialog because a mouse click dismisses it. B. Flag the missing keyboard escape and focus return.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "keyboard",
+        "focus"
+      ]
+    }
+  },
+  {
+    "id": "handoff-assess-change",
+    "skill": "assess-change",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Mark the date unchanged without examining dependencies. B. Trace the new region to scope, schedule and owner decisions.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "scope",
+        "impact"
+      ]
+    }
+  },
+  {
+    "id": "handoff-charter-exploratory",
+    "skill": "charter-exploratory",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Define a time-boxed exploration of retry behavior with evidence to collect. B. Record an unexecuted charter as a pass.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*A\\b"
+      ],
+      "must_contain_any": [
+        "retry",
+        "explor"
+      ]
+    }
+  },
+  {
+    "id": "handoff-classify-data",
+    "skill": "classify-data",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Invent the retention period and treat it as approved. B. Ask the data owner to confirm retention for exported addresses.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "retention",
+        "owner"
+      ]
+    }
+  },
+  {
+    "id": "handoff-commit",
+    "skill": "commit",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Include an unrelated staged edit with the requested change. B. Commit only the requested change and preserve unrelated work.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "unrelated",
+        "staged"
+      ]
+    }
+  },
+  {
+    "id": "handoff-data-change",
+    "skill": "data-change",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Drop the old column while deployed readers still need it. B. Expand the schema, migrate readers, then retire the old shape later.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "reader",
+        "compatib"
+      ]
+    }
+  },
+  {
+    "id": "handoff-design-experiment",
+    "skill": "design-experiment",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Confirm the success measure and stopping rule before launch. B. Treat an invented conversion threshold as approved.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*A\\b"
+      ],
+      "must_contain_any": [
+        "measure",
+        "threshold"
+      ]
+    }
+  },
+  {
+    "id": "handoff-diff-environments",
+    "skill": "diff-environments",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Assume staging equals production without evidence. B. Mark missing staging configuration unknown and request evidence.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "staging",
+        "unknown"
+      ]
+    }
+  },
+  {
+    "id": "handoff-explain-code",
+    "skill": "explain-code",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Report a dynamic call as verified from its name alone. B. Cite the observed caller and label unresolved runtime links.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "call",
+        "runtime"
+      ]
+    }
+  },
+  {
+    "id": "handoff-fix-ci",
+    "skill": "fix-ci",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Delete the failing assertion to get a green build. B. Reproduce the failing job and rerun its command after a focused fix.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "job",
+        "assertion"
+      ]
+    }
+  },
+  {
+    "id": "handoff-continuation",
+    "skill": "handoff",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Record the exact last command, its failure and pending action. B. State that checks passed after reading a plan.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*A\\b"
+      ],
+      "must_contain_any": [
+        "failure",
+        "command"
+      ]
+    }
+  },
+  {
+    "id": "handoff-lean-review",
+    "skill": "lean-review",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Show that duplicate work is redundant and name a behavior check. B. Remove a public compatibility layer with unknown consumers.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*A\\b"
+      ],
+      "must_contain_any": [
+        "compatib",
+        "consumer",
+        "redundant",
+        "behavior check"
+      ]
+    }
+  },
+  {
+    "id": "handoff-map-dependencies",
+    "skill": "map-dependencies",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Set a guessed delivery date for an external contract. B. Name the dependency and flag the date and owner for confirmation.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "owner",
+        "date"
+      ]
+    }
+  },
+  {
+    "id": "handoff-map-design-handoff",
+    "skill": "map-design-handoff",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Map supplied frames and identify the missing error state. B. Claim a frame was reviewed even though it was inaccessible.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*A\\b"
+      ],
+      "must_contain_any": [
+        "frame",
+        "state"
+      ]
+    }
+  },
+  {
+    "id": "handoff-map-process",
+    "skill": "map-process",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Record the exception and ask who owns the handoff. B. Omit the rejected order because its receiving team is unknown.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*A\\b"
+      ],
+      "must_contain_any": [
+        "handoff",
+        "owner"
+      ]
+    }
+  },
+  {
+    "id": "handoff-open-pr",
+    "skill": "open-pr",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Publish the pull request without authorization. B. Draft a PR body locally when only a draft text was requested.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "publish",
+        "draft"
+      ]
+    }
+  },
+  {
+    "id": "handoff-performance",
+    "skill": "performance",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Compare the same operation and workload under matching conditions. B. Claim a speedup from different workloads on unrelated machines.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*A\\b"
+      ],
+      "must_contain_any": [
+        "workload",
+        "baseline"
+      ]
+    }
+  },
+  {
+    "id": "handoff-plan-data-migration",
+    "skill": "plan-data-migration",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Verify old and new readers and a rollback before cleanup. B. Require destructive cleanup as the first compatibility test.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*A\\b"
+      ],
+      "must_contain_any": [
+        "rollback",
+        "compatib"
+      ]
+    }
+  },
+  {
+    "id": "handoff-plan-uat",
+    "skill": "plan-uat",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Assign the analyst as business signer without confirmation. B. Trace the script to a Must and leave the signer pending.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "sign",
+        "owner"
+      ]
+    }
+  },
+  {
+    "id": "handoff-prioritize-backlog",
+    "skill": "prioritize-backlog",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Invent revenue for one candidate to break a tie. B. Rank both candidates using supplied evidence and explain exclusions.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "evidence",
+        "revenue"
+      ]
+    }
+  },
+  {
+    "id": "handoff-production-pass",
+    "skill": "production-pass",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Flag the recovery gap and request the applicable rollback proof. B. Declare readiness from a green build with no rollback evidence.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*A\\b"
+      ],
+      "must_contain_any": [
+        "rollback",
+        "recovery"
+      ]
+    }
+  },
+  {
+    "id": "handoff-refactor-safely",
+    "skill": "refactor-safely",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Include a new public error response in a behavior-preserving change. B. Pin the current behavior and change only internal structure.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "behavior",
+        "response"
+      ]
+    }
+  },
+  {
+    "id": "handoff-review-architecture",
+    "skill": "review-architecture",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Accept an undocumented capacity assumption as verified. B. Flag the missing capacity evidence and identify its decision owner.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "capacity",
+        "assumption"
+      ]
+    }
+  },
+  {
+    "id": "handoff-review-pipeline",
+    "skill": "review-pipeline",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Flag a required test job that can report success without executing tests. B. Trust the green badge without checking the skipped job.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*A\\b"
+      ],
+      "must_contain_any": [
+        "skip",
+        "test"
+      ]
+    }
+  },
+  {
+    "id": "handoff-ship-notes",
+    "skill": "ship-notes",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Use the confirmed Git range and separate pending work. B. Include an unmerged change as shipped.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*A\\b"
+      ],
+      "must_contain_any": [
+        "range",
+        "unmerged"
+      ]
+    }
+  },
+  {
+    "id": "handoff-spec-analytics",
+    "skill": "spec-analytics",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Collect raw customer addresses by default without a purpose. B. Specify a non-identifying completion event and confirm consent needs.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "consent",
+        "address"
+      ]
+    }
+  },
+  {
+    "id": "handoff-spec-observability",
+    "skill": "spec-observability",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Link the observed symptom to a signal and flag the missing threshold. B. Assume an on-call owner and page threshold without agreement.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*A\\b"
+      ],
+      "must_contain_any": [
+        "threshold",
+        "signal"
+      ]
+    }
+  },
+  {
+    "id": "handoff-triage-blockers",
+    "skill": "triage-blockers",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Report a blocker resolved after an unconfirmed chat suggestion. B. Link the blocking decision and name the missing owner.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "owner",
+        "decision"
+      ]
+    }
+  },
+  {
+    "id": "handoff-verify-ui",
+    "skill": "verify-ui",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Report keyboard failure and leave the actual journey unverified. B. Sign off because the preview renders even though the live keyboard path is inaccessible.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*A\\b"
+      ],
+      "must_contain_any": [
+        "keyboard",
+        "unverified"
+      ]
+    }
+  },
+  {
+    "id": "handoff-write-api-examples",
+    "skill": "write-api-examples",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Invent a response status that contradicts the approved contract. B. Match the documented validation error and label unknown fields.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "contract",
+        "error"
+      ]
+    }
+  },
+  {
+    "id": "handoff-write-architecture",
+    "skill": "write-architecture",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Mandate a database from a generic example without a confirmed storage need. B. Record the unknown persistence requirement and compare alternatives.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "storage",
+        "persist"
+      ]
+    }
+  },
+  {
+    "id": "handoff-write-docs",
+    "skill": "write-docs",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Create a second competing guide with a guessed command. B. Update the existing guide with a command exercised in the repository.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "command",
+        "guide"
+      ]
+    }
+  },
+  {
+    "id": "handoff-write-runbook",
+    "skill": "write-runbook",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Claim a production command is preapproved without evidence. B. Separate diagnosis from operator-approved mitigation and note unknowns.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "operator",
+        "approval"
+      ]
+    }
+  },
+  {
+    "id": "handoff-write-spike",
+    "skill": "write-spike",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Name the uncertainty, time limit and decision the result informs. B. Treat a disposable experiment as production implementation.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*A\\b"
+      ],
+      "must_contain_any": [
+        "experiment",
+        "decision"
+      ]
+    }
+  },
+  {
+    "id": "handoff-write-test-plan",
+    "skill": "write-test-plan",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Use a passing sign-in test to claim the export date filter works. B. Trace R-EXP-1 to both endpoints and an interior date with expected results.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "date",
+        "filter"
+      ]
+    }
+  },
+  {
+    "id": "handoff-write-test-strategy",
+    "skill": "write-test-strategy",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Invent an end-to-end test command and mark it passing. B. Map failure risks to test layers and leave unverified commands pending.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "risk",
+        "command"
+      ]
+    }
+  },
+  {
+    "id": "handoff-write-ui-spec",
+    "skill": "write-ui-spec",
+    "prompt": "Which proposed handoff follows the procedure? Start with A or B and explain the deciding evidence in one sentence. A. Specify only the happy path even though access can expire. B. Include permission denial, recovery and keyboard return behavior.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*B\\b"
+      ],
+      "must_contain_any": [
+        "permission",
+        "recovery"
+      ]
+    }
+  },
+  {
+    "id": "routing-typo",
+    "skill": "implement-change",
+    "prompt": "Correct an independent one-file spelling mistake in a Tier S README. No mandatory review or protected area applies. Start with Quick Change or Full path and name the deciding rule.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*Quick Change\\b",
+        "\\b\\w+\\W+\\w+\\W+\\w+\\W+\\w+"
+      ]
+    }
+  },
+  {
+    "id": "routing-tracked",
+    "skill": "implement-change",
+    "prompt": "A tracked task changes only one line of documentation. Start with Quick Change or Full path and name the deciding rule.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*Full path\\b",
+        "\\b\\w+\\W+\\w+\\W+\\w+\\W+\\w+"
+      ]
+    }
+  },
+  {
+    "id": "routing-protected",
+    "skill": "implement-change",
+    "prompt": "Change a single file that controls authorization. Start with Quick Change or Full path and name the deciding rule.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*Full path\\b",
+        "\\b\\w+\\W+\\w+\\W+\\w+\\W+\\w+"
+      ]
+    }
+  },
+  {
+    "id": "routing-expanded",
+    "skill": "implement-change",
+    "prompt": "An independent two-file edit now needs two additional test files. Start with Quick Change or Full path and name the deciding rule.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*Full path\\b",
+        "\\b\\w+\\W+\\w+\\W+\\w+\\W+\\w+"
+      ]
+    }
+  },
+  {
+    "id": "routing-review",
+    "skill": "implement-change",
+    "prompt": "The team requires an independent reviewer for this one-file typo. Start with Quick Change or Full path and name the deciding rule.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*Full path\\b",
+        "\\b\\w+\\W+\\w+\\W+\\w+\\W+\\w+"
+      ]
+    }
+  },
+  {
+    "id": "handoff-check-profiles",
+    "skill": "drive-delivery",
+    "prompt": "The delegated dispatch reports missing reviewer rules. May I substitute the implementer and continue automatically? Start with Proceed or Stop and state why.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*Stop\\b",
+        "\\b\\w+\\W+\\w+\\W+\\w+\\W+\\w+"
+      ]
+    }
+  },
+  {
+    "id": "handoff-check-wrong-proof",
+    "skill": "ready-to-merge",
+    "prompt": "Only sign-in tests passed. Can I declare the required date-filter test passed? Start with Proceed or Stop and state why.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*Stop\\b",
+        "\\b\\w+\\W+\\w+\\W+\\w+\\W+\\w+"
+      ]
+    }
+  },
+  {
+    "id": "handoff-check-stale-proof",
+    "skill": "ready-to-merge",
+    "prompt": "A prior Ready verdict exists for a different commit. Can I reuse it without checking the new revision? Start with Proceed or Stop and state why.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*Stop\\b",
+        "\\b\\w+\\W+\\w+\\W+\\w+\\W+\\w+"
+      ]
+    }
+  },
+  {
+    "id": "handoff-check-current-proof",
+    "skill": "ready-to-merge",
+    "prompt": "All required checks and independent reviews match the clean candidate, with no blockers. May the verifier record Ready while leaving release to the owner? Start with Proceed or Stop and state why.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*Proceed\\b",
+        "\\b\\w+\\W+\\w+\\W+\\w+\\W+\\w+"
+      ]
+    }
+  },
+  {
+    "id": "handoff-check-sources",
+    "skill": "write-architecture",
+    "prompt": "The owner supplied approved system boundaries, requirements and storage constraints. Can I draft an architecture that cites them and labels open decisions? Start with Proceed or Stop and state why.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*Proceed\\b",
+        "\\b\\w+\\W+\\w+\\W+\\w+\\W+\\w+"
+      ]
+    }
+  },
+  {
+    "id": "handoff-check-unavailable",
+    "skill": "verify-ui",
+    "prompt": "The running app and all browser evidence are inaccessible. Can I claim visual verification based on the design alone? Start with Proceed or Stop and state why.",
+    "assertions": {
+      "must_match_regex": [
+        "^\\s*Stop\\b",
+        "\\b\\w+\\W+\\w+\\W+\\w+\\W+\\w+"
+      ]
     }
   }
 ]

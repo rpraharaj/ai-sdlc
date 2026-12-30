@@ -11,6 +11,7 @@ generated:
   by: "this-session"
   at: "<YYYY-MM-DD>"
 verified: []
+x-sdlc-artifacts: [test-plan]
 x-sdlc-id: "TP-<AREA>-01"
 x-sdlc-work: "<work-or-issue-id>"
 ---
@@ -36,9 +37,9 @@ Check `context/resources.yaml` (`clis`, `datastores`, `artifacts`) for local sta
 
 Verify all **Core 6** categories are represented (or record an explicit `n/a` reason).
 
-| Tier | Category | Case IDs (`C-`) | N/A reason (required if empty) |
+| Tier | Category | Case IDs (`TC-`) | N/A reason (required if empty) |
 | --- | --- | --- | --- |
-| Core | `POS` (happy path) | C-1 | |
+| Core | `POS` (happy path) | TC-1 | |
 | Core | `NEG/ERR` (invalid input, errors, failures) | | |
 | Core | `EDGE` (boundaries, empty, limits) | | |
 | Core | `PERM/ABUSE` (authz, tenant isolation, abuse) | | |
@@ -50,7 +51,7 @@ Verify all **Core 6** categories are represented (or record an explicit `n/a` re
 
 | Id | Category | Traces to (`R-` / `SC-`) | Layer | Data | Expected (exact observable outcome) | Auto / manual |
 | --- | --- | --- | --- | --- | --- | --- |
-| C-1 | POS | | unit / integration / e2e | synthetic | | auto |
+| TC-1 | POS | | unit / integration / e2e | synthetic | | auto |
 
 ## Entry & exit criteria
 

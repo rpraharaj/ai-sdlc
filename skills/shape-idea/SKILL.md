@@ -7,7 +7,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.2.0"
+  version: "0.3.0"
   stage: "10-discover"
 ---
 
@@ -36,6 +36,10 @@ Help the user choose what to learn or build next. Work in the `shaper` profile w
 - Which trade-offs to accept and whether to investigate, scope, or build. A recommendation only becomes a decision when the user accepts it. Follow any approval rules recorded in `context/decision-rights.md`.
 
 ## Procedure
+
+**Source toolbox boundary.** If the current folder is the AI SDLC source toolbox (root maintainer instructions or the pack installer and source catalog), stop. Never scaffold a product, configure product context or offer a nested alternative here. Keep the toolbox untouched. Ask for a separate sibling project folder or the path of an existing product repository. Follow the root installation instructions there.
+
+When the project profile calls for discovery, save the accepted brief or include its required sections in the PRD. Distinguish observed problems, alternatives and evidence from proposals and unresolved assumptions.
 
 With a product repo, use [project memory](../project-memory/SKILL.md) to recover prior answers first. Capture each material accepted answer or decision at a natural checkpoint under the same work ID. If the project is still chat-only, carry the accepted answers, evidence, and any existing work ID into the brief for later capture.
 

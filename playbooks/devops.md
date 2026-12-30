@@ -20,3 +20,5 @@ Hand `fix-ci` and pipeline or product edits to `implementer`; use `incident-lead
 4. Live incident → `incident` workflow. You do not silently patch prod.
 
 Workflows: `release-train`, `incident`.
+
+[Check skill availability by preset](README.md#find-the-smallest-preset) before following this card.

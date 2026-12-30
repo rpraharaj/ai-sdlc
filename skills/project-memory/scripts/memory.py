@@ -506,12 +506,12 @@ def capture_payload(raw: object, redact: bool = False, exclude: set[str] | None 
         "work", "kind", "summary", "source", "paths", "artifacts", "links", "task", "feature",
         "topic", "status", "supersedes", "severity", "category", "blocks", "resolves",
         "fix_commit", "regression_test", "contradicts", "refines", "next_step", "discovered_from", "compacts", "evidence",
-        "verdict", "resolution", "reopens", "options", *ISSUE_DETAIL_FIELDS, *DECISION_DETAIL_FIELDS,
+        "verdict", "resolution", "reopens", "options", "checks", "tasks", "waivers", *ISSUE_DETAIL_FIELDS, *DECISION_DETAIL_FIELDS,
     }
     restricted = {
         "topic", "status", "supersedes", "severity", "category", "blocks",
         "resolves", "fix_commit", "regression_test", "contradicts", "refines", "next_step", "discovered_from", "compacts",
-        "evidence", "verdict", "resolution", "reopens", "options", *ISSUE_DETAIL_FIELDS, *DECISION_DETAIL_FIELDS,
+        "evidence", "verdict", "resolution", "reopens", "options", "checks", "tasks", "waivers", *ISSUE_DETAIL_FIELDS, *DECISION_DETAIL_FIELDS,
     }
     if not isinstance(raw, dict):
         raise ValueError("expected a JSON object with documented capture fields")
@@ -597,7 +597,23 @@ def capture_payload(raw: object, redact: bool = False, exclude: set[str] | None 
                     raise ValueError("resolves must contain event:<sha256> IDs")
             data["resolves"] = sorted(set(raw["resolves"]))
     elif kind == "review":
-        reject_extra(raw, restricted, {"resolves", "verdict", "resolution"}, kind)
+        reject_extra(raw, restricted, {"resolves", "verdict", "resolution", "checks", "tasks", "waivers"}, kind)
+        if "tasks" in raw and "task" in raw:
+            raise ValueError("use task or tasks, not both")
+        for field in ("tasks", "checks"):
+            if field in raw:
+                data[field] = sorted({text(v, field, 128) for v in list_field(raw, field)})
+        if "waivers" in raw:
+            data["waivers"] = []
+            for row in list_field(raw, "waivers"):
+                if not isinstance(row, dict) or raw.get("verdict") != "ready":
+                    raise ValueError("a waiver requires a Ready review and a structured approval")
+                waiver = {k: text(row.get(k), k, 256) for k in ("case", "by", "revision", "expires", "reason")}
+                waiver["source"] = source_ref(row.get("source"))
+                waiver["expires"] = datetime.strptime(waiver["expires"], "%Y-%m-%d").date().isoformat()
+                if not re.fullmatch("[0-9a-f]{40,64}", waiver["revision"]):
+                    raise ValueError("a waiver needs the full approved commit ID")
+                data["waivers"].append(waiver)
         if "resolution" in raw:
             if raw["resolution"] not in CLOSURE_RESOLUTIONS:
                 raise ValueError(f"review resolution must be one of {', '.join(sorted(CLOSURE_RESOLUTIONS))} "
@@ -710,16 +726,17 @@ def scan_records(root: Path) -> tuple[list[dict], list[dict]]:
     records: list[dict] = []
     corrupt: list[dict] = []
     store = store_path(root)
-    if not store.is_dir():
+    if not store.exists():
         return records, corrupt
-    for path in sorted(store.glob("*.json")):
+    if not store.is_dir():
+        raise ValueError("project memory records path is not a directory")
+    for path in sorted(p for p in store.iterdir() if p.suffix == ".json"):
         if path.is_symlink() or not path.is_file():
             corrupt.append({"file": path.name, "error": f"invalid record path {path.name}"})
             continue
-        if path.stat().st_size > 1024 * 1024:
-            corrupt.append({"file": path.name, "error": f"record is too large: {path.name}"})
-            continue
         try:
+            if path.stat().st_size > 1024 * 1024:
+                raise ValueError(f"record is too large: {path.name}")
             record = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(record, dict) or record.get("schema") != 1 or not isinstance(record.get("data"), dict):
                 raise ValueError("unsupported record schema")
@@ -727,12 +744,18 @@ def scan_records(root: Path) -> tuple[list[dict], list[dict]]:
                 raise ValueError("missing record paths, snapshot, or basis")
             if record.get("id") != f"event:{path.stem}" or record["id"] != record_id(record):
                 raise ValueError("record ID does not match its content")
+            if not isinstance(record.get("at"), str) or not all(
+                    isinstance(record["data"].get(k), str) for k in ("kind", "work", "summary")):
+                raise ValueError("missing event time or identity")
+            parse_timestamp(record["at"])
+            if not {"head", "branch", "fingerprint", "dirty"} <= record["snapshot"].keys():
+                raise ValueError("incomplete event snapshot")
             basis = record["basis"]
             if "snapshot" in basis and record["snapshot"]["fingerprint"] != basis["snapshot"]:
                 raise ValueError("record evidence differs from its content key")
             for filename in record["paths"]:
                 relpath(filename)
-        except (KeyError, ValueError, OSError, UnicodeDecodeError) as exc:
+        except (KeyError, TypeError, ValueError, OSError, UnicodeDecodeError) as exc:
             corrupt.append({"file": path.name, "error": str(exc)})
             continue
         records.append(record)
@@ -796,6 +819,12 @@ def capture(root: Path, raw: object, redact: bool = False, exclude: set[str] | N
     key = {}
     if data["paths"] or data["artifacts"] or data["kind"] in {"review", "checkpoint", "release"}:
         key["snapshot"] = state["fingerprint"]
+    if data["kind"] == "review" and data.get("verdict"):
+        # Re-verifying the same checkout after a failure must create a new ordered verdict.
+        key["previous"] = max((r["at"] for r in read_records(root)
+                               if r["data"].get("kind") in {"test-run", "review"}
+                               and r["data"].get("work") == data["work"]
+                               and r["data"] != data), default="")
     saved = save(root, data, state, key)
     if similar_hint:
         # Non-persisted advisory hint returned to the caller; never written into the SHA-256 record file.
@@ -900,11 +929,33 @@ def source_only_appended(root: Path, filename: str, record: dict, current: str) 
     return False
 
 
+def decision_conflicts(records, superseded):
+    active = defaultdict(list)
+    for rec in records:
+        item = rec["data"]
+        if item["kind"] == "decision" and item["status"] == "accepted" and rec["id"] not in superseded:
+            active[item["topic"]].append(rec)
+    return {topic: sorted(rec["id"] for rec in group) for topic, group in sorted(active.items())
+            if len({rec["data"]["summary"] for rec in group}) > 1}
+
+
+def source_status(root, record):
+    source = record["data"].get("source", "")
+    if not source.startswith("file:"):
+        return None
+    current = file_state(root, source[5:])
+    if current is None:
+        return "missing"
+    if current == record.get("source_state"):
+        return "current"
+    return "appended" if source_only_appended(root, source[5:], record, current) else "changed"
+
+
 def project_view(root: Path, state: dict, records: list[dict], checks: list[dict]) -> dict:
     nodes: dict[str, dict] = {}
     edges = []
-    accepted = defaultdict(list)
-    superseded = set()
+    superseded, closed_issues, closed_questions, retired = resolution_sets(records)
+    closed = closed_decision_ids(records)
     covered = defaultdict(set)
     locators = defaultdict(dict)
     diagnostics = []
@@ -954,15 +1005,7 @@ def project_view(root: Path, state: dict, records: list[dict], checks: list[dict
             source_id = f"source:{source}" if source.startswith(("https://", "http://")) else source
             edge(ref, "based_on", source_id, ref)
             if source.startswith("file:"):
-                original = record.get("source_state")
-                current = file_state(root, source[5:])
-                if current is None:
-                    status = "missing"
-                elif current == original:
-                    status = "current"
-                else:
-                    status = "appended" if source_only_appended(root, source[5:], record, current) else "changed"
-                node(ref, source_status=status)
+                node(ref, source_status=source_status(root, record))
         head = record["snapshot"].get("head")
         if head and (record["paths"] or item["kind"] in {"test-run", "review", "release"}):
             relation = "checks" if item["kind"] == "test-run" and not record["snapshot"]["dirty"] else "based_on"
@@ -970,13 +1013,11 @@ def project_view(root: Path, state: dict, records: list[dict], checks: list[dict
         if item["kind"] == "test-run":
             edge(ref, "runs", item["case"], ref)
         if item["kind"] == "decision" and item["status"] == "accepted":
-            accepted[item["topic"]].append(record)
             for old in item["supersedes"]:
                 prior = by_id.get(old, {}).get("data", {})
                 if (prior.get("kind"), prior.get("status"), prior.get("topic")) != ("decision", "accepted", item["topic"]):
                     diagnostics.append(f"{ref} supersedes an absent or unrelated accepted decision: {old}")
                 else:
-                    superseded.add(old)
                     edge(ref, "supersedes", old, ref)
         for filename, revision in record["paths"].items():
             covered[filename].add(revision)
@@ -987,13 +1028,19 @@ def project_view(root: Path, state: dict, records: list[dict], checks: list[dict
             locators[identity][locator["path"]] = locator
         for link in item.get("links", []):
             edge(link["from"], link["relation"], link["to"], ref)
-    for old in superseded:
-        node(old, state="superseded")
-    conflicts = {}
-    for topic, decisions in sorted(accepted.items()):
-        active = [record for record in decisions if record["id"] not in superseded]
-        if len({record["data"]["summary"] for record in active}) > 1:
-            conflicts[topic] = [record["id"] for record in active]
+    conflicts = decision_conflicts(records, superseded)
+    resolved = closed_issues | closed_questions
+    for rec in records:
+        ref = rec["id"]
+        kind = rec["data"]["kind"]
+        if kind == "decision":
+            lifecycle = decision_state(rec, superseded, closed)
+            if lifecycle:
+                node(ref, state=lifecycle)
+        elif ref in retired:
+            node(ref, state="retired")
+        elif ref in resolved:
+            node(ref, state="resolved")
     for ref in nodes:
         if ref.startswith("event:") and ref not in by_id:
             diagnostics.append(f"missing linked event: {ref}")
@@ -1189,6 +1236,17 @@ def find_similar_lesson_topics(topic: str, records: list[dict], threshold: float
     return matches[:5]
 
 
+def current_records(root, records):
+    """Scope lifecycle evaluation before resolving or superseding any events."""
+    if not records:
+        return [], []
+    head = git(root, "rev-parse", "--verify", "--quiet", "HEAD", allow_missing=True).decode().strip()
+    branch = git(root, "symbolic-ref", "--quiet", "--short", "HEAD", allow_missing=True).decode().strip()
+    scopes = branch_status_map(root, {"head": head, "branch": branch}, records)
+    return ([r for r in records if scopes[r["id"]] != "other_branch"],
+            [r for r in records if scopes[r["id"]] == "other_branch"])
+
+
 def branch_status_map(root: Path, state: dict, records: list[dict]) -> dict[str, str]:
     """Classify each record's Git provenance relative to HEAD: ancestor, current_branch, other_branch, or unknown."""
     head = state.get("head")
@@ -1240,9 +1298,12 @@ def matches_branch_scope(status: str, branch_scope: str) -> bool:
 def focus(view: dict, query: str, limit: int, hops: int = 3, active_only: bool = False) -> dict:
     index = {
         node["id"]: node for node in view["nodes"]
-        if not (active_only and node.get("state") == "superseded")
+        if not (active_only and (node.get("state") in CLOSED_DECISION_STATES | {"resolved", "retired", "stale"}
+                                 or node.get("source_status") in {"changed", "missing"}
+                                 or node.get("topic") in view["decision_conflicts"]))
     }
-    edges = [edge for edge in view["edges"] if edge["from"] in index and edge["to"] in index]
+    edges = [edge for edge in view["edges"] if edge["from"] in index and edge["to"] in index
+             and (not active_only or edge["source"] == "git:inventory" or edge["source"] in index)]
     if query and SHORT_REF.fullmatch(query) and not EVENT_ID.fullmatch(query):
         hits = [ref for ref in index if ref.startswith("event:") and ref[6:].startswith(SHORT_REF.fullmatch(query).group(1))]
         if len(hits) == 1:
@@ -1265,7 +1326,20 @@ def focus(view: dict, query: str, limit: int, hops: int = 3, active_only: bool =
                      and (edge["from"] in selected or edge["to"] in selected)
                      for ref in (edge["from"], edge["to"])}
         selected.update(sorted(neighbors - selected)[:max(0, limit - len(selected))])
-    return {**view, "nodes": [index[ref] for ref in sorted(selected)],
+    scoped = {}
+    for key, value in view.items():
+        if key in {"nodes", "edges"}:
+            continue
+        if not query:
+            scoped[key] = value[:limit] if isinstance(value, list) else dict(list(value.items())[:limit])
+        elif isinstance(value, dict):
+            scoped[key] = {target: ids for target, ids in value.items()
+                           if target in selected or any(i in selected for i in ids)}
+        elif isinstance(value, list):
+            scoped[key] = [item for item in value if isinstance(item, str) and
+                           (item in selected or f"file:{item}" in selected)]
+    scoped["project_counts"] = {key: len(value) for key, value in view.items() if key not in {"nodes", "edges"}}
+    return {**scoped, "nodes": [index[ref] for ref in sorted(selected)],
             "edges": [edge for edge in edges if {edge["from"], edge["to"]} <= selected]}
 
 
@@ -1360,6 +1434,9 @@ def run_test(root: Path, args: argparse.Namespace) -> int:
     work = work_ref(args.work)
     case = reference(args.case)
     coverage = sorted({reference(value) for value in args.covers})
+    junit = root / relpath(args.junit) if args.junit else None
+    if junit and (junit.exists() or junit.is_symlink() or not junit.resolve().is_relative_to(root.resolve())):
+        raise ValueError("Use a fresh, absent JUnit report path in this repository")
     label = text(args.label, "test label")
     environment = text(args.environment, "test environment")
     output_ref = source_ref(args.evidence) if args.evidence else None
@@ -1377,15 +1454,15 @@ def run_test(root: Path, args: argparse.Namespace) -> int:
     try:
         if shield:
             result = subprocess.run(
-                command, cwd=directory, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                command, cwd=directory, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=args.timeout,
             )
             raw_stdout = result.stdout or ""
             raw_stderr = result.stderr or ""
         else:
-            result = subprocess.run(command, cwd=directory)
+            result = subprocess.run(command, cwd=directory, timeout=args.timeout)
         code = result.returncode
-    except OSError as exc:
-        print(f"project-memory: test command could not start: {exc}", file=sys.stderr)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"project-memory: test command unavailable ({type(exc).__name__})", file=sys.stderr)
         code = None
     after = snapshot(root)
     observed = code is not None and before["fingerprint"] and before["fingerprint"] == after["fingerprint"]
@@ -1416,6 +1493,21 @@ def run_test(root: Path, args: argparse.Namespace) -> int:
             "environment": environment, "exit_code": code, "case": case,
             "result": ("pass" if code == 0 else "fail") if observed else "unverified",
             "links": [{"from": case, "relation": "verifies", "to": target} for target in coverage]}
+    if junit and code == 0:
+        try:
+            from work_graph import parse_junit_files
+            ids = [c.split("#")[-1] for c in coverage if c.startswith("req:")]
+            if not junit.resolve().is_relative_to(root.resolve()):
+                raise ValueError("Report outside repository")
+            report = parse_junit_files([junit], ids)
+            if not report["passed"] or report["failed"] or any(report["by_id"].get(i) != "passed" for i in ids):
+                raise ValueError("Report missing passing cases for declared requirements or contains failures")
+            data["junit"] = report["by_id"]
+            data["report_digest"] = hashlib.sha256(junit.read_bytes()).hexdigest()
+        except (ImportError, OSError, ValueError) as exc:
+            print(f"project-memory: {exc}", file=sys.stderr)
+            observed = False
+            data["result"] = "unverified"
     if getattr(args, "task", None):
         data["task"] = text(args.task, "task", 128)
     if getattr(args, "feature", None):
@@ -1423,6 +1515,8 @@ def run_test(root: Path, args: argparse.Namespace) -> int:
     if not observed:
         before["fingerprint"] = None
     data["source"] = output_ref or f"test-run:{attempt}"
+    if output_ref and coverage:
+        data["mapping_source"] = output_ref
     record = save(root, data, before, {"attempt": attempt, "snapshot": before["fingerprint"]})
     verdict = {"id": record["id"], "result": data["result"], "exit_code": code}
     if log_rel:
@@ -1746,7 +1840,7 @@ def compact_records(root: Path, before_iso: str, apply: bool = False) -> dict:
     return result
 
 
-def _matches_task_filter(item: dict, task_filter: str) -> bool:
+def matches_task_filter(item: dict, task_filter: str) -> bool:
     want = task_filter[5:] if task_filter.startswith("task:") else task_filter
     for candidate in (item.get("task", ""), item.get("work", "")):
         norm = candidate[5:] if isinstance(candidate, str) and candidate.startswith("task:") else str(candidate or "")
@@ -1787,7 +1881,7 @@ def build_log(
     reopened = reopened_ids(records)
     compacted = compacted_ids(records)
     b_statuses = branch_status_map(root, state, records)
-    lesson_conf = {les["topic"]: les["confirmations"] for les in summarize_lessons(records)["lessons"]}
+    lesson_conf = {les["topic"]: les["confirmations"] for les in summarize_lessons(records, compare_topics=False)["lessons"]}
     entries = []
     for rec in sorted(records, key=lambda r: (r["at"], r["id"]), reverse=True):
         if rec["id"] in compacted:
@@ -1797,7 +1891,7 @@ def build_log(
             continue
         if work_filter and item.get("work") != work_filter:
             continue
-        if task_filter and not _matches_task_filter(item, task_filter):
+        if task_filter and not matches_task_filter(item, task_filter):
             continue
         if feature_filter and not _matches_feature_filter(item, feature_filter):
             continue
@@ -1932,7 +2026,7 @@ def build_resume(
     reopened = reopened_ids(records)
     compacted = compacted_ids(records)
     b_statuses = branch_status_map(root, state, records)
-    lesson_summary = summarize_lessons(records)
+    lesson_summary = summarize_lessons(records, compare_topics=False)
     lesson_conf = {les["topic"]: les["confirmations"] for les in lesson_summary["lessons"]}
     sync = git_sync_status(root)
     ordered = sorted(records, key=lambda r: (r["at"], r["id"]), reverse=True)
@@ -1955,7 +2049,7 @@ def build_resume(
         item = rec["data"]
         if work_filter and item.get("work") != work_filter:
             continue
-        if task_filter and not _matches_task_filter(item, task_filter):
+        if task_filter and not matches_task_filter(item, task_filter):
             continue
         if feature_filter and not _matches_feature_filter(item, feature_filter):
             continue
@@ -1988,6 +2082,8 @@ def build_resume(
             if item.get("status") == "accepted" and same in seen_accepted:
                 continue
             seen_accepted.add(same)
+            if item["topic"] in view["decision_conflicts"] or rec["id"] in view["stale_evidence"]:
+                continue
             if len(active_decisions) < limit:
                 active_decisions.append(entry)
             if item.get("status") == "proposed" and len(open_decisions) < limit:
@@ -2045,6 +2141,13 @@ def build_resume(
 def render_resume_markdown(brief: dict) -> str:
     ws = brief["workspace"]
     lines = ["# Project Resume Brief", ""]
+    if brief.get("delivery"):
+        lines.extend(["## Next delivery action", "", brief["delivery"]["summary"], ""])
+        for task in brief["delivery"].get("tasks", []):
+            lines.append(f"- {task['id']} ({task['status']}) — {task['path']}")
+        for key in ("pending", "approval_gaps", "files"):
+            if brief["delivery"].get(key):
+                lines.append(f"- {key}: " + ", ".join(brief["delivery"][key]))
     lines.append("## Workspace")
     lines.append(f"- **Branch:** `{ws['branch'] or 'detached'}` (`{(ws['head'] or 'unborn')[:12]}`)")
     if ws["upstream"]:
@@ -2125,7 +2228,8 @@ def render_resume_markdown(brief: dict) -> str:
     return "\n".join(lines)
 
 
-def summarize_lessons(records: list[dict], min_confirmations: int = 3, promotable_only: bool = False) -> dict:
+def summarize_lessons(records: list[dict], min_confirmations: int = 3, promotable_only: bool = False,
+                      *, compare_topics: bool = True) -> dict:
     """Aggregate repo micro-skills (lessons): track evolution history, proof counts, near-duplicate topics, and promotion."""
     handles = handle_map(records)
     retired: set[str] = set()
@@ -2173,7 +2277,8 @@ def summarize_lessons(records: list[dict], min_confirmations: int = 3, promotabl
             "history": b["history"],
         })
     similar_pairs: list[dict] = []
-    topics_sorted = sorted(by_topic)
+    # Pairwise similarity is needed only for explicit lesson and metrics reports.
+    topics_sorted = sorted(by_topic) if compare_topics else []
     for i, left in enumerate(topics_sorted):
         for right in topics_sorted[i + 1:]:
             sim = topic_similarity(left, right)
@@ -2241,7 +2346,7 @@ def search_records(
     reopened = reopened_ids(records)
     compacted = compacted_ids(records)
     b_statuses = branch_status_map(root, state, records)
-    lesson_conf = {les["topic"]: les["confirmations"] for les in summarize_lessons(records)["lessons"]}
+    lesson_conf = {les["topic"]: les["confirmations"] for les in summarize_lessons(records, compare_topics=False)["lessons"]}
 
     candidates: dict[str, dict] = {}
     entries_by_id: dict[str, dict] = {}
@@ -2261,7 +2366,8 @@ def search_records(
             continue
         entry = record_entry(rec, state, superseded, resolved_issues, resolved_questions, retired_lessons,
                              closed_decisions, handles, reopened, b_statuses, lesson_conf)
-        if active_only and entry["state"] in {"resolved", "reopened", "retired"} | CLOSED_DECISION_STATES:
+        if active_only and (entry["state"] in {"resolved", "reopened", "retired", "stale"} | CLOSED_DECISION_STATES
+                            or rid in view["stale_evidence"] or item.get("topic") in view["decision_conflicts"]):
             continue
         candidates[rid] = rec
         entries_by_id[rid] = entry
@@ -2396,6 +2502,23 @@ def search_records(
     }
 
 
+def bounded_search(data, render):
+    """A result is either complete or omitted. Count the entire rendered output."""
+    while True:
+        for _ in range(4):
+            output = render(data).rstrip("\n") + "\n"
+            used = (len(output) + 3) // 4
+            if data["used_tokens_approx"] == used:
+                break
+            data["used_tokens_approx"] = used
+        if used <= data["budget_tokens"]:
+            return output
+        if len(data["results"]) <= 1:
+            raise ValueError(f"Increase --budget to at least {used} for this search result")
+        data["results"].pop()
+        data["returned"] = len(data["results"])
+
+
 def render_search_markdown(data: dict) -> str:
     lines = [f"# Project Memory Search: `{data['query'] or '(all)'}`", ""]
     lines.append(
@@ -2446,7 +2569,7 @@ def export_memory_tree(
         rec for rec in sorted(records, key=lambda r: (r["at"], r["id"]))
         if rec["id"] not in compacted and matches_branch_scope(b_statuses.get(rec["id"], "unknown"), branch_scope)
     ]
-    lesson_summary = summarize_lessons(scoped_records)
+    lesson_summary = summarize_lessons(scoped_records, compare_topics=False)
     lesson_conf = {les["topic"]: les["confirmations"] for les in lesson_summary["lessons"]}
 
     today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -2724,15 +2847,17 @@ def main() -> int:
             view.add_argument("query", nargs="?", default="")
             view.add_argument("--limit", type=int, default=30)
             view.add_argument("--hops", type=int, default=3, help="neighborhood hop depth around matched seeds")
-            view.add_argument("--active-only", action="store_true", help="prune superseded decisions from the returned view")
+            view.add_argument("--active-only", action="store_true", help="exclude closed, superseded, rejected, retired and stale records")
         if name == "graph":
             view.add_argument("--format", choices=("json", "mermaid"), default="json")
     test = commands.add_parser("test", help="run an existing check and record its exact checkout evidence")
     test.add_argument("--work", required=True)
     test.add_argument("--task", help="optional task ID this test run proves (e.g. TASK-CRM-05)")
     test.add_argument("--feature", help="optional feature/requirement doc ID this test run proves")
+    test.add_argument("--timeout", type=int, default=1800, help="test timeout in seconds (default 1800)")
     test.add_argument("--case", required=True)
     test.add_argument("--covers", action="append", default=[])
+    test.add_argument("--junit", help="fresh, previously absent JUnit output path relative to the repository")
     test.add_argument("--label", required=True)
     test.add_argument("--environment", required=True)
     test.add_argument("--directory", help="optional working directory relative to the repo root")
@@ -2794,6 +2919,9 @@ def main() -> int:
             until_dt = parse_until(args.until) if args.until else None
             state = snapshot(root)
             records = read_records(root)
+            if args.branch_scope != "all":
+                scopes = branch_status_map(root, state, records)
+                records = [r for r in records if matches_branch_scope(scopes[r["id"]], args.branch_scope)]
             view = project_view(root, state, records, [])
             result = search_records(
                 root, state, records, view,
@@ -2806,10 +2934,8 @@ def main() -> int:
                 hops=args.hops,
                 budget_tokens=args.budget,
             )
-            if args.format == "markdown":
-                print(render_search_markdown(result))
-            else:
-                print(dump_json(result, args.compact))
+            render = render_search_markdown if args.format == "markdown" else lambda d: dump_json(d, args.compact)
+            print(bounded_search(result, render), end="")
             return 0
         if args.action == "export-tree":
             state = snapshot(root)
@@ -2828,6 +2954,9 @@ def main() -> int:
             since_dt = None if (not args.since or args.since == "all") else parse_since(args.since)
             state = snapshot(root)
             records = read_records(root)
+            if args.branch_scope != "all":
+                scopes = branch_status_map(root, state, records)
+                records = [r for r in records if matches_branch_scope(scopes[r["id"]], args.branch_scope)]
             view = project_view(root, state, records, [])
             brief = build_resume(
                 root, state, records, view,
@@ -2839,6 +2968,27 @@ def main() -> int:
                 feature_filter=args.feature,
                 branch_scope=args.branch_scope,
             )
+            # Recompute on this checkout. Never let an old checkpoint authorize new work.
+            if (root / "context/definition-of-done.md").exists() or (root / ".agents/ai-sdlc-install.json").exists():
+                try:
+                    from work_graph import compute_dispatch, load_bundle
+                    bundle = load_bundle(root)
+                    decision = compute_dispatch(root, bundle)
+                    brief["delivery"] = {key: decision[key] for key in ("action", "stage", "summary", "human_gate")}
+                    brief["delivery"]["tasks"] = [{key: task[key] for key in ("id", "status", "path", "packet_command")}
+                                                    for task in decision["tasks"] if "packet_command" in task]
+                    brief["delivery"]["pending"] = sorted(bundle["open_decisions"])
+                    brief["delivery"]["approval_gaps"] = bundle["approval_gaps"]
+                    brief["delivery"]["files"] = sorted({path for t in bundle["tasks"].values()
+                                                         if t["status"] in {"in_progress", "changes_requested", "in_review"}
+                                                         and (not args.work or t["work"] == args.work)
+                                                         and (not args.task or t["id"] == args.task)
+                                                         for path in t["files_to_touch"]})
+                    brief["delivery"]["artifacts"] = [
+                        {k: row[k] for k in ("work", "role", "state", "paths")}
+                        for row in bundle["artifact_plan"]["rows"] if row["state"] != "not applicable"]
+                except (ImportError, OSError, ValueError, subprocess.SubprocessError):
+                    brief["delivery"] = {"action": "fix_validation", "summary": "Cannot verify the current artifact plan."}
             if args.format == "markdown":
                 print(render_resume_markdown(brief))
             else:
@@ -2852,6 +3002,8 @@ def main() -> int:
             records, corrupt = scan_records(root)
         else:
             records = read_records(root)
+            if args.active_only:
+                records, _ = current_records(root, records)
         checks = []
         unavailable = None
         if args.github:
@@ -2885,6 +3037,9 @@ def main() -> int:
             selected = view
         else:
             selected = focus(view, args.query, args.limit, hops=args.hops, active_only=args.active_only)
+            report["snapshot"] = {k: (v[:args.limit] if isinstance(v, list) else dict(list(v.items())[:args.limit])
+                                      if isinstance(v, dict) else v) for k, v in state.items()}
+            report["snapshot"]["working_change_count"] = len(state["working_changes"])
         if args.action == "graph" and args.format == "mermaid":
             print(mermaid(selected, state))
         else:

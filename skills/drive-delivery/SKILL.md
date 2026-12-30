@@ -10,7 +10,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.1.0"
+  version: "0.4.0"
   stage: "70-govern"
 ---
 
@@ -22,7 +22,7 @@ Thin, gate-respecting delivery dispatcher that advances an application slice by 
 
 | Signal | Do this instead |
 | --- | --- |
-| Single small, clear edit (`<= 3 files`, low risk) | `implement-change` directly (Quick Change fast-path) |
+| Independent low-risk edit within the Quick Change rules | `implement-change` directly. Keep tracked work on the full path |
 | Brand-new vague idea not shaped yet | `shape-idea` first |
 | One known product bug or test failure to diagnose | `debug` |
 | Live production incident or customer outage | `incident-triage` |
@@ -44,10 +44,15 @@ Thin, gate-respecting delivery dispatcher that advances an application slice by 
 
 ## Procedure
 
+For tracked work run `python3 .agents/skills/project-memory/scripts/work_graph.py preflight <TASK-ID> --compact` before editing. If denied, stop before edits unless an authorized coordinator has already reserved and marked the task in progress and explicitly owns the evidence and status writes. Never bypass permissions. On an interrupted handoff use `work_graph.py reconcile <TASK-ID> --compact` and inspect existing changes before any reassignment.
+
+At setup and every restart, inspect the [artifact plan](../project-memory/references/artifacts.md) with `work_graph.py artifacts --compact`. Resolve missing, incomplete or stale roles in order. Include work, approvals, changed inputs, missing capabilities, active task and next action in the handoff. A manually created task gets the same checks.
+
 Open [references/dispatch-contract.md](references/dispatch-contract.md) before starting a multi-task loop or parallel batch so every delegation packet, claim lock, and stop condition matches the contract.
 
 1. **Resolve state mechanically first (never guess from chat memory).** Run:
-   `python3 .agents/skills/project-memory/scripts/work_graph.py dispatch [--phase <phase>] [--track <track>] [--max-parallel N] --compact`
+   `python3 .agents/skills/project-memory/scripts/work_graph.py dispatch --delegate [--phase <phase>] [--track <track>] [--max-parallel N] --compact`
+   Use `--delegate` for every worker assignment, including a single session acting under a profile. Plain dispatch is for inspection. A missing option, unreadable inventory or unavailable profile blocks delegation. Never fall back to an unchecked assignment. Read the actual profile and confirm host permissions before claiming work.
 2. **Honor hard stops and human gates immediately.**
    - If `action` is `fix_validation`: run `pack-doctor` (`doctor.py check --compact`) or fix the reported OKF errors before dispatching any feature work.
    - If `human_gate` is `true` (`human_gate` or `escalate`): **stop the loop immediately.** Present the crisp escalation / decision card from [references/dispatch-contract.md](references/dispatch-contract.md) naming the exact artifacts, open `D-*` IDs, or blocked tasks, one recommended option with trade-offs where applicable, and the exact yes/no approval needed. Do not continue until the human responds.
@@ -59,12 +64,12 @@ Open [references/dispatch-contract.md](references/dispatch-contract.md) before s
      - **Fresh** `verifier` for `ready-to-merge` and `doctor.py closeout`
      - `releaser` for `plan-rollback` and human-approved `cut-release`
    - **When the host does not support sub-sessions (portable fallback):** run one step or slice at a time in the current session while strictly honoring each profile's `Must not` rules, checkpoint to `project-memory`, and prompt the human to open a fresh session before the next slice (or before adversarial review on Tier M/L changes) to prevent context rot.
-4. **Parallel fan-out (opt-in, strictly bounded).** Only run multiple tasks concurrently when `work_graph.py dispatch` returns `action: "dispatch_batch"` (distinct tracks and disjoint non-empty `x-sdlc-files-to-touch`) and the host supports isolated sub-sessions (using separate git worktrees when editing code concurrently). Claim each task first via `work_graph.py next --claim --task <ID> --owner <worker-id> --compact`, verify and integrate results sequentially, and release claims via `work_graph.py release <ID>` on completion or failure. Never batch tasks with unspecified `files_to_touch`.
+4. **Parallel fan-out (opt-in, strictly bounded).** Default to one worker. Check that the host enforces isolation and role permissions. Only run multiple tasks concurrently when `work_graph.py dispatch` returns `action: "dispatch_batch"` (distinct tracks and disjoint non-empty `x-sdlc-files-to-touch`) and the host supports isolated sub-sessions (using separate git worktrees when editing code concurrently). Use the same owner for packet, mark and release during the reservation. Claim each task first via `work_graph.py next --claim --task <ID> --owner <worker-id> --compact`, verify and integrate results sequentially, and release claims via `work_graph.py release <ID> --owner <worker-id>` on completion or failure. Never batch tasks with unspecified `files_to_touch`.
 5. **Enforce slice close-out and loop caps on every iteration.**
-   - After an `implementer` finishes a task and its tests pass, transition the task (`work_graph.py mark <ID> --status in_review`), then dispatch a fresh `reviewer` (`review-change`).
+   - After an `implementer` finishes a task and its tests pass, transition the task (`work_graph.py mark <ID> --status in_review`), refresh the actual test evidence for that updated snapshot using the returned handoff targets, release the claim and confirm review dispatch before starting a fresh `reviewer` (`review-change`).
    - Record every review verdict in `project-memory`. If `changes_requested`, mark `changes_requested` and dispatch `implementer` to fix; if a task reaches **2 `changes_requested` rounds** or **3 failed fix retries**, mark it `blocked` and stop (`escalate`).
-   - Before marking a task `done`, run `ready-to-merge` in `verifier`, run `work_graph.py mark <ID> --status done --evidence "<sha>: <check output>"`, and verify `python3 .agents/skills/pack-doctor/scripts/doctor.py closeout --compact` prints `clean`.
-6. **Loop until gate, boundary, or clean completion.** Re-run `work_graph.py dispatch --compact` after each completed step. Stop as soon as you hit: (a) `human_gate: true`, (b) the user's requested phase/milestone boundary, (c) a loop cap or Tier 2 blocker, or (d) all scoped tasks `done` and verified (ready for human go-live sign-off). Capture a concise `project-memory` checkpoint before stopping.
+   - Confirm the author and reviewer accept the reviewed revision. Record completion with `work_graph.py mark <ID> --status done --evidence "<sha>: <check output>"`, then run `ready-to-merge` in `verifier` on the resulting checkout following [candidate verification](../project-memory/references/verification.md). Verify `python3 .agents/skills/pack-doctor/scripts/doctor.py closeout --compact` prints `clean`.
+6. **Loop until gate, boundary, or clean completion.** Re-run `work_graph.py dispatch --delegate --compact` after each completed step. Stop as soon as you hit: (a) `human_gate: true`, (b) the user's requested phase/milestone boundary, (c) a loop cap or Tier 2 blocker, or (d) `phase_complete`, `track_complete` or `scope_empty` (stop without a release claim). Only unfiltered dispatch can propose a release. Capture a concise `project-memory` checkpoint before stopping.
 
 ## Output
 

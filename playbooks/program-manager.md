@@ -20,3 +20,5 @@ Start the skill that matches the next artifact. Do not ask the model for a secon
 4. `draft-steerco` only from status + RAID + change files. No new facts.
 
 Workflow: `weekly-program`.
+
+[Check skill availability by preset](README.md#find-the-smallest-preset) before following this card.

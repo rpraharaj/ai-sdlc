@@ -4,13 +4,18 @@
 Usage (from product repository root):
   python3 .agents/skills/project-memory/scripts/work_graph.py validate [--strict-okf] [--json]
   python3 .agents/skills/project-memory/scripts/work_graph.py analyze [--compact]
+  python3 .agents/skills/project-memory/scripts/work_graph.py artifacts [--release] [--strict] [--compact]
   python3 .agents/skills/project-memory/scripts/work_graph.py next [--track TRACK] [--claim --owner ID] [--json]
-  python3 .agents/skills/project-memory/scripts/work_graph.py release <TASK-ID> [--owner ID]
+  python3 .agents/skills/project-memory/scripts/work_graph.py release <TASK-ID> --owner ID
   python3 .agents/skills/project-memory/scripts/work_graph.py mark <TASK-ID> --status STATUS [--evidence TEXT ...]
+  python3 .agents/skills/project-memory/scripts/work_graph.py preflight [TASK-ID] [--compact]
+  python3 .agents/skills/project-memory/scripts/work_graph.py reconcile TASK-ID [--compact]
+  python3 .agents/skills/project-memory/scripts/work_graph.py trace TASK-ID [--plan] [--compact]
   python3 .agents/skills/project-memory/scripts/work_graph.py context-for <PATH...> [--compact]
   python3 .agents/skills/project-memory/scripts/work_graph.py packet <TASK-ID> [--budget N] [--format markdown|json]
   python3 .agents/skills/project-memory/scripts/work_graph.py status [--format text|json] [--brief] [--compact]
-  python3 .agents/skills/project-memory/scripts/work_graph.py dispatch [--phase P] [--track T] [--max-parallel N] [--format text|json] [--compact]
+  python3 .agents/skills/project-memory/scripts/work_graph.py dispatch [--delegate] [--phase P] [--track T] [--max-parallel N] [--format text|json] [--compact]
+  python3 .agents/skills/project-memory/scripts/work_graph.py evidence [--expect DIGEST] [--compact]
   python3 .agents/skills/project-memory/scripts/work_graph.py search <QUERY...> [--types T,...] [--budget N] [--json] [--compact]
   python3 .agents/skills/project-memory/scripts/work_graph.py coverage [--json]
   python3 .agents/skills/project-memory/scripts/work_graph.py impact <ID> [--json]
@@ -21,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import json
 import math
 import os
@@ -36,6 +42,13 @@ from urllib.parse import unquote, urlsplit
 if sys.version_info < (3, 9):
     sys.exit("work_graph.py needs Python 3.9 or newer (on Windows, run it with `py -3`).")
 
+
+sys.dont_write_bytecode = True
+import delivery
+import task_context
+import memory
+import shlex
+import artifacts
 
 VALID_TYPES = {
     "vision", "prd", "requirements", "feature-spec", "architecture", "design",
@@ -163,11 +176,11 @@ def load_pinned_session_context(root: Path) -> list[str]:
                 pinned.append(cand)
     out: list[str] = []
     for rel in pinned:
-        norm = rel.replace("\\", "/").lstrip("./")
-        if not norm or ".." in PurePosixPath(norm).parts or norm.startswith("/"):
+        norm = rel.replace("\\", "/").removeprefix("./")
+        if not norm or ".." in PurePosixPath(norm).parts or norm.startswith("/") or memory.secret_path(norm):
             continue
         full = (root / norm).resolve()
-        if full.is_relative_to(root.resolve()) and full.is_file() and not full.is_symlink():
+        if full == root.resolve() / norm and full.is_file():
             if norm not in out:
                 out.append(norm)
         if len(out) >= 10:
@@ -241,13 +254,15 @@ def delivery_tier(root: Path) -> str | None:
     return match.group(1).upper() if match else None
 
 
-def checklist_gaps(body: str) -> list[dict] | None:
+def checklist_gaps(body: str, require_core: bool = False) -> list[dict] | None:
     """Rows of a tiered coverage checklist that name no scenario and give no reason; None when the doc has no checklist."""
     lines = strip_code_and_comments(body).splitlines()
     start = next((i for i, line in enumerate(lines) if CHECKLIST_HEADING_RE.match(line)), None)
     if start is None:
         return None
     gaps: list[dict] = []
+    declared = set(SC_ID_RE.findall(body)) | set(TC_TABLE_ID_RE.findall(body)) | set(TC_TAG_ID_RE.findall(body))
+    seen = set()
     for line in lines[start + 1:]:
         if re.match(r"^ {0,3}#{1,4}\s", line):
             break
@@ -258,11 +273,20 @@ def checklist_gaps(body: str) -> list[dict] | None:
         code = re.search(r"`([^`]+)`", category)
         label = (code.group(1) if code else category.split()[0] if category else "?").split("/")[0]
         reason = re.sub(r"<[^>]*>", "", reason).strip()
-        if SC_TOKEN_RE.search(scenarios):
+        if tier == "Core":
+            seen.add(label)
+        refs = set(re.findall(r"\b(?:SC|TC)-[\w-]+", scenarios))
+        if refs and refs <= declared:
+            continue
+        if refs:
+            gaps.append({"tier": tier, "category": label, "unknown": sorted(refs - declared)})
             continue
         if reason and (tier == "Extended" or reason.lower().strip(" .") not in {"n/a", "na", "-", "none"}):
             continue
         gaps.append({"tier": tier, "category": label})
+    if require_core:
+        gaps.extend({"tier": "Core", "category": cat} for cat in
+                    ("POS", "NEG", "EDGE", "PERM", "DATA", "COMPAT") if cat not in seen)
     return gaps
 
 
@@ -381,24 +405,6 @@ def task_target(ref: str) -> str:
     return ref[5:] if isinstance(ref, str) and ref.startswith("task:") else ref
 
 
-def load_memory_records(root: Path) -> list[dict]:
-    """Read project-memory records leniently (structure only) so an older or newer helper's records still load."""
-    store = root / ".agents/knowledge/records"
-    records: list[dict] = []
-    if not store.is_dir():
-        return records
-    for path in sorted(store.glob("*.json")):
-        if path.is_symlink() or not path.is_file():
-            continue
-        try:
-            rec = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(rec, dict) and isinstance(rec.get("data"), dict):
-                records.append(rec)
-        except (OSError, json.JSONDecodeError):
-            continue
-    return records
-
-
 def load_memory_blockers(
     root: Path, records: list[dict] | None = None,
 ) -> tuple[dict[str, list[str]], dict[str, list[str]], dict[str, list[str]]]:
@@ -407,7 +413,7 @@ def load_memory_blockers(
     Targets are task IDs (a `task:` prefix is stripped so `task:TASK-1` gates `TASK-1`) or other work references.
     """
     if records is None:
-        records = load_memory_records(root)
+        records = memory.read_records(root)
     blocked_by: dict[str, list[str]] = defaultdict(list)
     severe_bugs: dict[str, list[str]] = defaultdict(list)
     unlabelled: dict[str, list[str]] = defaultdict(list)
@@ -422,16 +428,13 @@ def load_memory_blockers(
                 resolved_ids.add(target)
                 if verified_fix or data.get("resolution") in SEVERE_CLOSURE_RESOLUTIONS:
                     labelled_ids.add(target)
-        if kind == "decision" and data.get("status") == "accepted":
-            for sup in data.get("supersedes", []) or []:
-                resolved_ids.add(sup)
     for rec in records:
         rid = rec.get("id", "")
         data = rec["data"]
         if data.get("kind") != "issue":
             continue
         # Risks and doc gaps carry a severity for triage only; they gate tasks through explicit `blocks`.
-        severe = data.get("severity") in {"S1", "S2"} and data.get("category") not in {"risk", "doc_gap"}
+        severe = memory.is_severe(data)
         targets = (
             {task_target(data.get("work", "")), task_target(data.get("task", ""))}
             | {task_target(b) for b in data.get("blocks", []) or []}
@@ -742,9 +745,9 @@ def tier_checks(root: Path, docs: dict, tasks: dict, tier: str | None, warnings:
     for rel, d in sorted(docs.items()):
         if d["meta"].get("type") not in spec_types | {"task"}:
             continue
-        gaps = checklist_gaps(d["body"])
+        gaps = checklist_gaps(d["body"], tier in {"M", "L"})
         if gaps is None:
-            if tier == "L" and rel in specs:
+            if tier in {"M", "L"} and rel in specs:
                 gaps = [{"tier": "Core", "category": "checklist missing"}]
             else:
                 continue
@@ -764,6 +767,21 @@ def tier_checks(root: Path, docs: dict, tasks: dict, tier: str | None, warnings:
             if covering.get(rel) and not any(t["kind"] in {"qa", "gate"} for t in covering[rel]):
                 warnings.append(f"{rel}: feature has no QA or gate task covering its requirements (Tier L)")
     return prd_acceptance, category_gaps
+
+
+def generated_only(root, path, revision):
+    """A refreshed projection alone does not invalidate a downstream document."""
+    if not path.endswith(".md") or not (root / path).is_file():
+        return False
+    try:
+        current = (root / path).read_text(encoding="utf-8")
+        if COVERAGE_DOC_START not in current and INDEX_DOC_START not in current:
+            return False
+        previous = subprocess.check_output(["git", "show", f"{revision}:{path}"], cwd=root,
+                                           stderr=subprocess.DEVNULL, timeout=5).decode("utf-8")
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return False
+    return delivery.authored(previous) == delivery.authored(current)
 
 
 def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | None = None, strict: bool = False) -> dict:
@@ -883,7 +901,8 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
             if not resolved_src.is_relative_to(root.resolve()) or not resolved_src.exists():
                 errors.append(f"{rel}: missing source path {src_path}")
                 continue
-            if src_path in dirty_paths and rel not in dirty_paths:
+            if (src_path in dirty_paths and (rel not in dirty_paths or generated_only(root, rel, "HEAD"))
+                    and not generated_only(root, src_path, "HEAD")):
                 stale_sources.append({
                     "doc": rel,
                     "source": src_path,
@@ -895,7 +914,8 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                 )
             elif src_rev and GIT_SHA_RE.fullmatch(src_rev):
                 latest_sha = git_file_head(root, src_path, git_sha_cache)
-                if latest_sha and not (latest_sha.startswith(src_rev) or src_rev.startswith(latest_sha)):
+                if (latest_sha and not (latest_sha.startswith(src_rev) or src_rev.startswith(latest_sha))
+                        and not generated_only(root, src_path, src_rev)):
                     doc_head = git_file_head(root, rel, git_sha_cache) if doc_type in {"wiki", "qa"} else None
                     if doc_head and git_is_ancestor(root, latest_sha, doc_head, ancestor_cache):
                         continue
@@ -908,10 +928,12 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                     warnings.append(
                         f"{rel}: source {src_path} changed since recorded revision {src_rev} (now {latest_sha[:12]})"
                     )
-            elif not src_rev and doc_type in {"wiki", "qa"} and src_path not in dirty_paths and rel not in dirty_paths:
+            elif not src_rev and (doc_type in {"wiki", "qa"} or (tier in {"M", "L"} and
+                                  doc_type in delivery.UPSTREAM)) and src_path not in dirty_paths and rel not in dirty_paths:
                 latest_sha = git_file_head(root, src_path, git_sha_cache)
                 doc_head = git_file_head(root, rel, git_sha_cache)
-                if latest_sha and doc_head and not git_is_ancestor(root, latest_sha, doc_head, ancestor_cache):
+                if (latest_sha and doc_head and not git_is_ancestor(root, latest_sha, doc_head, ancestor_cache)
+                        and not generated_only(root, src_path, doc_head)):
                     stale_sources.append({
                         "doc": rel,
                         "source": src_path,
@@ -1072,6 +1094,8 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
     doc_strict: dict[str, bool] = {}
     for rel, doc in sorted(docs.items()):
         meta = doc["meta"]
+        if meta.get("status") in {"archived", "deprecated"}:
+            continue
         dtype = meta.get("type")
         doc_strict[rel] = bool(meta.get("x-sdlc-strict") is True)
         dstatus = str(meta.get("status") or "draft")
@@ -1112,39 +1136,63 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
     open_decisions: dict[str, dict] = {}
     resolved_decisions: set[str] = set()
     spec_resolved_decisions: dict[str, str] = {}
+    decision_scopes = defaultdict(set)
+    stale_paths = {row["doc"] for row in stale_sources} | {row["path"] for row in stale_docs}
     for rel, doc in sorted(docs.items()):
+        if rel in stale_paths or doc["meta"].get("status") in task_context.INACTIVE:
+            continue
+        status_col = None
         for line in strip_code_and_comments(doc["body"]).splitlines():
+            if not line.lstrip().startswith("|"):
+                status_col = None
+                continue
+            cells = [c.strip().strip("*`").lower() for c in line.split("|")]
             dm = DECISION_ID_TABLE_RE.match(line)
             if not dm:
+                if "status" in cells:
+                    status_col = cells.index("status")
                 continue
             did = dm.group(1)
-            cells = [c.strip().strip("*`").lower() for c in line.split("|")]
-            if any(c in RESOLVED_DECISION_CELLS for c in cells):
+            if status_col is not None and status_col < len(cells) and cells[status_col] in RESOLVED_DECISION_CELLS:
                 resolved_decisions.add(did)
                 spec_resolved_decisions[did] = rel
+                if doc["meta"].get("x-sdlc-work"):
+                    decision_scopes[did].add(doc["meta"]["x-sdlc-work"])
                 open_decisions.pop(did, None)
             elif did not in resolved_decisions:
                 open_decisions[did] = {"id": did, "source": rel, "status": "open"}
-    mem_recs = load_memory_records(root)
+    try:
+        mem_recs, corrupt = memory.scan_records(root)
+        mem_recs, other_branch = memory.current_records(root, mem_recs)
+        if other_branch:
+            warnings.append(f"{len(other_branch)} unmerged memory records excluded from this checkout")
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        mem_recs, corrupt = [], [{"file": "records", "error": str(exc)}]
+    memory_errors = [f"Project memory {c['file']}: {c['error']}. Run memory.py check and restore or migrate the record."
+                     for c in corrupt]
+    errors.extend(memory_errors)
+    superseded, _, answered_ids, _ = memory.resolution_sets(mem_recs)
+    closed = memory.closed_decision_ids(mem_recs)
+    conflicts = memory.decision_conflicts(mem_recs, superseded)
+    stale_decisions = set()
+    open_scopes = {did: docs[row["source"]]["meta"].get("x-sdlc-work") for did, row in open_decisions.items()}
     decision_drift: list[dict] = []
     decision_memory_drift: list[dict] = []
     if mem_recs:
-        answered_ids = set()
         # Decisions whose topic is a `D-*` ID: the newest accepted record resolves it; a newer proposal reopens it.
         topic_latest: dict[str, dict] = {}
         topic_accepted: set[str] = set()
         for rec in mem_recs:
             rdata = rec["data"]
-            if rdata.get("kind") in {"answer", "review", "decision"}:
-                for target in (rdata.get("resolves") or []):
-                    answered_ids.add(target)
-            if rdata.get("kind") != "decision":
+            if rdata["kind"] != "decision" or memory.decision_state(rec, superseded, closed):
                 continue
-            status = rdata.get("status")
+            status = rdata["status"]
             if status == "accepted":
-                for did in DECISION_TOKEN_RE.findall(str(rdata.get("summary", ""))):
-                    if did not in open_decisions:
-                        resolved_decisions.add(did)
+                if memory.source_status(root, rec) in {"changed", "missing"}:
+                    stale_decisions.add(rdata["topic"])
+                if rdata["topic"] not in spec_resolved_decisions:
+                    decision_scopes[rdata["topic"]].add("task:" + task_target(rdata["task"])
+                                                       if rdata.get("task") else rdata["work"])
             topic = str(rdata.get("topic", ""))
             if status in {"proposed", "accepted"} and DECISION_TOKEN_RE.fullmatch(topic):
                 rank = (str(rec.get("at", "")), 1 if status == "accepted" else 0)
@@ -1160,13 +1208,12 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                 continue
             dids = DECISION_TOKEN_RE.findall(str(rdata.get("summary", "")))
             for did in dids:
-                if rid in answered_ids:
-                    if did not in open_decisions:
-                        resolved_decisions.add(did)
-                elif did not in resolved_decisions:
+                if rid not in answered_ids and did not in resolved_decisions:
                     open_decisions.setdefault(did, {"id": did, "source": f"memory:{rid}", "status": "open"})
         for did, latest in sorted(topic_latest.items()):
             if latest["status"] == "accepted":
+                if open_scopes.get(did) and open_scopes[did] not in decision_scopes[did]:
+                    continue
                 table = open_decisions.get(did)
                 if table and not table["source"].startswith("memory:"):
                     decision_drift.append({"id": did, "source": table["source"], "record": latest["id"]})
@@ -1179,6 +1226,11 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                 open_decisions.setdefault(did, {"id": did, "source": f"memory:{latest['id']}", "status": "open"})
             elif did in spec_resolved_decisions:
                 decision_memory_drift.append({"id": did, "source": spec_resolved_decisions[did], "record": latest["id"]})
+                resolved_decisions.discard(did)
+                open_decisions[did] = {"id": did, "source": f"memory:{latest['id']}", "status": "reopened"}
+    for did in sorted(set(conflicts) | stale_decisions):
+        resolved_decisions.discard(did)
+        open_decisions[did] = {"id": did, "source": "memory", "status": "conflict" if did in conflicts else "stale"}
     for drift in decision_drift:
         msg = (f"{drift['source']}: decision {drift['id']} is accepted in project memory ({drift['record']}) but still "
                f"open in this spec table; mark the row accepted")
@@ -1206,6 +1258,7 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
 
     # Validate task DAG edges, cycles, QA-required gates, and project-memory blockers
     blocked_by, severe_bugs, unlabelled_closures = load_memory_blockers(root, mem_recs)
+    pending_qa = set()
     qa_gate_for: dict[str, list[str]] = defaultdict(list)
     for tid, t in sorted(tasks.items()):
         if t["kind"] in {"qa", "gate"} and t["status"] == "done":
@@ -1222,8 +1275,9 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                 msg = f"{t['path']}: task {tid} depends_on withdrawn task {dep}"
                 (errors if t_strict else warnings).append(msg)
         if t["status"] == "done":
-            if blocked_by.get(tid):
-                errors.append(f"{t['path']}: task {tid} cannot be 'done' while open blockers exist: {blocked_by[tid]}")
+            blocking = sorted(set(blocked_by.get(tid, []) + blocked_by.get(t["work"], [])))
+            if blocking:
+                errors.append(f"{t['path']}: task {tid} cannot be 'done' while open blockers exist: {blocking}")
             if severe_bugs.get(tid) or (t["work"] and severe_bugs.get(t["work"])):
                 bugs = sorted(set(severe_bugs.get(tid, [])) | set(severe_bugs.get(t["work"], [])))
                 errors.append(f"{t['path']}: task {tid} cannot be 'done' while open S1/S2 bugs exist: {bugs}")
@@ -1240,6 +1294,8 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                 if not has_qa:
                     msg = f"{t['path']}: task {tid} has x-sdlc-qa-required: true and is 'done' without a completed QA/gate task"
                     (errors if t_strict else warnings).append(msg)
+                    if t_strict:
+                        pending_qa.add(tid)
 
     # Cycle detection (Kahn's algorithm)
     indeg = {tid: 0 for tid in tasks}
@@ -1298,12 +1354,22 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
             f"{len(legacy_docs) - LEGACY_DOC_WARNING_LIMIT} more (`validate --strict-okf` lists every one)"
         )
 
-    return {
+    for doc in docs.values():
+        doc["authored"] = delivery.authored(doc["body"])
+    bundle = {
         "docs": docs,
         "tasks": tasks,
         "task_sections": task_sections,
         "by_sdlc_id": by_sdlc_id,
         "blocked_by": dict(blocked_by),
+        "memory_records": mem_recs,
+        "memory_errors": memory_errors,
+        "decision_conflicts": conflicts,
+        "decision_scopes": decision_scopes,
+        "decision_homes": spec_resolved_decisions,
+        "stale_decisions": sorted(stale_decisions),
+        "severe_ids": sorted({rid for ids in severe_bugs.values() for rid in ids}),
+        "task_sources": {},
         "open_decisions": open_decisions,
         "resolved_decisions": sorted(resolved_decisions),
         "known_threats": known_threats,
@@ -1320,6 +1386,82 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
         "errors": sorted(errors),
         "warnings": sorted(warnings),
     }
+    # A QA dependency becomes actionable once implementation finishes. It can clear
+    # pending QA findings, but cannot bypass unrelated validation failures.
+    bundle["qa_repairs"] = set()
+    if pending_qa and len(pending_qa) == len(errors):
+        pending_work = {tasks[tid]["work"] for tid in pending_qa if tasks[tid]["work"]}
+        bundle["qa_repairs"] = {tid for tid, task in tasks.items()
+                                if task["kind"] in {"qa", "gate"} and
+                                (pending_qa.intersection(task["depends_on"]) or task["work"] in pending_work)}
+    bundle["trace_homes"] = active_id_homes
+    bundle["must_homes"] = defaultdict(set)
+    for path, doc in docs.items():
+        kind = doc["meta"].get("type")
+        if kind in {"requirements", "feature-spec"}:
+            for entry in parse_requirement_entries(doc["body"], doc["meta"].get("status", "draft"), kind):
+                if entry["status"] == "active" and entry["must"] and not entry["deferred"]:
+                    bundle["must_homes"][entry["id"]].add(path)
+    for path, doc in docs.items():
+        meta = doc["meta"]
+        if "x-sdlc-assumptions" not in meta or meta.get("status") in {"archived", "withdrawn", "deprecated"}:
+            continue
+        pending = meta["x-sdlc-assumptions"]
+        if not isinstance(pending, list) or any(not isinstance(x, str) or not re.fullmatch(r"D-[A-Za-z0-9_-]+", x) for x in pending):
+            bundle["errors"].append(f"{path}: x-sdlc-assumptions must list D-* decision IDs")
+            continue
+        if pending and (not isinstance(meta.get("x-sdlc-work"), str) or meta.get("x-sdlc-work") in ("", "*")):
+            bundle["errors"].append(f"{path}: scope assumptions with x-sdlc-work")
+            continue
+        for task in tasks.values():
+            if task["work"] == meta.get("x-sdlc-work"):
+                task["blocked_by_decisions"] = sorted(set(task["blocked_by_decisions"]).union(pending))
+    bundle["artifact_plan"] = artifacts.plan(root, bundle)
+    bundle["pending_handoffs"] = {}
+    if bundle["artifact_plan"]["managed"]:
+        try:
+            bundle["pending_handoffs"] = changed_targets(root, {
+                tid: t for tid, t in tasks.items() if t["status"] == "ready" and t["kind"] == "dev"})
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            bundle["errors"].append(f"Cannot check pending handoffs: {exc}")
+    bundle["approval_gaps"] = delivery.approval_gaps(
+        docs, tasks, {s["doc"] for s in stale_sources} | {d["path"] for d in stale_docs}, active_id_homes, bundle["task_sources"])
+    inactive = task_context.excluded(bundle)
+    for tid, task in tasks.items():
+        unavailable = []
+        for ref in task["read_first"]:
+            if not isinstance(ref, str):
+                unavailable.append("invalid read-first reference")
+                continue
+            if ref.startswith(("https://", "http://")):
+                continue
+            name = ref.split("#", 1)[0].removeprefix("./")
+            path = root / name
+            if (name in inactive or memory.secret_path(name) or not path.resolve().is_relative_to(root.resolve())
+                    or not path.is_file()):
+                unavailable.append(ref)
+        if unavailable:
+            bundle["approval_gaps"].setdefault(tid, []).extend(unavailable)
+    bundle["proof_targets"] = {}
+    if bundle["artifact_plan"]["managed"]:
+        for tid, task in tasks.items():
+            targets = set()
+            for ref in task["covers"]:
+                key = ref.rsplit("#", 1)[-1].rsplit(".", 1)[-1]
+                if key.startswith(("R-", "SC-", "TC-")):
+                    for path in active_id_homes.get(key, []):
+                        targets.add(f"req:{path}#{key}")
+            if bundle["tier"] in {"M", "L"}:
+                targets.add("journey:primary")
+            if any(row["role"] == "ui-spec" and row["state"] != "not applicable" and tid in row["tasks"]
+                   for row in bundle["artifact_plan"]["rows"]):
+                targets.add("journey:ui")
+            bundle["proof_targets"][tid] = sorted(targets)
+    bundle["artifact_blocks"] = {}
+    for row in artifacts.blockers(bundle["artifact_plan"]):
+        for tid in row["tasks"]:
+            bundle["artifact_blocks"].setdefault(tid, []).append(row["role"])
+    return bundle
 
 
 def _glob_to_regex(pattern: str) -> re.Pattern[str]:
@@ -1364,6 +1506,55 @@ def _now_utc() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc)
 
 
+def preflight(root, claims, task=None):
+    """Exercise actual write primitives without modifying a record, claim or task."""
+    failures = {}
+    for operation in ("claims", "records", "task") if task else ("claims", "records"):
+        try:
+            if operation == "claims":
+                with delivery.claims_lock(claims):
+                    with tempfile.NamedTemporaryFile(dir=claims.parent):
+                        pass
+            elif operation == "records":
+                store = memory.store_path(root)
+                store.mkdir(parents=True, exist_ok=True)
+                with tempfile.TemporaryDirectory(dir=store) as probe:
+                    src = Path(probe) / "probe"
+                    src.write_bytes(b"")
+                    os.link(src, src.with_suffix(".link"))
+            else:
+                path = root / task["path"]
+                if path.is_symlink() or not path.resolve().is_relative_to(root) or not path.is_file():
+                    raise ValueError("Invalid task path")
+                with tempfile.TemporaryDirectory(dir=path.parent) as probe:
+                    src = Path(probe) / "probe"
+                    src.write_bytes(b"")
+                    os.replace(src, src.with_suffix(".moved"))
+        except (OSError, ValueError) as exc:
+            failures[operation] = str(exc)
+    guidance = "Check dispatch and reserve eligible work before editing."
+    if failures:
+        guidance = ("Protected writes unavailable. Stop before tracked implementation unless a coordinator "
+                    "reserves and starts the task and owns protected writes. Untracked planning and mockup drafts "
+                    "may proceed in writable folders without protected writes. Never bypass access controls.")
+    return {"writable": not failures, "failures": failures, "next": guidance}
+
+
+def changed_targets(root, tasks):
+    """Detect existing edits before offering a managed task to a new worker."""
+    if not tasks or not (root / ".git").exists():
+        return {}
+    status = memory.names(memory.git(root, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"))
+    paths = [row[3:] for row in status if not memory.memory_path(row[3:])]
+    result = {}
+    for tid, task in tasks.items():
+        matches = {path for path in paths for pattern in task["files_to_touch"]
+                   if path != task["path"] and _glob_match(path, pattern.removeprefix("./"))}
+        if matches:
+            result[tid] = sorted(matches)
+    return result
+
+
 def claims_path(root: Path) -> Path:
     """Resolve local claims file: shared Git common dir (visible across worktrees) or .agents/cache/ fallback."""
     try:
@@ -1393,23 +1584,23 @@ def load_claims(root: Path, now: datetime.datetime | None = None) -> dict[str, d
         return {}
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("unreadable claims file") from exc
     claims_in = raw.get("claims") if isinstance(raw, dict) else None
     if not isinstance(claims_in, dict):
-        return {}
+        raise ValueError("invalid claims file")
     active: dict[str, dict] = {}
     for tid, entry in claims_in.items():
-        if not isinstance(entry, dict):
-            continue
+        if not isinstance(entry, dict) or not entry.get("owner") or not isinstance(entry.get("expires_at"), str):
+            raise ValueError("invalid claim entry")
         exp = entry.get("expires_at")
         if isinstance(exp, str):
             try:
                 exp_dt = datetime.datetime.fromisoformat(exp.replace("Z", "+00:00"))
                 if exp_dt <= now:
                     continue
-            except ValueError:
-                continue
+            except (ValueError, TypeError) as exc:
+                raise ValueError("invalid claim expiry") from exc
         active[tid] = entry
     return active
 
@@ -1558,6 +1749,28 @@ def _check_evidence_commit_shas(root: Path, evidence: list[str]) -> list[str]:
     return missing
 
 
+def task_trace(root, bundle, task, plan=False):
+    tid = task["id"]
+    declared = {ref.rsplit("#", 1)[-1].rsplit(".", 1)[-1] for ref in task["covers"]}
+    body = bundle["task_sections"].get(tid, {}).get("body", bundle["docs"][task["path"]]["body"])
+    homes = bundle["trace_homes"]
+    required = artifacts.linked_traces(body, declared, bundle["docs"], homes, task["work"])
+    gaps = {"missing task link " + key for key in required - declared}
+    for key in declared:
+        if key.startswith(("R-", "SC-", "TC-")) and key not in homes:
+            gaps.add("unknown trace " + key)
+    if not plan:
+        coverage = compute_coverage(bundle, root)
+        for row in coverage["items"]:
+            if row.get("deferred"):
+                continue
+            if tid in row["covered_by"] and not row["tested_in"]:
+                gaps.add("missing test link " + row["id"])
+            if not row["covered_by"] and set(row["tested_in"]).intersection(task["files_to_touch"]):
+                gaps.add("missing task link " + row["id"])
+    return {"task": tid, "declared": sorted(declared), "gaps": sorted(gaps)}
+
+
 def mark_task(root: Path, bundle: dict, task_id: str, status: str, evidence: list[str], strict: bool = False) -> dict:
     """Set a task's status (and append evidence) in its file, then re-read the file to prove the write landed."""
     if status not in VALID_TASK_STATUS:
@@ -1571,6 +1784,17 @@ def mark_task(root: Path, bundle: dict, task_id: str, status: str, evidence: lis
         raise ValueError(f"task not found: {task_id} (run `work_graph.py validate` to see which tasks are tracked)")
     if status == "done" and not (task["evidence"] or evidence):
         raise ValueError(f"task {task_id} cannot be marked done without evidence; pass --evidence \"<commit SHA + check output>\"")
+    if status == "ready" and bundle["artifact_plan"]["managed"]:
+        planned = {**bundle, "tasks": {**bundle["tasks"], task_id: {**task, "status": status}}}
+        missing = artifacts.blockers(artifacts.plan(root, planned), ids={task_id})
+        if missing:
+            raise ValueError("Resolve artifact prerequisites: " + missing[0]["reason"])
+    delivery.check_transition(task, status, bundle)
+    if (status == "in_review" and bundle["artifact_plan"]["managed"] and task["kind"] == "dev"
+            and bundle["tier"] in {"M", "L"}):
+        gaps = task_trace(root, bundle, task)["gaps"]
+        if gaps:
+            raise ValueError("Resolve task trace before review: " + ", ".join(gaps))
     doc_meta = (bundle.get("docs", {}).get(task["path"]) or {}).get("meta") or {}
     effective_strict = strict or bool(doc_meta.get("x-sdlc-strict") is True)
     missing_shas = _check_evidence_commit_shas(root, evidence)
@@ -1607,6 +1831,13 @@ def mark_task(root: Path, bundle: dict, task_id: str, status: str, evidence: lis
         "verified_write": True,
         "task_errors": task_errors,
     }
+    if status == "in_review":
+        res_mark["handoff"] = {
+            "next": "Rerun memory.py test on this updated task snapshot before handing off. "
+                    "Use the actual repository command and only map targets it exercises.",
+            "work": task["work"], "task": task_id,
+            "proof_targets": after["proof_targets"].get(task_id, []),
+        }
     if mark_warnings:
         res_mark["warnings"] = mark_warnings
     return res_mark
@@ -1614,7 +1845,6 @@ def mark_task(root: Path, bundle: dict, task_id: str, status: str, evidence: lis
 def compute_next(bundle: dict, track: str | None = None, claims: dict[str, dict] | None = None,
                  owner: str | None = None) -> dict:
     tasks = bundle["tasks"]
-    blocked_by = bundle["blocked_by"]
     claims = claims or {}
     in_flight_by_track: dict[str, list[str]] = defaultdict(list)
     in_flight_files: dict[str, set[str]] = {}
@@ -1627,8 +1857,13 @@ def compute_next(bundle: dict, track: str | None = None, claims: dict[str, dict]
             for dep in t["depends_on"]:
                 unblocks_count[dep] += 1
 
-    open_decisions = bundle.get("open_decisions") or {}
-    resolved_decisions = set(bundle.get("resolved_decisions") or [])
+    for tid, claim in claims.items():
+        task = tasks.get(tid, {})
+        reserved = claim.get("files", task.get("files_to_touch", []))
+        in_flight_files.setdefault(tid, set()).update(reserved)
+        reserved_track = claim.get("track", task.get("track"))
+        if reserved_track and tid not in in_flight_by_track[reserved_track]:
+            in_flight_by_track[reserved_track].append(tid)
     blocked_by_open_decisions: list[dict] = []
     candidates = []
     for tid, t in sorted(tasks.items()):
@@ -1636,22 +1871,19 @@ def compute_next(bundle: dict, track: str | None = None, claims: dict[str, dict]
             continue
         if track and t["track"] != track:
             continue
-        if blocked_by.get(tid):
+        if delivery.unresolved(t, bundle):
+            unresolved_d = delivery.pending_decisions(t, bundle)
+            if unresolved_d:
+                blocked_by_open_decisions.append({"task": tid, "decisions": unresolved_d})
             continue
-        unresolved_d = [
-            d for d in (t.get("blocked_by_decisions") or [])
-            if d in open_decisions or d not in resolved_decisions
-        ]
-        if unresolved_d:
-            blocked_by_open_decisions.append({"task": tid, "decisions": unresolved_d})
-            continue
-        if any(tasks.get(dep, {}).get("status") != "done" for dep in t["depends_on"]):
+        if tid in bundle.get("pending_handoffs", {}):
             continue
         t_files = set(t["files_to_touch"])
         overlaps = sorted(
-            other for other, files in in_flight_files.items() if t_files and (t_files & files)
+            other for other, files in in_flight_files.items()
+            if other != tid and (bool(t_files & files) or (other in claims and (not files or not t_files)))
         )
-        track_busy = bool(in_flight_by_track.get(t["track"]))
+        track_busy = any(other != tid for other in in_flight_by_track.get(t["track"], []))
         files_count = len(t_files)
         claim = claims.get(tid)
         claimed_by = claim.get("owner") if isinstance(claim, dict) else None
@@ -1679,6 +1911,12 @@ def compute_next(bundle: dict, track: str | None = None, claims: dict[str, dict]
     out_next = {
         "in_flight": dict(in_flight_by_track),
         "active_claims": claims,
+        "pending_handoffs": bundle.get("pending_handoffs", {}),
+        "blocked_by_approvals": bundle["approval_gaps"],
+        "blocked_by_artifacts": bundle["artifact_blocks"],
+        "validation_errors": bundle["errors"],
+        "decision_conflicts": bundle["decision_conflicts"],
+        "open_severe_bugs": bundle["severe_ids"],
         "ready": candidates,
         "recommended": [c for c in candidates if c["parallel_safe"]],
     }
@@ -1703,6 +1941,8 @@ def claim_task(root: Path, bundle: dict, owner: str, ttl_minutes: int = 120,
             raise ValueError(f"task {task_id} is not ready or not eligible to claim")
         if matches[0]["claimed_by"] and matches[0]["claimed_by"] != owner:
             raise ValueError(f"task {task_id} is already claimed by {matches[0]['claimed_by']}")
+        if not matches[0]["parallel_safe"]:
+            raise ValueError(f"task {task_id} overlaps a busy track or reserved files")
         target = matches[0]
     else:
         if nxt["recommended"]:
@@ -1714,6 +1954,8 @@ def claim_task(root: Path, bundle: dict, owner: str, ttl_minutes: int = 120,
         "task_id": target["id"],
         "owner": owner.strip(),
         "claimed_at": now.isoformat(),
+        "files": bundle["tasks"][target["id"]]["files_to_touch"],
+        "track": target["track"],
         "expires_at": exp.isoformat(),
     }
     claims[target["id"]] = entry
@@ -1727,7 +1969,7 @@ def release_claim(root: Path, task_id: str, owner: str | None = None) -> dict:
     existing = claims.get(task_id)
     if not existing:
         return {"released": False, "task_id": task_id, "reason": "no active claim"}
-    if owner and existing.get("owner") != owner:
+    if not owner or existing.get("owner") != owner:
         raise ValueError(f"task {task_id} is claimed by {existing.get('owner')}, not {owner}")
     del claims[task_id]
     save_claims(root, claims)
@@ -1781,7 +2023,7 @@ def _scan_test_references_split(
     if not ids or not root.is_dir():
         return {}, {}, set()
     alternation = "|".join(re.escape(i) for i in sorted(set(ids), key=len, reverse=True))
-    id_re = re.compile(r"(?<![A-Za-z0-9_-])(" + alternation + r")(?![A-Za-z0-9_])")
+    id_re = re.compile(r"(?<![A-Za-z0-9_-])(" + alternation + r")(?![A-Za-z0-9_-])")
     scanned = 0
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(
@@ -1813,6 +2055,9 @@ def _scan_test_references_split(
             prev_deferred = False
             for line in content.splitlines():
                 line_deferred = bool(DEFERRED_TAG_RE.search(line))
+                if line.lstrip().startswith(("#", "//", "/*", "* ", "<!--")) and not line_deferred:
+                    prev_deferred = False
+                    continue
                 if id_re.search(line):
                     is_def = line_deferred or prev_deferred
                     for m in id_re.finditer(line):
@@ -1841,7 +2086,7 @@ def parse_junit_files(paths: list[Path], known_ids: list[str]) -> dict:
     """Parse JUnit XML files (with size cap and DOCTYPE/ENTITY rejection) and map outcomes to known IDs."""
     id_statuses: dict[str, set[str]] = defaultdict(set)
     alternation = "|".join(re.escape(i) for i in sorted(set(known_ids), key=len, reverse=True)) if known_ids else ""
-    id_re = re.compile(r"(?<![A-Za-z0-9_-])(" + alternation + r")(?![A-Za-z0-9_])") if alternation else None
+    id_re = re.compile(r"(?<![A-Za-z0-9_-])(" + alternation + r")(?![A-Za-z0-9_-])") if alternation else None
     total_cases = passed = failed = skipped = 0
     file_names: list[str] = []
 
@@ -1932,7 +2177,10 @@ def compute_coverage(bundle: dict, root: Path | None = None, junit_paths: list[P
         deferred_ids.discard(wid)
 
     covered_by: dict[str, list[str]] = defaultdict(list)
+    completed_by: dict[str, list[str]] = defaultdict(list)
     verified_by: dict[str, list[str]] = defaultdict(list)
+    verification = delivery.verification(root, bundle) if root else {}
+    verified_tasks = set(verification.get("verified_tasks", []))
     unknown_task_covers: list[dict[str, str]] = []
     known_declared = set(active_sources) | withdrawn_ids
     for tid, t in sorted(bundle["tasks"].items()):
@@ -1945,7 +2193,10 @@ def compute_coverage(bundle: dict, root: Path | None = None, junit_paths: list[P
             for key in {item, short}:
                 covered_by[key].append(tid)
                 if t["status"] == "done" and t["evidence"]:
-                    verified_by[key].append(tid)
+                    completed_by[key].append(tid)
+                    if tid in verified_tasks and f"req:{active_sources.get(key)}#{key}" in verification.get(
+                            "mapped", {}).get(tid, []):
+                        verified_by[key].append(tid)
 
     all_ids = sorted(active_sources)
     if root is not None:
@@ -1963,6 +2214,7 @@ def compute_coverage(bundle: dict, root: Path | None = None, junit_paths: list[P
             "source": active_sources[item],
             "must": item in must_ids,
             "covered_by": sorted(set(covered_by.get(item, []))),
+            "completed_by": sorted(set(completed_by.get(item, []))),
             "verified_by": sorted(set(verified_by.get(item, []))),
             "tested_in": tested_in.get(item, []),
         }
@@ -2011,6 +2263,7 @@ def compute_coverage(bundle: dict, root: Path | None = None, junit_paths: list[P
     out: dict = {
         "total_items": len(rows),
         "covered": sum(1 for r in rows if r["covered_by"]),
+        "completed": sum(1 for r in rows if r["completed_by"]),
         "verified": sum(1 for r in rows if r["verified_by"]),
         "tested": sum(1 for r in rows if r["tested_in"]),
         "tests_scanned": root is not None,
@@ -2032,6 +2285,10 @@ def compute_coverage(bundle: dict, root: Path | None = None, junit_paths: list[P
         },
         "items": rows,
     }
+    for row in rows:
+        row["evidence_level"] = ("verified" if row["verified_by"] else "implemented" if row["tested_in"]
+                                 else "designed" if row["id"].startswith(("TC-", "SC-"))
+                                 else "traced" if row["covered_by"] else "untraced")
     out["tier"] = bundle.get("tier")
     out["prd_acceptance"] = bundle.get("prd_acceptance") or {}
     out["category_gaps"] = bundle.get("category_gaps") or []
@@ -2140,10 +2397,32 @@ def write_marked_block(root: Path, doc_path: Path, start: str, end: str, content
     _atomic_write(resolved, updated)
     return posix_rel(resolved, root)
 
-def compute_impact(bundle: dict, query: str) -> dict:
+def compute_impact(root: Path, bundle: dict, query: str, hops: int = 3) -> dict:
     tasks = bundle["tasks"]
     docs = bundle["docs"]
 
+    files = {query.removeprefix("file:")}
+    target = next(iter(files))
+    code = {}
+    gaps = []
+    if target not in docs and PurePosixPath(target).suffix and not target.startswith("-"):
+        raw = _run_sibling_helper(root, ".agents/skills/onboard-codebase/scripts/scan_repo.py",
+                                  ["impact", target, "--hops", str(hops), "--compact"])
+        if raw:
+            try:
+                code = json.loads(raw)
+                files.update(item["node"] for item in code["impacted_dependents"])
+            except (ValueError, TypeError, KeyError):
+                code = {}
+        if not code:
+            gaps.append("Code graph unavailable or path outside scanner coverage. Inspect callers manually.")
+        elif code.get("unknown_links") or code.get("truncated"):
+            gaps.append("Scan has unresolved links or reached a file limit. Check dynamic dependencies.")
+    affected_roles = [row for row in bundle["artifact_plan"]["rows"]
+                      if set(row["paths"]) & files or any(
+                          f == row["mockup"]["path"] or f.startswith(row["mockup"]["path"] + "/")
+                          for f in files if row.get("mockup", {}).get("path"))]
+    affected_docs = {path for row in affected_roles for path in row["paths"]}
     # Build transitive doc dependency adjacency via OKF `sources`
     doc_downstream: dict[str, set[str]] = defaultdict(set)
     for rel, d in docs.items():
@@ -2154,9 +2433,9 @@ def compute_impact(bundle: dict, query: str) -> dict:
 
     seed_docs = {
         rel for rel, d in docs.items()
-        if query in {rel, d["meta"].get("x-sdlc-id"), d["meta"].get("x-sdlc-work")}
+        if rel in affected_docs or rel in files or query in {d["meta"].get("x-sdlc-id"), d["meta"].get("x-sdlc-work")}
         or any(
-            (s.get("path") if isinstance(s, dict) else s) == query
+            (s.get("path") if isinstance(s, dict) else s) in files
             for s in (d["meta"].get("sources") or [])
         )
     }
@@ -2194,6 +2473,10 @@ def compute_impact(bundle: dict, query: str) -> dict:
             or t["path"] == query
             or t["path"] in matched_docs
             or t["work"] == query
+            or bool(files.intersection(t["files_to_touch"] + t["updates"]))
+            or query in t["blocked_by_decisions"]
+            or bool(matched_docs.intersection(bundle["task_sources"][tid]))
+            or any(tid in row["tasks"] for row in affected_roles)
             or bool(cover_tokens & matched_req_ids)
         ):
             seeds.add(tid)
@@ -2210,7 +2493,30 @@ def compute_impact(bundle: dict, query: str) -> dict:
             if nxt not in downstream:
                 downstream.add(nxt)
                 q.append(nxt)
+    coverage = compute_coverage(bundle, root)
+    traces = [r for r in coverage["items"] if downstream.intersection(r["covered_by"]) or r["id"] == query]
+    refs = {f"task:{tid}" for tid in downstream} | {"file:" + path for path in files}
+    refs.update(f"req:{r['source']}#{r['id']}" for r in traces)
+    works = {tasks[t]["work"] for t in downstream}
+    superseded = memory.resolution_sets(bundle["memory_records"])[0]
+    related = [rec for rec in bundle["memory_records"] if files.intersection(rec["paths"])
+               or task_target(rec["data"].get("task", "")) in downstream
+               or any(link["from"] in refs or link["to"] in refs for link in rec["data"].get("links", []))]
     return {
+        "code": code,
+        "coverage_gaps": gaps + bundle["memory_errors"],
+        "traces": traces,
+        "tests_to_rerun": sorted({path for r in traces for path in r["tested_in"]} |
+                                 {f for f in files if is_test_file(f)} |
+                                 {f for tid in downstream for f in tasks[tid]["files_to_touch"] if is_test_file(f)}),
+        "review_sources": sorted({path for tid in downstream for path in bundle["task_sources"][tid]} |
+                                 {path for tid in downstream for path in tasks[tid]["updates"]}),
+        "decisions": sorted({d for tid in downstream for d in tasks[tid]["blocked_by_decisions"]} |
+                            {rec["data"]["topic"] for rec in bundle["memory_records"]
+                             if rec["data"]["kind"] == "decision" and rec["data"]["status"] == "accepted"
+                             and rec["id"] not in superseded and rec["data"]["work"] in works}),
+        "evidence_to_recheck": [r["id"] for r in related if r["data"]["kind"] in {"review", "test-run", "release"}],
+        "artifact_roles": sorted({row["role"] for row in affected_roles}),
         "query": query,
         "matched_docs": sorted(matched_docs),
         "downstream_tasks": [tasks[tid] for tid in sorted(downstream)],
@@ -2453,7 +2759,10 @@ def compute_context_for(bundle: dict, query_paths: list[str]) -> dict:
     norms = [p.replace("\\", "/").lstrip("./") for p in query_paths if p.strip()]
     solutions: list[dict] = []
     docs_matched: list[dict] = []
-    for rel, doc in sorted(bundle["docs"].items()):
+    inactive = task_context.excluded(bundle)
+    for rel, doc in sorted(bundle["docs"].items(), key=lambda pair: (pair[1]["meta"].get("status") != "stable", pair[0])):
+        if rel in inactive:
+            continue
         meta = doc["meta"]
         dtype = meta.get("type") or "unknown"
         applies_to = meta.get("x-sdlc-applies-to") or []
@@ -2495,6 +2804,10 @@ def compute_context_for(bundle: dict, query_paths: list[str]) -> dict:
         "query_paths": norms,
         "solutions": solutions,
         "docs": docs_matched,
+        "next_commands": [
+            f"python3 .agents/skills/project-memory/scripts/work_graph.py impact {shlex.quote(q)} --compact"
+            for q in norms if not any(q in item["matched_paths"] for item in solutions + docs_matched)
+        ],
     }
 
 
@@ -2507,7 +2820,7 @@ def _trim_to_tokens(text: str, token_budget: int) -> str:
 
 def _run_sibling_helper(root: Path, rel_script: str, args: list[str], timeout: int = 15) -> str | None:
     script = root / rel_script
-    if not script.is_file() or script.is_symlink():
+    if not script.is_file() or script.is_symlink() or not script.resolve().is_relative_to(root.resolve()):
         return None
     try:
         proc = subprocess.run(
@@ -2517,11 +2830,11 @@ def _run_sibling_helper(root: Path, rel_script: str, args: list[str], timeout: i
         if proc.returncode == 0 and proc.stdout.strip():
             return proc.stdout.strip()
     except (OSError, subprocess.SubprocessError):
-        pass
+        return None
     return None
 
 
-def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int = 2048) -> dict:
+def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int = 2048, owner=None) -> dict:
     """Assemble a self-contained, token-budgeted Fresh-Context Execution Packet for one task."""
     if budget_tokens < 256:
         raise ValueError("--budget must be at least 256 tokens")
@@ -2534,36 +2847,18 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
                 break
     if task is None:
         raise ValueError(f"task not found: {task_id}")
-
+    if task["status"] in {"outline", "draft", "withdrawn", "blocked"}:
+        raise ValueError(f"task {task['id']} is {task['status']}. Inspect its source or use status before execution.")
+    reasons = delivery.unresolved(task, bundle)
+    if reasons:
+        raise ValueError("Resolve " + ", ".join(reasons) + " before issuing a packet")
+    delivery.check_reservation(task, load_claims(root), owner)
     doc = bundle["docs"][task["path"]]
-    meta = doc["meta"]
     section = bundle.get("task_sections", {}).get(task["id"])
     body = (section["body"] if section else doc["body"]).strip()
 
-    # Extract matching requirement/scenario lines from upstream docs
-    cover_tokens = set()
-    for c in task["covers"]:
-        cover_tokens.add(c)
-        cover_tokens.add(c.rsplit(".", 1)[-1].rsplit("#", 1)[-1])
-
-    upstream_excerpts: list[dict] = []
-    for src in (meta.get("sources") or []):
-        spath = src.get("path") if isinstance(src, dict) else (src if isinstance(src, str) else "")
-        if not spath or spath not in bundle["docs"]:
-            continue
-        sdoc = bundle["docs"][spath]
-        matched_lines = []
-        if cover_tokens:
-            for line in sdoc["body"].splitlines():
-                if any(tok and tok in line for tok in cover_tokens):
-                    matched_lines.append(line.strip())
-        upstream_excerpts.append({
-            "path": spath,
-            "title": sdoc["meta"].get("title", spath),
-            "status": sdoc["meta"].get("status", "draft"),
-            "matched_lines": matched_lines[:15],
-        })
-
+    upstream_excerpts, ui = task_context.upstream(bundle, task)
+    inactive = task_context.excluded(bundle)
     # Path-scoped guides, Tier 1 wiki pages, and Tier 2 past solutions
     ctx_for = compute_context_for(bundle, task["files_to_touch"]) if task["files_to_touch"] else {
         "query_paths": [], "solutions": [], "docs": [],
@@ -2573,7 +2868,7 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
         if d["type"] == "wiki" and d["path"] not in wiki_paths:
             wiki_paths.append(d["path"])
     for upd in (task.get("updates") or []):
-        if upd in bundle["docs"] and str(bundle["docs"][upd]["meta"].get("type") or "") == "wiki" and upd not in wiki_paths:
+        if upd not in inactive and upd in bundle["docs"] and str(bundle["docs"][upd]["meta"].get("type") or "") == "wiki" and upd not in wiki_paths:
             wiki_paths.append(upd)
     wiki_excerpts = []
     for wp in wiki_paths[:4]:
@@ -2596,28 +2891,7 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
             "excerpt": _trim_to_tokens(sbody, 150),
         })
 
-    # Optional confirmed lessons from project memory (Tier 2 alongside docs/solutions/)
-    confirmed_lessons: list[dict] = []
-    lessons_raw = _run_sibling_helper(
-        root,
-        ".agents/skills/project-memory/scripts/memory.py",
-        ["lessons", "--min-confirmations", "2", "--compact"],
-    )
-    if lessons_raw:
-        try:
-            ldata = json.loads(lessons_raw)
-            for les in (ldata.get("lessons") or []):
-                if les.get("confirmations", 0) >= 2:
-                    confirmed_lessons.append({
-                        "topic": les.get("topic", ""),
-                        "summary": les.get("summary", ""),
-                        "confirmations": les.get("confirmations", 1),
-                        "promotable": bool(les.get("promotable")),
-                    })
-            confirmed_lessons.sort(key=lambda item: (-item["confirmations"], item["topic"]))
-            confirmed_lessons = confirmed_lessons[:5]
-        except json.JSONDecodeError:
-            confirmed_lessons = []
+    memory_summary, confirmed_lessons = task_context.guidance(root, bundle, task)
 
     # Optional focused repo map from scan_repo.py (if installed)
     repo_map_text = None
@@ -2630,59 +2904,17 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
             ["map", "--focus", *existing_touch[:6], "--budget", str(map_budget), "--root", str(root)],
         )
 
-    # Optional active project-memory context (task-scoped records + active work context)
-    memory_summary = None
-    if task["work"] or task["id"]:
-        mem_raw = _run_sibling_helper(
-            root,
-            ".agents/skills/project-memory/scripts/memory.py",
-            ["context", task["work"] or f"task:{task['id']}", "--active-only", "--compact"],
-        )
-        if mem_raw:
-            try:
-                mem_data = json.loads(mem_raw)
-                memory_summary = {
-                    "open_blockers": dict(list((mem_data.get("open_blockers") or {}).items())[:5]),
-                    "open_severe_bugs": mem_data.get("open_severe_bugs", [])[:5],
-                    "decision_conflicts": mem_data.get("decision_conflicts", {}),
-                    "stale_evidence": mem_data.get("stale_evidence", [])[:5],
-                }
-            except json.JSONDecodeError:
-                memory_summary = None
-        task_log_raw = _run_sibling_helper(
-            root,
-            ".agents/skills/project-memory/scripts/memory.py",
-            ["log", "--task", task["id"], "--limit", "10", "--compact"],
-        )
-        if task_log_raw:
-            try:
-                tlog = json.loads(task_log_raw)
-                entries = tlog.get("entries") or []
-                if entries:
-                    memory_summary = memory_summary or {}
-                    memory_summary["task_records"] = [
-                        {
-                            "handle": e.get("handle") or e.get("id"),
-                            "kind": e.get("kind"),
-                            "state": e.get("state"),
-                            "summary": e.get("summary"),
-                        }
-                        for e in entries[:8]
-                    ]
-            except json.JSONDecodeError:
-                pass
-
-    pinned_context = load_pinned_session_context(root)
+    pinned_context = [p for p in load_pinned_session_context(root) if p not in inactive]
     path_scoped = [d for d in ctx_for["docs"] if d["path"] != task["path"]]
     read_first: list[str] = []
     for item in (
         pinned_context
         + list(task.get("read_first") or [])
-        + [w["path"] for w in wiki_excerpts]
         + [u["path"] for u in upstream_excerpts]
-        + [d["path"] for d in path_scoped]
+        + [w["path"] for w in wiki_excerpts]
+        + [d["path"] for d in path_scoped[:10]]
     ):
-        if item and item not in read_first:
+        if item and item not in inactive and item not in read_first:
             read_first.append(item)
 
     verify_cmds: list[str] = list(task.get("verify") or [])
@@ -2697,20 +2929,8 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
     landmines: list[str] = list(task.get("landmines") or [])
     for sol in solution_excerpts:
         landmines.append(f"{sol['title']} ({sol['path']})")
-    for les in confirmed_lessons:
-        landmines.append(f"Lesson `{les['topic']}` (confirmed: {les['confirmations']} works): {les['summary']}")
-    task_blockers = sorted(set(bundle.get("blocked_by", {}).get(task_id, [])))
-    task_severe = sorted(set(bundle.get("severe_bugs", {}).get(task_id, [])))
-    if task_blockers:
-        landmines.append(f"{len(task_blockers)} open blocker(s) on {task_id} in project memory: {', '.join(task_blockers[:3])}")
-    if task_severe:
-        landmines.append(f"{len(task_severe)} open S1/S2 bug(s) on {task_id} in project memory: {', '.join(task_severe[:3])}")
-    if memory_summary:
-        if memory_summary.get("open_blockers"):
-            landmines.append(f"{len(memory_summary['open_blockers'])} open blocker(s) in project memory")
-        if memory_summary.get("open_severe_bugs"):
-            landmines.append(f"{len(memory_summary['open_severe_bugs'])} open S1/S2 bug(s) in project memory")
-
+    if existing_touch and not repo_map_text:
+        landmines.append("Code map unavailable. Inspect files and callers before editing.")
     return {
         "task": {
             "id": task["id"],
@@ -2730,13 +2950,21 @@ def build_task_packet(root: Path, bundle: dict, task_id: str, budget_tokens: int
             "files_to_touch": task["files_to_touch"],
             "key_links": task["key_links"],
             "updates": task["updates"],
-            "body": _trim_to_tokens(body, max(300, budget_tokens // 2)),
+            "body": body,
         },
         "read_first": read_first,
         "pinned_session_context": pinned_context,
         "verify": verify_cmds,
         "landmines": landmines,
         "upstream_specs": upstream_excerpts,
+        "ui_guidance": ui,
+        "proof_targets": bundle["proof_targets"].get(task["id"], []),
+        "selection_omissions": {k: n for k, n in {
+            "wiki_candidates": len(wiki_paths) - len(wiki_excerpts),
+            "solution_candidates": len(ctx_for["solutions"]) - len(solution_excerpts),
+            "upstream_matches": sum(item["more_matches"] for item in upstream_excerpts),
+            "map_focus_files": max(0, len(existing_touch) - 6),
+        }.items() if n},
         "matching_wiki": wiki_excerpts,
         "path_scoped_docs": path_scoped,
         "matching_solutions": solution_excerpts,
@@ -2788,10 +3016,16 @@ def render_packet_markdown(packet: dict) -> str:
 
     lines.extend(["", "## Task specification", "", t["body"]])
 
+    if packet["ui_guidance"]:
+        lines.extend(["", "## Approved interface references", json.dumps(packet["ui_guidance"], ensure_ascii=False)])
+    if packet["proof_targets"]:
+        lines.append("Verification targets: " + ", ".join(packet["proof_targets"]))
     if packet["upstream_specs"]:
         lines.extend(["", "## Upstream requirements & specs"])
         for u in packet["upstream_specs"]:
             lines.append(f"- `{u['path']}` ({u['status']}): {u['title']}")
+            if u["more_matches"]:
+                lines.append(f"  - {u['more_matches']} more matches in the source.")
             for ml in u["matched_lines"]:
                 lines.append(f"  - {ml}")
 
@@ -2819,14 +3053,11 @@ def render_packet_markdown(packet: dict) -> str:
     if packet["memory"]:
         mem = packet["memory"]
         lines.extend(["", "## Tier 3 — Active project memory"])
-        lines.append(f"- **Open blockers:** {len(mem.get('open_blockers') or [])}")
-        lines.append(f"- **Open severe bugs (S1/S2):** {len(mem.get('open_severe_bugs') or [])}")
-        if mem.get("stale_evidence"):
-            lines.append(f"- **Stale evidence:** {len(mem['stale_evidence'])} item(s)")
-        for rec in (mem.get("task_records") or [])[:5]:
-            lines.append(f"- `{rec['handle']}` [{rec['kind']}/{rec['state']}]: {rec['summary']}")
-
-    return _trim_to_tokens("\n".join(lines), packet["budget_tokens"]) + "\n"
+        for key in ("active_decisions", "open_issues", "checkpoint", "task_records", "stale_evidence", "project_counts"):
+            if mem.get(key):
+                lines.append(f"- {key}: {json.dumps(mem[key], ensure_ascii=False)}")
+    lines.extend(["", "Context usage " + json.dumps(packet["context_usage"])])
+    return "\n".join(lines) + "\n"
 
 
 def compute_status(root: Path, bundle: dict) -> dict:
@@ -2854,29 +3085,11 @@ def compute_status(root: Path, bundle: dict) -> dict:
     active_task_count = len(bundle["tasks"]) - withdrawn_count
     cov = compute_coverage(bundle, root)
 
-    if bundle["errors"]:
-        recommendation = f"Fix {len(bundle['errors'])} OKF validation error(s) (`work_graph.py validate`) before proceeding."
-    elif severe_bug_count or blocker_count:
-        recommendation = f"Resolve {severe_bug_count} open S1/S2 bug(s) and {blocker_count} blocker(s) before shipping."
-    elif not bundle["docs"] and not bundle["tasks"]:
-        recommendation = "Run `setup-context` (greenfield) or `onboard-codebase` (existing repo) to initialize context and docs."
-    elif nxt["recommended"]:
-        top = nxt["recommended"][0]
-        split_note = " (consider splitting — 6+ files)" if top["split_recommended"] else ""
-        recommendation = f"Start top ready task `{top['id']}` ({top['title']}, priority={top['priority']}){split_note} via `work_graph.py packet {top['id']}`."
-    elif in_flight_count:
-        recommendation = f"Finish or review {in_flight_count} in-flight task(s) before starting new work."
-    elif active_task_count and done_count == active_task_count and cov["must_untested"]:
-        recommendation = (
-            f"All tracked tasks are `done`, but {len(cov['must_untested'])} Must requirement(s) have no test that names them "
-            "(`work_graph.py coverage`) — tag tests with their R-/SC- IDs, then run `ready-to-merge`."
-        )
-    elif active_task_count and done_count == active_task_count:
-        recommendation = "All tracked tasks are `done` — run `ready-to-merge` / release verification."
-    else:
-        recommendation = "Shape the next slice (`shape-work` or `write-dev-tasks`) to populate ready tasks."
+    action = compute_dispatch(root, bundle)
+    recommendation = action["summary"]
 
-    pinned_context = load_pinned_session_context(root)
+    inactive = task_context.excluded(bundle)
+    pinned_context = [p for p in load_pinned_session_context(root) if p not in inactive]
     in_flight_tasks = [
         {
             "id": tid,
@@ -2892,7 +3105,7 @@ def compute_status(root: Path, bundle: dict) -> dict:
     ][:5]
     open_decision_ids = sorted((bundle.get("open_decisions") or {}).keys())[:8]
     latest_checkpoint = None
-    mem_recs = load_memory_records(root)
+    mem_recs = bundle["memory_records"]
     checkpoints = [
         r for r in mem_recs
         if (r.get("data") or {}).get("kind") == "checkpoint"
@@ -2907,6 +3120,8 @@ def compute_status(root: Path, bundle: dict) -> dict:
         }
     return {
         "branch": branch or "(non-git)",
+        "memory_errors": bundle["memory_errors"],
+        "decision_conflicts": bundle["decision_conflicts"],
         "dirty_files_count": len(dirty),
         "docs_count": len(bundle["docs"]),
         "tasks_total": len(bundle["tasks"]),
@@ -2931,6 +3146,7 @@ def compute_status(root: Path, bundle: dict) -> dict:
         "active_claims": list(claims.values()),
         "top_ready": nxt["recommended"][:3],
         "recommended_next_action": recommendation,
+        "artifact_plan": bundle["artifact_plan"],
         **(
             {
                 "by_phase": {
@@ -3027,19 +3243,6 @@ CORE_CONTEXT_FILES = (
     "environments.md",
 )
 CONTEXT_PLACEHOLDER_RE = re.compile(r"(?:\(none yet\)|\(unknown\)|\bYYYY-MM-DD\b)")
-DISPATCH_CODE_MARKERS = (
-    "package.json", "pyproject.toml", "setup.py", "Cargo.toml", "go.mod",
-    "pom.xml", "build.gradle", "build.gradle.kts", "Gemfile", "composer.json",
-    "Makefile", "CMakeLists.txt",
-)
-DISPATCH_SOURCE_EXTS = {
-    ".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java", ".kt", ".cs",
-    ".rb", ".php", ".c", ".cpp", ".h", ".swift",
-}
-DISPATCH_SKIP_DIRS = {
-    ".git", ".agents", "docs", "context", "agents", "playbooks", "workflows",
-    "node_modules", ".venv", "venv", "dist", "build", "target", "__pycache__",
-}
 
 
 def _dispatch_profile_for_task(task: dict) -> tuple[str, str]:
@@ -3068,21 +3271,18 @@ def _dispatch_context_state(root: Path) -> tuple[list[str], list[str]]:
     return missing, placeholders
 
 
-def _dispatch_has_existing_code(root: Path) -> bool:
-    for marker in DISPATCH_CODE_MARKERS:
-        fp = root / marker
-        if fp.is_file() and not fp.is_symlink():
-            return True
-    checked = 0
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in DISPATCH_SKIP_DIRS and not d.startswith("."))
-        for fname in filenames:
-            checked += 1
-            if Path(fname).suffix.lower() in DISPATCH_SOURCE_EXTS:
-                return True
-            if checked >= 400:
-                return False
-    return False
+def _dispatch_code_state(root: Path) -> str:
+    """Use the scanner next to this installation, never infer emptiness from a failed probe."""
+    catalog = Path(__file__).resolve().parents[2]
+    rel = "onboard-codebase/scripts/scan_repo.py"
+    try:
+        raw = _run_sibling_helper(catalog, rel, ["probe", "--root", str(root)])
+        result = json.loads(raw or "{}")
+    except (OSError, RuntimeError, ValueError):
+        return "uncertain"
+    if isinstance(result, dict) and result.get("state") in ("existing", "empty"):
+        return result["state"]
+    return "uncertain"
 
 
 def _review_rounds_by_task(records: list[dict]) -> dict[str, int]:
@@ -3101,28 +3301,6 @@ def _review_rounds_by_task(records: list[dict]) -> dict[str, int]:
         elif rverdict == "changes_requested":
             rounds[rtask] = rounds.get(rtask, 0) + 1
     return rounds
-
-
-def _has_recent_verification_record(root: Path, records: list[dict], window: int = 3) -> bool:
-    if not records:
-        return False
-    try:
-        proc = subprocess.run(
-            ["git", "-C", str(root), "--no-optional-locks", "rev-list", f"-n{max(window, 1)}", "HEAD"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
-        )
-        recent_heads = set(proc.stdout.split()) if proc.returncode == 0 else set()
-    except (OSError, subprocess.SubprocessError):
-        recent_heads = set()
-    for rec in records:
-        rdata = rec.get("data") or {}
-        if rdata.get("kind") not in {"review", "test-run", "release"}:
-            continue
-        if not recent_heads:
-            return True
-        if (rec.get("snapshot") or {}).get("head") in recent_heads:
-            return True
-    return False
 
 
 def _select_parallel_batch(recommended: list[dict], tasks_map: dict[str, dict], max_parallel: int) -> list[dict]:
@@ -3174,9 +3352,47 @@ def _task_dispatch_entry(task: dict, profile: str, skill: str, owner: str | None
         "recommended_skill": skill,
         "fresh_session_required": fresh_session,
         "review_rounds": review_rounds,
-        "packet_command": f"python3 .agents/skills/project-memory/scripts/work_graph.py packet {tid} --compact",
-        "claim_command": f"python3 .agents/skills/project-memory/scripts/work_graph.py next --claim --task {tid} --owner {claim_owner} --compact",
+        "packet_command": f"python3 .agents/skills/project-memory/scripts/work_graph.py packet {tid} --compact --owner {shlex.quote(claim_owner)}",
+        "preflight_command": f"python3 .agents/skills/project-memory/scripts/work_graph.py preflight {shlex.quote(tid)} --compact",
+        "claim_command": f"python3 .agents/skills/project-memory/scripts/work_graph.py next --claim --task {tid} --owner {shlex.quote(claim_owner)} --compact",
     }
+
+
+def unavailable_profiles(root: Path, profiles: set[str]) -> list[str]:
+    """Check every intended worker against the installed (possibly accepted local) baseline."""
+    manifest = root / ".agents/ai-sdlc-install.json"
+    try:
+        if manifest.is_symlink() or manifest.parent.is_symlink():
+            return sorted(profiles)
+        inventory = json.loads(manifest.read_text(encoding="utf-8"))
+        if inventory["format"] not in (1, 2) or (inventory["format"] == 2 and inventory["navigation"] is not True):
+            return sorted(profiles)
+        entries = inventory["files"]
+        if not isinstance(entries, list):
+            return sorted(profiles)
+        digests = {item["installed"]: item["sha256"] for item in entries}
+        if len(digests) != len(entries):
+            return sorted(profiles)
+    except (OSError, KeyError, TypeError, ValueError):
+        return sorted(profiles)
+
+    missing = []
+    for profile in sorted(profiles):
+        rel = f"agents/{profile}.md"
+        path = root / rel
+        try:
+            if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
+                missing.append(profile)
+                continue
+            raw = path.read_bytes()
+            content = raw.decode("utf-8")
+            fields = ("Mode:", "May edit product code:", "May run commands:", "May use tool kinds:",
+                      "Must not:", "Session rules")
+            if hashlib.sha256(raw).hexdigest() != digests.get(rel) or not all(k in content for k in fields):
+                missing.append(profile)
+        except (OSError, UnicodeError):
+            missing.append(profile)
+    return missing
 
 
 def compute_dispatch(
@@ -3184,13 +3400,14 @@ def compute_dispatch(
     bundle: dict,
     phase: str | None = None,
     track: str | None = None,
-    max_parallel: int = 3,
+    max_parallel: int = 1,
     owner: str | None = None,
+    delegate: bool = False,
 ) -> dict:
     """Deterministic delivery-driver resolver: next profile, skill, task batch, or human gate."""
     max_parallel = max(1, int(max_parallel))
     tier = bundle.get("tier")
-    mem_recs = load_memory_records(root)
+    mem_recs = bundle["memory_records"]
     claims = load_claims(root)
     nxt = compute_next(bundle, track=track, claims=claims, owner=owner)
     review_rounds = _review_rounds_by_task(mem_recs)
@@ -3221,6 +3438,15 @@ def compute_dispatch(
         blockers: dict | None = None,
         next_commands: list[str] | None = None,
     ) -> dict:
+        if delegate and not human_gate:
+            required = {agent_profile} if agent_profile else set()
+            required.update(t["agent_profile"] for t in (tasks_out or []) + (parallel_batch or []))
+            missing = unavailable_profiles(root, required) if required else []
+            if missing:
+                return _result("human_gate", "govern", "Delegation paused. Missing or unverified profiles: "
+                               + ", ".join(missing), human_gate=True, blockers={"profiles": missing},
+                               gate_reason="Review --plan-update --navigation and any local profile edits. "
+                                           "Verify installed rules and host permissions before delegation.")
         out: dict = {
             "action": action,
             "stage": stage,
@@ -3247,8 +3473,9 @@ def compute_dispatch(
             out["blockers"] = blockers
         return out
 
-    # 1. Work-graph / OKF validation errors always block dispatch.
-    if bundle["errors"]:
+    # Only the linked, actionable QA task can repair a pending QA validation finding.
+    if bundle["errors"] and not any(tid in bundle["qa_repairs"] and t["status"] in IN_FLIGHT | {"ready"}
+                                    for tid, t in active_tasks.items()):
         return _result(
             "fix_validation",
             "govern",
@@ -3259,15 +3486,27 @@ def compute_dispatch(
             next_commands=["python3 .agents/skills/project-memory/scripts/work_graph.py validate --compact"],
         )
 
+    if bundle["decision_conflicts"]:
+        return _result("human_gate", "govern", "Reconcile conflicting decisions: " + ", ".join(bundle["decision_conflicts"]),
+                       human_gate=True, gate_reason="Record the owner decision with explicit supersedes links.",
+                       blockers={"decision_conflicts": bundle["decision_conflicts"]})
+    def uncertain_repository() -> dict:
+        return _result("human_gate", "bootstrap", "Repository probe incomplete. Inspect the target read-only before setup.",
+                       human_gate=True, gate_reason="Confirm the project scope and inspect any missing scanner or scan limit.",
+                       blockers={"repository": "uncertain"})
+
     # 2. Bootstrap check when no tasks exist yet and context/ is blank or uncertified.
     missing_ctx, placeholder_ctx = _dispatch_context_state(root)
     prds = [d for rel, d in sorted(bundle["docs"].items()) if d["meta"].get("type") == "prd"]
     specs = [
         d for rel, d in sorted(bundle["docs"].items())
-        if d["meta"].get("type") in {"requirements", "architecture", "design", "design-system", "data-model", "contract", "nfr"}
+        if d["meta"].get("type") in delivery.UPSTREAM - {"prd"}
     ]
     if not bundle["tasks"] and (not bundle["docs"] or ((missing_ctx or placeholder_ctx) and not prds and not specs)):
-        if _dispatch_has_existing_code(root):
+        state = _dispatch_code_state(root)
+        if state == "uncertain":
+            return uncertain_repository()
+        if state == "existing":
             return _result(
                 "run_skill",
                 "bootstrap",
@@ -3276,14 +3515,17 @@ def compute_dispatch(
                 agent_profile="explore",
                 artifacts=missing_ctx or placeholder_ctx,
             )
-        if not prds and not specs and missing_ctx:
+        has_brief = any("discovery" in artifacts.roles_for(doc)
+                        and doc["meta"].get("status") not in {"withdrawn", "archived", "deprecated"}
+                        for doc in bundle["docs"].values())
+        if not has_brief and not tier:
             return _result(
                 "run_skill",
                 "bootstrap",
                 "Greenfield repo with blank context — run `shape-idea` (one question at a time), then `setup-context`.",
                 recommended_skill="shape-idea",
                 agent_profile="shaper",
-                artifacts=missing_ctx,
+                artifacts=missing_ctx or placeholder_ctx,
             )
         return _result(
             "run_skill",
@@ -3320,7 +3562,7 @@ def compute_dispatch(
         )
 
     # 4. Open S1/S2 severe bugs must be fixed and verified before shipping or advancing new slices.
-    severe_ids = sorted({rid for ids in bundle["severe_bugs"].values() for rid in ids})
+    severe_ids = bundle["severe_ids"]
     if severe_ids:
         return _result(
             "fix_blocker",
@@ -3333,11 +3575,35 @@ def compute_dispatch(
             next_commands=["python3 .agents/skills/project-memory/scripts/memory.py log --kind bugs --open-only --compact"],
         )
 
+    if (phase or track) and not active_tasks:
+        return _result("scope_empty", "plan", "No active tasks match this scope. Check the phase or track.")
+    report = bundle["artifact_plan"]
+    release_scope = bool(active_tasks) and not (phase or track) and all(
+        t["status"] == "done" for t in active_tasks.values())
+    pending = artifacts.blockers(report, release_scope, active_tasks if active_tasks else None)
+    if pending and (not any(t["id"] in active_tasks for t in nxt["recommended"]) or
+                    any(t["status"] in IN_FLIGHT and tid in bundle["artifact_blocks"]
+                        for tid, t in active_tasks.items())):
+        row = pending[0]
+        missing = report["missing_skills"]
+        review = row["state"] in {"review", "stale"} or bool(missing)
+        producer = ("verifier" if row["skill"] == "verify-mockup" else
+                    "reviewer" if row["skill"] == "review-mockup" else
+                    "shaper" if row["role"] in {"discovery", "prd", "requirements"} else
+                    "releaser" if row["phase"] == "release" else "planner")
+        message = ("Install required capabilities: " + ", ".join(missing) if missing else
+                   f"{row['work']} {row['role']} ({row['state']}). {row['reason']}")
+        return _result("human_gate" if review else "run_skill", "govern" if missing else row["phase"],
+                       message, human_gate=review, gate_reason=message if review else "",
+                       recommended_skill=None if missing else row["skill"],
+                       agent_profile="coordinator" if review else producer,
+                       artifacts=row["paths"], blockers={"artifact_roles": [r["role"] for r in pending]},
+                       next_commands=["python3 .agents/skills/project-memory/scripts/work_graph.py artifacts --compact"])
     # 5. Pre-task lifecycle gates (no active tasks yet in scope).
     if not active_tasks:
-        unapproved_prds = [d for d in prds if d["meta"].get("status", "draft") in {"outline", "draft", "review"}]
-        unapproved_specs = [d for d in specs if d["meta"].get("status", "draft") in {"outline", "draft", "review"}]
-        if not prds and not specs:
+        unapproved_prds = [d for d in prds if d["meta"].get("status") not in {"archived", "withdrawn", "deprecated"} and not delivery.approved(d)]
+        unapproved_specs = [d for d in specs if not report["managed"] and d["meta"].get("status") not in {"archived", "withdrawn", "deprecated"} and not delivery.approved(d)]
+        if not prds and not specs and not report["managed"]:
             return _result(
                 "run_skill",
                 "shape",
@@ -3367,7 +3633,7 @@ def compute_dispatch(
                 agent_profile="planner",
                 artifacts=[d["path"] for d in unapproved_specs],
             )
-        if tier in {"M", "L"} and not specs:
+        if tier in {"M", "L"} and not specs and not report["managed"]:
             return _result(
                 "run_skill",
                 "design",
@@ -3375,6 +3641,13 @@ def compute_dispatch(
                 recommended_skill="write-design",
                 agent_profile="planner",
             )
+        if report["managed"] and "new" in report["profile"]:
+            state = _dispatch_code_state(root)
+            if state == "uncertain":
+                return uncertain_repository()
+            if state == "empty":
+                return _result("run_skill", "plan", "Confirm the stack, then scaffold the approved project.",
+                               recommended_skill="start-project", agent_profile="implementer")
         plan_skill = "shape-work" if tier == "S" else "write-dev-tasks"
         return _result(
             "run_skill",
@@ -3384,6 +3657,25 @@ def compute_dispatch(
             agent_profile="planner",
         )
 
+    gaps = {tid: paths for tid, paths in bundle["approval_gaps"].items()
+            if tid in active_tasks and active_tasks[tid]["status"] not in {"outline", "draft", "blocked"}}
+    if (gaps and not any(c["id"] in active_tasks for c in nxt["recommended"])) or any(
+            active_tasks[tid]["status"] in IN_FLIGHT for tid in gaps):
+        paths = sorted({path for items in gaps.values() for path in items})
+        return _result("human_gate", "design", "Approval missing or stale for " + ", ".join(paths[:5]),
+                       human_gate=True, gate_reason="Confirm the linked artifacts and exact approval digests.",
+                       artifacts=paths, blockers={"approvals": gaps})
+    for tid, task in active_tasks.items():
+        if task["status"] not in IN_FLIGHT:
+            continue
+        if delivery.unresolved(task, bundle):
+            return _result("human_gate", "deliver", f"Resolve outstanding prerequisites for {tid}.",
+                           human_gate=True, gate_reason="Confirm prerequisites before resuming work.")
+        try:
+            delivery.check_reservation(task, claims, owner)
+        except ValueError as exc:
+            return _result("wait_on_claims", "deliver", f"Wait for {tid}: {exc}",
+                           recommended_skill="handoff", agent_profile="coordinator")
     # Helper to sort tasks by priority then id
     def _task_sort_key(t: dict) -> tuple:
         return (PRIORITY_RANK.get(t["priority"], 1), t["id"])
@@ -3457,6 +3749,13 @@ def compute_dispatch(
             next_commands=[entries[0]["packet_command"]],
         )
 
+    for tid, paths in bundle.get("pending_handoffs", {}).items():
+        if tid in active_tasks and tid not in claims and not delivery.unresolved(active_tasks[tid], bundle):
+            return _result("reconcile_task", "deliver", f"Existing edits for {tid}. Check ownership before assigning work.",
+                           human_gate=True, gate_reason="Confirm the existing diff and outstanding evidence with its owner.",
+                           agent_profile="coordinator", recommended_skill="handoff", artifacts=paths[:20],
+                           next_commands=[f"python3 .agents/skills/project-memory/scripts/work_graph.py reconcile {shlex.quote(tid)} --compact"])
+
     # 7. Ready tasks -> dispatch single task or parallel-safe batch.
     batch_cands = _select_parallel_batch(recommended, bundle["tasks"], max_parallel)
     if batch_cands:
@@ -3482,7 +3781,7 @@ def compute_dispatch(
                 fresh_session_required=True,
                 tasks_out=batch_entries,
                 parallel_batch=batch_entries,
-                next_commands=[e["claim_command"] for e in batch_entries] + [e["packet_command"] for e in batch_entries],
+                next_commands=[e["preflight_command"] for e in batch_entries] + [e["claim_command"] for e in batch_entries] + [e["packet_command"] for e in batch_entries],
             )
         return _result(
             "dispatch_task",
@@ -3493,7 +3792,7 @@ def compute_dispatch(
             fresh_session_required=True,
             tasks_out=batch_entries,
             parallel_batch=batch_entries,
-            next_commands=[lead["packet_command"]],
+            next_commands=[lead["preflight_command"], lead["packet_command"]],
         )
 
     # 8. Blocked by unresolved D-* open decisions.
@@ -3569,7 +3868,17 @@ def compute_dispatch(
             next_commands=["python3 .agents/skills/project-memory/scripts/work_graph.py analyze --compact"],
         )
 
+    pending = {tid: delivery.pending_decisions(t, bundle) for tid, t in active_tasks.items()}
+    pending = {tid: ids for tid, ids in pending.items() if ids}
+    if pending:
+        return _result("human_gate", "govern", "Resolve reopened decisions before release.",
+                       human_gate=True, gate_reason="Confirm the current scoped decisions.",
+                       blockers={"blocked_by_open_decisions": pending})
+
     # 10. All active scoped tasks are done -> check coverage, verification, then go-live human gate.
+    if phase or track:
+        kind = "phase" if phase else "track"
+        return _result(kind + "_complete", "deliver", "Scoped tasks complete. Stop here and verify the release separately.")
     cov = compute_coverage(bundle, root)
     missing_must = sorted(set(cov["must_uncovered"]) | set(cov["must_untested"]) | set(cov.get("must_static_only") or []))
     if missing_must:
@@ -3584,11 +3893,12 @@ def compute_dispatch(
             next_commands=["python3 .agents/skills/project-memory/scripts/work_graph.py coverage --strict --compact"],
         )
 
-    if not _has_recent_verification_record(root, mem_recs):
+    verification = delivery.verification(root, bundle)
+    if not verification["verified"] or verification.get("dirty"):
         return _result(
             "verify_release",
             "verify",
-            "All tracked tasks are `done` and Must requirements are tested — run `ready-to-merge` and `doctor.py closeout` in a fresh `verifier` session.",
+            ("Commit candidate changes and rerun checks." if verification.get("dirty") else verification["reason"]),
             recommended_skill="ready-to-merge",
             agent_profile="verifier",
             fresh_session_required=True,
@@ -3598,6 +3908,15 @@ def compute_dispatch(
             ],
         )
 
+    if tier in {"M", "L"} and any("release:regression" not in verification.get("mapped", {}).get(tid, [])
+                                 for tid in active_tasks):
+        return _result("verify_release", "verify", "Execute the candidate regression plan and record release:regression evidence.",
+                       recommended_skill="build-regression-pack", agent_profile="verifier", fresh_session_required=True)
+    if bundle["blocked_by"] or not delivery.release_closeout(root, verification["head"]):
+        return _result("fix_validation", "govern", "Release context or strict closeout is incomplete. Check readiness and closeout.",
+                       recommended_skill="pack-doctor", agent_profile="verifier",
+                       next_commands=["python3 .agents/skills/pack-doctor/scripts/doctor.py readiness --scope release --compact",
+                                      "python3 .agents/skills/pack-doctor/scripts/doctor.py closeout --strict --compact"])
     return _result(
         "human_gate",
         "release",
@@ -3608,6 +3927,29 @@ def compute_dispatch(
         agent_profile="releaser",
         next_commands=["python3 .agents/skills/pack-doctor/scripts/doctor.py closeout --compact"],
     )
+
+
+def evidence_manifest(root: Path, bundle: dict) -> dict:
+    """Summarize an owner-gated candidate. Never transfer records or grant approval."""
+    state = memory.snapshot(root)
+    records = memory.read_records(root)
+    decision = compute_dispatch(root, bundle)
+    if (decision["action"], decision["stage"]) != ("human_gate", "release"):
+        raise ValueError("Unfiltered dispatch has not reached the release owner: " + decision["summary"])
+    if not state["head"] or not state["fingerprint"] or state["dirty"]:
+        raise ValueError("A clean, committed candidate is required")
+    ids = sorted(r["id"] for r in records)
+    if state != memory.snapshot(root) or ids != sorted(r["id"] for r in memory.read_records(root)):
+        raise ValueError("Candidate or evidence changed during verification. Retry on a stable checkout.")
+    current = [r for r in records if r["snapshot"]["head"] == state["head"]
+               and r["basis"].get("snapshot") == state["fingerprint"]]
+    return {
+        "format": 1, "head": state["head"], "fingerprint": state["fingerprint"],
+        "tasks": sorted(tid for tid, task in bundle["tasks"].items() if task["status"] == "done"),
+        "environments": sorted({r["data"]["environment"] for r in current if r["data"]["kind"] == "test-run"}),
+        "records": sorted(r["id"] for r in current),
+        "store_digest": memory.digest(ids),
+    }
 
 
 def render_dispatch_text(d: dict) -> str:
@@ -3791,6 +4133,8 @@ def _search_single_query(
         dtype = str(meta.get("type") or "")
         dstatus = str(meta.get("status") or "draft")
         if types and dtype not in types:
+            continue
+        if not statuses and (dstatus in task_context.INACTIVE or rel in stale_doc_set or rel in stale_src_docs):
             continue
         if statuses and dstatus not in statuses:
             continue
@@ -4065,10 +4409,20 @@ def main() -> int:
     configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("validate", "analyze", "next", "release", "mark", "context-for", "packet", "status", "dispatch", "search", "coverage", "index", "impact", "view", "sync-sources"):
+    for name in ("preflight", "reconcile", "trace", "evidence", "artifacts", "validate", "analyze", "next", "release", "mark", "context-for", "packet", "status", "dispatch", "search", "coverage", "index", "impact", "view", "sync-sources"):
         p = sub.add_parser(name)
         p.add_argument("--root", type=Path, default=Path.cwd())
-        if name == "validate":
+        if name in {"preflight", "reconcile", "trace"}:
+            p.add_argument("id", nargs="?" if name == "preflight" else None)
+            p.add_argument("--compact", action="store_true")
+            if name == "trace":
+                p.add_argument("--plan", action="store_true")
+        elif name == "artifacts":
+            p.add_argument("--compact", action="store_true")
+            p.add_argument("--release", action="store_true")
+            p.add_argument("--strict", action="store_true")
+            p.add_argument("--ratings", help="independent review scores as JSON, 0 to 4 per dimension")
+        elif name == "validate":
             p.add_argument("--strict", action="store_true", help="promote strict traceability and ID hygiene warnings to errors")
             p.add_argument("--strict-okf", action="store_true", help="fail if any doc under docs/ or context/ lacks OKF frontmatter")
             p.add_argument("--today", help="override today's ISO date (YYYY-MM-DD) for testing stale_after")
@@ -4087,9 +4441,10 @@ def main() -> int:
             p.add_argument("--compact", action="store_true")
         elif name == "release":
             p.add_argument("id", help="task ID to release from local claims")
-            p.add_argument("--owner", help="optional owner verification before releasing")
+            p.add_argument("--owner", required=True, help="owner of this reservation")
             p.add_argument("--compact", action="store_true")
         elif name == "mark":
+            p.add_argument("--owner", help="owner of the active claim")
             p.add_argument("id", help="task ID to update")
             p.add_argument("--status", required=True, choices=sorted(VALID_TASK_STATUS))
             p.add_argument("--evidence", action="append", default=[], help="one-line evidence (commit SHA + check output); repeatable")
@@ -4100,6 +4455,7 @@ def main() -> int:
             p.add_argument("--json", action="store_true")
             p.add_argument("--compact", action="store_true")
         elif name == "packet":
+            p.add_argument("--owner", help="owner of the active claim")
             p.add_argument("id", help="task ID or repo-relative path")
             p.add_argument("--budget", type=int, default=2048, help="approximate token budget (default: 2048, min: 256)")
             p.add_argument("--format", choices=("markdown", "json"), default="markdown")
@@ -4108,10 +4464,14 @@ def main() -> int:
             p.add_argument("--format", choices=("text", "json"), default="text")
             p.add_argument("--brief", action="store_true", help="compact ~300-token plain-text session-boot / post-compaction brief")
             p.add_argument("--compact", action="store_true")
+        elif name == "evidence":
+            p.add_argument("--expect", help="compare with a digest from the authorized evidence home")
+            p.add_argument("--compact", action="store_true")
         elif name == "dispatch":
+            p.add_argument("--delegate", action="store_true", help="require verified installed profiles before delegation")
             p.add_argument("--phase", help="limit dispatch resolution to a single x-sdlc-phase")
             p.add_argument("--track", help="limit dispatch resolution to a single x-sdlc-track")
-            p.add_argument("--max-parallel", type=int, default=3, help="maximum parallel-safe tasks to recommend in a batch (default: 3)")
+            p.add_argument("--max-parallel", type=int, default=1, help="maximum parallel-safe tasks to recommend in a batch (default: 1)")
             p.add_argument("--owner", help="optional worker/session owner identifier for claim visibility")
             p.add_argument("--format", choices=("text", "json"), default="text")
             p.add_argument("--compact", action="store_true")
@@ -4132,6 +4492,7 @@ def main() -> int:
             p.add_argument("--doc", type=Path, help="update the generated PRD/feature index between markers in this Markdown file")
             p.add_argument("--compact", action="store_true")
         elif name == "impact":
+            p.add_argument("--hops", type=int, default=3)
             p.add_argument("id")
             p.add_argument("--json", action="store_true")
             p.add_argument("--compact", action="store_true")
@@ -4150,13 +4511,61 @@ def main() -> int:
     dump = (lambda obj: json.dumps(obj, separators=(",", ":"))) if compact else (lambda obj: json.dumps(obj, indent=2))
     bundle = load_bundle(root, strict_okf=getattr(args, "strict_okf", False), today=today, strict=getattr(args, "strict", False))
 
+    if args.cmd == "evidence":
+        try:
+            manifest = evidence_manifest(root, bundle)
+            digest = memory.digest(manifest)
+            if args.expect is not None and args.expect != digest:
+                raise ValueError("Evidence mismatch. Reconcile the revision and record set with the verifier.")
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            print(dump({"matched": False, "human_gate": True, "reason": str(exc)}))
+            return 1
+        print(dump({**manifest, "digest": digest, "matched": True if args.expect is not None else None, "human_gate": True}))
+        return 0
+
+    if args.cmd in {"preflight", "reconcile", "trace"}:
+        task = bundle["tasks"].get(args.id)
+        if args.id and task is None:
+            parser.error("Unknown task")
+        if args.cmd == "preflight":
+            out = preflight(root, claims_path(root), task)
+            print(dump(out))
+            return int(not out["writable"])
+        if args.cmd == "trace":
+            out = task_trace(root, bundle, task, args.plan)
+            print(dump(out))
+            return int(bool(out["gaps"]))
+        print(dump({"task": args.id, "status": task["status"], "claim": load_claims(root).get(args.id),
+                    "changed": changed_targets(root, {args.id: task}).get(args.id, []),
+                    "blockers": delivery.unresolved(task, bundle), "trace": task_trace(root, bundle, task),
+                    "next": "Confirm ownership and inspect the diff. Preserve unrelated work. Resume with mark --status in_progress "
+                            "or check trace, mark --status in_review when justified, then rerun memory.py test. Respect --owner. Confirm dispatch."}))
+        return 0
+
+    if args.cmd == "artifacts":
+        report = bundle["artifact_plan"]
+        report["blockers"] = artifacts.blockers(report, args.release)
+        report["proof_targets"] = bundle["proof_targets"]
+        report["verification"] = delivery.verification(root, bundle)
+        report["errors"] = bundle["errors"]
+        if args.ratings:
+            try:
+                report["review"] = artifacts.score(json.loads(args.ratings))
+            except ValueError as exc:
+                parser.error(str(exc))
+        print(dump(report))
+        return int(args.strict and bool(report["blockers"] or report["errors"]))
+
     if args.cmd == "validate":
         summary = {
             "docs_checked": len(bundle["docs"]),
+            "approval_digests": {p: delivery.approval_digest(d) for p, d in bundle["docs"].items()
+                                 if d["meta"].get("type") in delivery.UPSTREAM or artifacts.roles_for(d).intersection(artifacts.RULES)},
             "tasks_checked": len(bundle["tasks"]),
             "stale_docs": bundle["stale_docs"],
             "stale_sources": bundle["stale_sources"],
             "docs_without_frontmatter": bundle["docs_without_frontmatter"],
+            "context_health": task_context.health(bundle, load_pinned_session_context(root)),
             "decision_drift": bundle["decision_drift"],
             "decision_memory_drift": bundle["decision_memory_drift"],
             "unlabelled_severe_closures": bundle["unlabelled_severe_closures"],
@@ -4187,29 +4596,37 @@ def main() -> int:
             if args.claim:
                 if not args.owner:
                     raise ValueError("--claim requires --owner <agent-or-worktree-id>")
-                out = claim_task(root, bundle, owner=args.owner, ttl_minutes=args.ttl, track=args.track, task_id=args.task)
+                with delivery.claims_lock(claims_path(root)):
+                    out = claim_task(root, bundle, owner=args.owner, ttl_minutes=args.ttl, track=args.track, task_id=args.task)
             else:
                 out = compute_next(bundle, track=args.track, claims=load_claims(root), owner=args.owner)
-        except ValueError as exc:
-            print(f"work-graph: {exc}", file=sys.stderr)
+                if bundle["artifact_plan"]["managed"] or not out["recommended"]:
+                    decision = compute_dispatch(root, bundle, track=args.track, owner=args.owner)
+                    out["next_action"] = {k: decision[k] for k in ("action", "summary", "recommended_skill", "human_gate")}
+        except (ValueError, OSError) as exc:
+            print(f"work-graph: {exc}. Check preflight and reconcile existing edits before retrying.", file=sys.stderr)
             return 1
         print(dump(out))
         return 0
 
     if args.cmd == "release":
         try:
-            out = release_claim(root, args.id, owner=args.owner)
-        except ValueError as exc:
-            print(f"work-graph: {exc}", file=sys.stderr)
+            with delivery.claims_lock(claims_path(root)):
+                out = release_claim(root, args.id, owner=args.owner)
+        except (ValueError, OSError) as exc:
+            print(f"work-graph: {exc}. Check preflight and reconcile existing edits before retrying.", file=sys.stderr)
             return 1
         print(dump(out))
         return 0
 
     if args.cmd == "mark":
         try:
-            out = mark_task(root, bundle, args.id, args.status, args.evidence, strict=args.strict)
-        except ValueError as exc:
-            print(f"work-graph: {exc}", file=sys.stderr)
+            with delivery.claims_lock(claims_path(root)):
+                if args.id in bundle["tasks"]:
+                    delivery.check_reservation(bundle["tasks"][args.id], load_claims(root), args.owner)
+                out = mark_task(root, bundle, args.id, args.status, args.evidence, strict=args.strict)
+        except (ValueError, OSError) as exc:
+            print(f"work-graph: {exc}. Check preflight and reconcile existing edits before retrying.", file=sys.stderr)
             return 1
         for w in out.get("warnings") or []:
             print(f"work-graph warning: {w}", file=sys.stderr)
@@ -4222,14 +4639,13 @@ def main() -> int:
 
     if args.cmd == "packet":
         try:
-            pkt = build_task_packet(root, bundle, args.id, budget_tokens=args.budget)
-        except ValueError as exc:
+            pkt = build_task_packet(root, bundle, args.id, budget_tokens=args.budget, owner=args.owner)
+            render = dump if args.format == "json" or compact else render_packet_markdown
+            output = task_context.render_bounded(pkt, render)
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
             print(f"work-graph: {exc}", file=sys.stderr)
             return 1
-        if args.format == "json" or compact:
-            print(dump(pkt))
-        else:
-            print(render_packet_markdown(pkt), end="")
+        print(output, end="")
         return 0
 
     if args.cmd == "status":
@@ -4243,14 +4659,12 @@ def main() -> int:
         return 0
 
     if args.cmd == "dispatch":
-        out = compute_dispatch(
-            root,
-            bundle,
-            phase=args.phase,
-            track=args.track,
-            max_parallel=args.max_parallel,
-            owner=args.owner,
-        )
+        try:
+            out = compute_dispatch(root, bundle, phase=args.phase, track=args.track,
+                                   max_parallel=args.max_parallel, owner=args.owner, delegate=args.delegate)
+        except (OSError, ValueError) as exc:
+            print(f"work-graph: {exc}", file=sys.stderr)
+            return 1
         if args.format == "json" or compact:
             print(dump(out))
         else:
@@ -4265,10 +4679,11 @@ def main() -> int:
         except ValueError as exc:
             print(f"work-graph: {exc}", file=sys.stderr)
             return 1
-        if args.json or compact:
-            print(dump(res))
-        else:
-            print(render_search_markdown(res), end="")
+        try:
+            print(memory.bounded_search(res, dump if args.json or compact else render_search_markdown), end="")
+        except ValueError as exc:
+            print(f"work-graph: {exc}", file=sys.stderr)
+            return 1
         return 0
 
     if args.cmd == "coverage":
@@ -4300,14 +4715,17 @@ def main() -> int:
         return 0
 
     if args.cmd == "impact":
-        print(dump(compute_impact(bundle, args.id)))
+        if args.hops < 1:
+            parser.error("--hops must be positive")
+        print(dump(compute_impact(root, bundle, args.id, args.hops)))
         return 0
 
     if args.cmd == "view":
         if args.format == "mermaid":
             print(render_mermaid(bundle), end="")
         else:
-            print(dump({"tasks": bundle["tasks"]}))
+            print(dump({"tasks": bundle["tasks"], "verification": delivery.verification(root, bundle),
+                        "approval_gaps": bundle["approval_gaps"], "artifact_plan": bundle["artifact_plan"]}))
         return 0
 
     if args.cmd == "sync-sources":

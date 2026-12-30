@@ -7,7 +7,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.3.0"
+  version: "0.4.0"
   stage: "60-release"
 ---
 
@@ -35,6 +35,8 @@ If this is not a git repo or the range is empty, **stop**.
 - Performance/security wins not in the commits
 
 ## Procedure
+
+When release evidence is required, link the canonical changelog and revision range from an approved Release notes section with the `release-notes` artifact role.
 
 Use [project memory](../project-memory/SKILL.md) to cross-check linked work IDs and breaking/migration decisions in the range, and capture the release notes path once saved.
 

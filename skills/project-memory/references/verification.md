@@ -1,0 +1,35 @@
+# Candidate verification
+
+Use the scripts under `.agents/skills/project-memory/scripts/` from the product root. Keep verification reports outside the candidate or in the existing evidence home. The human owner controls approvals and exceptions. A valid record demonstrates consistency of the recorded fields. Only the host and a human can confirm the actual signer, authority and independent session.
+
+Check [artifact flow](artifacts.md) for profile requirements and explicit test mappings before recording a verdict. Generated traceability and index tables are outside the approval digest. Reconfirm older attestations if the displayed digest differs.
+
+## Before implementation
+
+- Link a task to the applicable upstream specs through `sources`, `x-sdlc-work` or `read_first`. Use the same work identifier for a single deliverable. Include transitive dependencies and pin changing external contracts. For independent quick fixes use the scoped work path.
+- Run `work_graph.py validate --compact` and show the applicable `approval_digests` to the owner with the content. On explicit approval record the supplied digest under `verified[].revision`, signer under `by`, ISO date under `at` and the actual approval reference under `evidence`. Set `status: stable` and record the same revision in the approval home. The digest covers path, parsed metadata and body, excluding the attestation and lifecycle status. Ask again after changes. Older approvals need reconfirmation if the original approved contents cannot be matched.
+- An owner decides the acceptance criteria and final release scope. Verify the approval home and unresolved decisions before issuing a packet. Never infer authorization from a status label.
+
+## Before independent review
+
+Run local checks and `work_graph.py trace TASK-ID --compact`. On success mark in review using the claim owner. That edit changes the snapshot. Use the returned `handoff` metadata to rerun `memory.py test` with `--work`, `--task`, `--case test:repo`, label, environment and one `--covers` per exercised target. Keep records of any failures. Confirm dispatch requests review after releasing the reservation. If any step fails report the pending handoff and inspect `work_graph.py reconcile TASK-ID` with the owner. A later commit needs fresh evidence.
+
+## After independent review
+
+1. Confirm owner acceptance of the reviewed revision, execute applicable checks and record the task's completion evidence. Finish any approved task, wiki or index edits. Every edit or new commit changes the candidate. Run final verification on the resulting checkout.
+2. For each work ID, use `memory.py test --work WORK --case test:repo --label "Repository suite" --environment ENV -- COMMAND ...` with the actual observed command and arguments. Map additional required checks to distinct `test:` IDs in the definition of done. Use `--task ID` for task-only checks. Without that flag a run covers the named work. Review output for skipped, empty or irrelevant suites. The timeout defaults to 1800 seconds and can be set with `--timeout`.
+3. Check approvals, acceptance evidence, guard results, remaining findings and waivers. The verifier captures the verdict through `memory.py capture -`. A Ready record needs a matching `work`, a single `task` or explicit `tasks` list, `kind` of `review`, `verdict` of `ready`, `summary`, and `source` pointing to the actual report. Use `checks` to add required cases for this scope. Record negative outcomes as `not_ready`, `blocked` or `changes_requested`. Never manufacture a positive record to clear a warning.
+4. Run `doctor.py closeout --compact` from the pack-doctor skill. An initial `NO_READY_EVIDENCE` requires the checks and independent verdict above. If any other blocker appears, resolve it and repeat affected verification. Run unfiltered `work_graph.py dispatch --compact` for release. Keep the candidate unchanged while recording final evidence. Committing the evidence creates a new candidate, so retain the final report in the authorized external evidence home.
+
+The machine checks current Git HEAD and the contents fingerprint, record integrity, declared case IDs, ordering, outcomes and task scope. Every completed task needs coverage by a current verdict. A newer check requires a fresh verdict. The default suite is `test:repo`. Missing helper output, unknown evidence and failed required checks block progression. A verifier must still compare the declared checks with the actual required commands and confirm the release environment and rollback plan.
+
+For an authorized exception, include a `waivers` list on the Ready record. Each entry names the `case`, authorized signer `by`, full commit `revision`, ISO date `expires`, `reason` and approval `source`. Confirm every field against the approval home. Waivers apply only to those tasks on the recorded snapshot. At least one check must have actually passed. Never waive missing human sign-off or a broken validation helper.
+
+## Verify a handoff across checkouts
+
+Use this check when one verifier prepares release evidence and another needs to confirm it on a fresh clone. Use the existing owner-approved evidence home. If it is unavailable, keep release pending and arrange an authorized handoff or rerun the checks. Never invent an approval source.
+
+1. After unfiltered dispatch reaches the go-live owner, run `python3 .agents/skills/project-memory/scripts/work_graph.py evidence --compact`. It reruns the release checks and prints a manifest. Keep the manifest, final report, exact release base, environment, signer and decision reference together outside the candidate commit. The digest covers the candidate, completed tasks, recorded test environments, matching event IDs and the digest of the complete local record set.
+2. Compare the record IDs with the recipient's checkout. An event named `event:<hash>` corresponds to `.agents/knowledge/records/<hash>.json`. Transfer only records authorized for both parties through the program's evidence process. Preserve filenames and bytes, including failures. Never overwrite existing records. Resolve discrepancies with the owner. If unrelated private history differs, use a clean verifier checkout and fresh checks rather than discarding history.
+3. The recipient checks out the exact commit, verifies authority and retrieves the expected digest from the trusted report. Restore authorized missing events through the team's approved procedure. Run `python3 .agents/skills/project-memory/scripts/work_graph.py evidence --expect <digest> --compact`. Require exit 0 and `matched: true`. A missing, corrupt, changed or additional record, a new commit or a changed candidate requires reconciliation and fresh verification where applicable.
+4. Independently compare the scoped checks, actual results, environment, release base, rollback plan and signer against the approved evidence home. Stop for the named owner. The command only compares local state. It cannot authenticate the signer, fetch or publish records, or authorize release. A recorded test environment may differ from the deployment target.

@@ -196,19 +196,27 @@ class TierLTests(unittest.TestCase):
         self.write("tests/test_registers.py", TESTS)
         self.git("add", ".")
         self.git("commit", "-qm", "slice")
+        self.verify()
+
+    def verify(self):
+        # The label-only test stubs intentionally provide no mapped behavioral evidence.
+        result = self.run_cmd(sys.executable, MEMORY, "test", "--work", "work:attendance", "--case", "test:repo",
+                              "--label", "Verification", "--environment", "local", "--", sys.executable, "-c",
+                              "import runpy; [f() for k,f in runpy.run_path('tests/test_registers.py').items() if k.startswith('test_')]")
+        self.assertEqual(result.returncode, 0, result.stderr)
         res = self.run_cmd(sys.executable, MEMORY, "capture", "-", input_text=json.dumps(
-            {"kind": "review", "work": "work:attendance", "summary": "ready-to-merge: Ready", "verdict": "ready",
-             "task": "TASK-ATT-01"}))
+            {"kind": "review", "work": "work:attendance", "summary": "Ready", "verdict": "ready",
+             "source": "review:fixture", "tasks": ["TASK-ATT-01", "TASK-ATT-QA"]}))
         self.assertEqual(res.returncode, 0, res.stderr)
 
     def closeout(self) -> dict:
         return self.helper_json(DOCTOR, "closeout", "--compact")
 
-    def test_tier_l_closeout_fails_on_exactly_the_three_tier_l_gaps(self) -> None:
+    def test_tier_l_closeout_requires_approval_and_traceability(self) -> None:
         self.build("L")
         report = self.closeout()
         self.assertEqual({i["id"] for i in report["items"]},
-                         {"PRD_AC_NOT_COVERED", "COVERAGE_CATEGORY_GAPS", "SPEC_STATUS_DRIFT"}, report)
+                         {"PRD_AC_NOT_COVERED", "COVERAGE_CATEGORY_GAPS", "SPEC_STATUS_DRIFT", "APPROVAL_REQUIRED", "ARTIFACT_GAPS", "NO_READY_EVIDENCE"}, report)
         cov = self.helper_json(WORK_GRAPH, "coverage", "--compact")
         self.assertEqual(cov["prd_acceptance"]["uncovered"], ["PRD-ATT.AC-03"])
         self.assertEqual([g["category"] for g in cov["category_gaps"]], ["EDGE"])
@@ -216,13 +224,13 @@ class TierLTests(unittest.TestCase):
     def test_tier_m_reports_the_same_gaps_as_notes_only(self) -> None:
         self.build("M")
         report = self.closeout()
-        self.assertEqual(report["items"], [], report)
+        self.assertEqual([i["id"] for i in report["items"]], ["ARTIFACT_GAPS", "APPROVAL_REQUIRED", "NO_READY_EVIDENCE"], report)
         self.assertTrue({"PRD_AC_NOT_COVERED", "COVERAGE_CATEGORY_GAPS", "SPEC_STATUS_DRIFT"}
                         <= {n["id"] for n in report["notes"]}, report)
 
     def test_unset_tier_behaves_like_today_and_doctor_suggests_a_tier(self) -> None:
         self.build(None)
-        self.assertEqual(self.closeout()["items"], [])
+        self.assertEqual([i["id"] for i in self.closeout()["items"]], ["APPROVAL_REQUIRED"])
         self.write("docs/prd/fees.md", PRD.replace("PRD-ATT", "PRD-FEE").replace("Attendance", "Fees"))
         self.write("src/app.py", "print('app')\n")
         check = self.helper_json(DOCTOR, "check", "--compact")
@@ -238,20 +246,20 @@ class TierLTests(unittest.TestCase):
         val = self.helper_json(WORK_GRAPH, "validate", "--json")
         self.assertTrue(any("AC-03" in w for w in val["warnings"]), val["warnings"])
 
-    def test_closing_the_gaps_gives_a_clean_tier_l_closeout(self) -> None:
+    def test_closing_trace_gaps_still_requires_the_full_tier_l_artifact_set(self) -> None:
         self.build("L", edge="SC-ATT-02")
         text = (self.root / "docs/requirements/registers.md").read_text(encoding="utf-8")
         self.write("docs/requirements/registers.md", text.replace("| AC-02 |", "| AC-02, PRD-ATT.AC-03 |"))
         for rel in ("docs/prd/attendance.md", "docs/requirements/registers.md"):
             body = (self.root / rel).read_text(encoding="utf-8").replace(
                 "status: draft", 'status: stable\nverified:\n  - by: "owner"\n    at: "2026-12-06"\n    evidence: "review"', 1)
-            self.write(rel, body)
+            digest = self.helper_json(WORK_GRAPH, "validate", "--compact")["approval_digests"][rel]
+            self.write(rel, body.replace("    evidence:", f"    revision: {digest}\n    evidence:"))
         self.git("add", ".")
         self.git("commit", "-qm", "close gaps")
-        self.run_cmd(sys.executable, MEMORY, "capture", "-", input_text=json.dumps(
-            {"kind": "review", "work": "work:attendance", "summary": "ready-to-merge: Ready", "verdict": "ready"}))
+        self.verify()
         report = self.closeout()
-        self.assertEqual(report["items"], [], report)
+        self.assertEqual([i["id"] for i in report["items"]], ["ARTIFACT_GAPS", "NO_READY_EVIDENCE"], report)
         self.assertEqual(self.helper_json(WORK_GRAPH, "coverage", "--compact")["prd_acceptance"]["uncovered"], [])
 
     def test_unscoped_acceptance_references_are_not_counted_in_a_multi_prd_repo(self) -> None:

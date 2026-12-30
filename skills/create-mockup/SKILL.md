@@ -42,25 +42,29 @@ If neither a product journey/feature nor an existing screen to extend is known, 
   - **Design Guide mockup (recommended to start):** live token/component specimen (`index.html`) + 2–3 representative sample screens to validate look-and-feel before building
   - **Full-App clickable mockup:** end-to-end clickable HTML prototype covering every primary journey in the PRD/requirements
   - **Focused incremental mockup** *(default when the user names a specific new screen, modal, or UI element mid-lifecycle)*: only the requested screen(s) or 2–3 side-by-side element variants
-- **Visual direction lock (greenfield / redesign):** before generating a full multi-screen suite, present 2–3 distinct visual directions on the primary hero screen (`screens/directions.html`) showing both Desktop and Mobile so the human picks one — never build 6–8 screens in an unvalidated "plain wireframe" style
+- **Visual direction lock (greenfield / redesign):** before generating a full multi-screen suite, present 2–3 distinct visual directions on the primary hero screen (`directions/comparison.html`) showing both Desktop and Mobile so the human picks one — never build 6–8 screens in an unvalidated "plain wireframe" style
 - **Storage location:** committed under `docs/mockups/` as shared design artifacts (default recommendation) vs. gitignored `.agents/cache/mockups/` for throwaway scratch previews
 - **Target form factors:** confirm whether the product requires both Desktop and Non-Desktop (Tablet/Mobile) views (default for web/PWA apps) or is strictly single-platform (`desktop-only` / `mobile-only` with reason)
 - **Brand identity:** never copy third-party brand names, logos, or copyrighted assets from an external `DESIGN.md` reference
 
 ## Procedure
 
-Use [project memory](../project-memory/SKILL.md) to check active UI decisions and capture the approved mockup artifact path under the active work ID. Work in `planner` or `shaper` mode (never edit production source code).
+Drafting a preview without a tracked implementation task requires no claim or task transition. When protected writes are unavailable, draft only in the authorized preview folder and leave registration to the coordinator. Use a single responsive control or declare per-width action selectors in the suite manifest. Keep internal IDs out of visible copy and preserve access to long labels. A static pass is preliminary. Shared previews require browser evidence for every declared width, state, interaction and theme before completion.
+
+Use [project memory](../project-memory/SKILL.md) to check active UI decisions and capture the approved mockup artifact path under the active work ID. Author preview documents as planner or shaper. Hand off shell generation to an implementer limited to preview files and checks to a verifier. Never edit production source code.
+
+Begin with `design-interface` and the preliminary UI inventory. For any shared suite follow the [suite contract](references/suite.md). Record the declared need before authoring. Compare different task flows and reading orders using the same realistic data. Render a complete representative journey including recovery, then refine structure and visual details in separate passes before expanding the suite.
 
 1. **Identify the lifecycle scenario and confirm scope in one concise question:**
    - **Early / greenfield request** (no specific single screen/element named): explicitly ask whether the user wants a **Design Guide mockup** (token specimen + 2–3 sample screens to guide the build) or a **Full-App clickable mockup** covering all main journeys, and confirm `docs/mockups/` vs. `.agents/cache/mockups/`.
    - **Mid-lifecycle new screen or UI element** (user names a specific page, drawer, modal, or component): skip the full-app question — confirm only whether they want **1 recommended layout** or **2–3 side-by-side variants** (plus `docs/mockups/` if not already established).
    - **Redesign / A/B style refresh**: confirm the target screen(s) and the 2–3 aesthetic options (or external `DESIGN.md` reference) to compare side by side.
 2. **Direction-First Gate (greenfield & redesigns before multi-screen fan-out):**
-   - If no visual direction has been browser-verified by the human yet, generate **`docs/mockups/screens/directions.html`** first: compare **2–3 genuinely distinct visual personalities** (palette, typography scale, density, surface depth) on the **#1 primary hero screen** with **Desktop and Mobile previews**, and get the owner's pick before generating the remaining screens.
+   - If no visual direction has been browser-verified by the human yet, generate **`docs/mockups/directions/comparison.html`** first: compare **2–3 genuinely distinct visual personalities** (palette, typography scale, density, surface depth) on the **#1 primary hero screen** with **Desktop and Mobile previews**, and get the owner's pick before generating the remaining screens.
    - Once the owner picks a direction, sync `DESIGN.md` and `docs/mockups/tokens.css` 1:1 before building out the rest of the screens. (Skip this gate for focused incremental screens or brownfield apps with an established visual system.)
 3. **Establish the single token source (`docs/mockups/tokens.css`):**
    - **If `DESIGN.md` exists:** derive or sync `docs/mockups/tokens.css` 1:1 from its semantic colors, surface ladder (`Level 0–4`), typography scale (using its documented open-source/system font substitutes or self-hosted offline fonts), spacing, radii, and Responsive Adaptation Contract.
-   - **If an external `DESIGN.md` was supplied:** follow `write-design-system` principles first — keep its token rigor and surface ladder, replace proprietary fonts with open-source/system substitutes, strip third-party brand trademarks, and verify WCAG 2.1 AA contrast.
+   - **If an external `DESIGN.md` was supplied:** follow `write-design-system` principles first — keep its token rigor and surface ladder, replace proprietary fonts with open-source/system substitutes, strip third-party brand trademarks, and verify WCAG 2.2 AA contrast.
    - **If brownfield with no `DESIGN.md` yet:** inspect existing CSS/theme variables and component styles read-only so `tokens.css` matches the live application faithfully (and offer to save `DESIGN.md` via `write-design-system`).
 4. **Open [references/mockup-blueprint.md](references/mockup-blueprint.md) and build true Desktop + Non-Desktop mockups:**
    - Always maintain `docs/mockups/tokens.css`, `docs/mockups/preview-chrome.js`, and `docs/mockups/index.html` (live token & component specimen + clickable screen/component gallery).
@@ -79,12 +83,13 @@ Use [project memory](../project-memory/SKILL.md) to check active UI decisions an
    - **Obey `DESIGN.md` Do's and Don'ts:** enforce accent scarcity (one clear focal primary CTA per view), verify `>= 4.5:1` text contrast in **both** Light and Dark modes AND **both** Desktop and Mobile shells (check sidebar CTAs, active nav states, badges, and muted text), visible `:focus-visible` focus rings, and `>= 44px` touch targets on non-desktop viewports.
    - **Zero external CDNs or network fetches:** all HTML, CSS, fonts, and vanilla JS must render 100% offline without external scripts, stylesheets, or tracking URLs.
    - **Clearly mark non-production status:** keep mockups strictly under `docs/mockups/` (or `.agents/cache/mockups/`), never mixed into `src/`.
-6. **Run mechanical audit AND visually inspect BOTH Desktop and Non-Desktop before presenting:**
+6. **Verifier handoff.** Use `verify-mockup` for every shared suite. The verifier must run the mechanical audit and inspect supported layouts before presenting:
    - Run the bundled validator from the repository root:
      `python3 .agents/skills/create-mockup/scripts/check_mockups.py docs/mockups`
      Fix every error (external CDN URLs, undefined `var(--...)` references in any HTML/CSS including `index.html`, missing desktop/non-desktop responsive rules, broken relative links, placeholder slop, or emoji in UI chrome) before presenting.
    - When a browser preview tool is available, open and visually inspect **BOTH Desktop (`1440px`) AND Mobile (`375px`)** (plus `Tablet 768px` and Light/Dark if enabled) to verify: no horizontal overflow, no clipped text, no floating tabbars escaping the mobile frame, no lonely stretched mobile strips on desktop, no duplicated header/sidebar chrome, and clean contrast on every interactive control. If no browser tool is available, state honestly that visual rendering awaits human review in a browser.
-7. **Register & hand off:** link `docs/mockups/index.html` in `docs/index.md` (when committed under `docs/mockups/`), capture a concise `document` + `checkpoint` record in `project-memory` (and refresh `command-center` when present), and summarize what to click and review across Desktop and Mobile.
+7. **Independent review.** Use `review-mockup` for shared suites. Resolve findings, re-render, repeat verification and obtain exact owner approval. Scratch previews are exploratory only.
+8. **Register & hand off:** link `docs/mockups/index.html` in `docs/index.md` (when committed under `docs/mockups/`), capture a concise `document` + `checkpoint` record in `project-memory` (and refresh `command-center` when present), and summarize what to click and review across Desktop and Mobile.
 
 ## Output
 

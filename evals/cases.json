@@ -481,5 +481,8 @@
   {"id":"ready-to-merge-handles-missing-preset-dispatches","skill":"ready-to-merge","assert":"skill_contains","needles":["not installed in the active preset","engineering-bar","Not checked / risks"]},
   {"id":"implement-change-quick-change-fast-path-is-risk-gated","skill":"implement-change","assert":"skill_contains","needles":["Quick Change fast-path","<= 3 files","auth/authz","DB schemas/migrations","Not checked / risks"]},
   {"id":"drive-delivery-dispatches-deterministically-and-stops-at-human-gates","skill":"drive-delivery","assert":"skill_contains","needles":["work_graph.py dispatch","human_gate: true","dispatch_batch","doctor.py closeout","references/dispatch-contract.md"]},
-  {"id":"drive-delivery-enforces-separation-of-duties-and-loop-caps","skill":"drive-delivery","assert":"skill_contains","needles":["Fresh read-only","reviewer","verifier","2 `changes_requested` rounds","3 failed fix retries","blocked"]}
+  {"id":"drive-delivery-enforces-separation-of-duties-and-loop-caps","skill":"drive-delivery","assert":"skill_contains","needles":["Fresh read-only","reviewer","verifier","2 `changes_requested` rounds","3 failed fix retries","blocked"]},
+  {"id": "design-interface-contract", "skill": "design-interface", "assert": "skill_contains", "needles": ["patterns.md", "x-sdlc-needs", "reading order"]},
+  {"id": "verify-mockup-contract", "skill": "verify-mockup", "assert": "skill_contains", "needles": ["--manual", "verification.json", "pending"]},
+  {"id": "review-mockup-contract", "skill": "review-mockup", "assert": "skill_contains", "needles": ["scorecard.md", "review.json", "independent"]}
 ]

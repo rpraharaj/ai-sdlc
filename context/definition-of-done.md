@@ -5,6 +5,10 @@ description: "Required verification commands and release/hotfix acceptance crite
 status: draft
 tags: [context, quality]
 verified: []
+x-sdlc-required-checks: [test:repo]
+x-sdlc-profile: []
+x-sdlc-needs: []
+x-sdlc-exceptions: []
 ---
 
 # Definition of done
@@ -13,7 +17,11 @@ Commands and observations, not slogans. Copy the exact commands from this consum
 
 Record each applicable check as pass, fail, not applicable (with reason), unknown, or not run. Unknown and not-run required checks block completion. Waivers and approvals follow `context/decision-rights.md` and apply only to the recorded revision. Name any required format, build, or other checks in addition to those below.
 
+Map each required command to a case ID in `x-sdlc-required-checks`. Use `test:repo` for the repository suite and add distinct IDs for separate checks. The verifier compares actual commands and results with this list. Run final checks after task and documentation changes. See `.agents/skills/project-memory/references/verification.md`.
+
 ## Delivery profile
+
+Record the owner-confirmed profile and applicable artifact roles using `.agents/skills/project-memory/references/artifacts.md`. Check the resulting inventory before handoff. Revisit the profile when a change adds a screen, storage, access model, integration or release target.
 
 - **Delivery tier:** (unknown) — `S` (solo MVP), `M` (full-stack app), or `L` (complex or regulated; enforced traceability). Set by the owner with `setup-context`.
 

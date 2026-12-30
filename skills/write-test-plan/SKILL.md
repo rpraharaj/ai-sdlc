@@ -7,7 +7,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.2.0"
+  version: "0.3.0"
   stage: "50-verify"
 ---
 
@@ -39,6 +39,12 @@ If there is no spec, **stop**.
 - Cases that contradict will-not-automate (must be explicit)
 
 ## Procedure
+
+Carry an assumptions register across handoffs. Separate sourced facts from proposals, including transport, response codes, runtimes and test commands. Label unverified commands proposed. For each unresolved choice affecting observable behavior, record the D-* ID, owner if known, impact and required answer. Declare the IDs in `x-sdlc-assumptions` on the scoped document. Block dependent implementation until resolution and refresh the register on approval.
+
+For critical predicates, include a positive interior value, both boundaries and outside values. Vary exclusions independently. In a disposable copy deliberately break the predicate (for example, endpoints only), prove the test fails for the expected reason and passes on the original. Report unexecuted checks. Cite each applicable R-, SC- and TC- ID next to its real assertion. For portable I/O specify encoding, newline ownership and byte expectations. Exercise translating and non-translating streams, or explicitly constrain the caller contract.
+
+Use area-qualified `TC-` IDs and trace each case to a declared requirement or scenario. Confirm fixtures, expected observations, negative paths and the command that can prove them.
 
 1. Read `AGENTS.md` if present. Read strategy, requirements, contracts.
 2. Find the home: `docs/qa/plan-<slug>.md`.

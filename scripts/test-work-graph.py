@@ -26,6 +26,25 @@ def write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+def capture(repo, summary, **data):
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    out = subprocess.run([sys.executable, str(WG.with_name("memory.py")), "capture", "-"],
+                         input=json.dumps({"work": "work:fixture", "summary": summary, **data}),
+                         cwd=repo, text=True, capture_output=True, check=True, timeout=15)
+    return repo / ".agents/knowledge/records" / (json.loads(out.stdout)["id"][6:] + ".json")
+
+
+def sign(repo, rel):
+    path = repo / rel
+    digest = json.loads(run_wg(repo, "validate", "--compact").stdout)["approval_digests"][rel]
+    content = path.read_text(encoding="utf-8").replace("status: draft", "status: stable")
+    if "verified:" not in content:
+        content = content.replace("status: stable", 'status: stable\nverified:\n  - by: "owner"\n    at: "2026-12-01"')
+    if "    evidence:" not in content:
+        content = content.replace("    at:", "    evidence: review:fixture\n    at:")
+    write(path, content.replace("    at:", f"    revision: {digest}\n    at:"))
+
+
 class WorkGraphTests(unittest.TestCase):
     def build_valid_bundle(self, repo: Path) -> None:
         write(repo / "docs/requirements/checkout.md", """---
@@ -137,6 +156,7 @@ x-sdlc-evidence: []
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             self.build_valid_bundle(repo)
+            sign(repo, "docs/requirements/checkout.md")
 
             val = run_wg(repo, "validate", "--today", "2026-12-01", "--json")
             self.assertEqual(val.returncode, 0, val.stdout + val.stderr)
@@ -163,7 +183,8 @@ x-sdlc-evidence: []
             cov = json.loads(run_wg(repo, "coverage", "--json").stdout)
             self.assertEqual(cov["total_items"], 3)  # R-1, R-2, SC-01
             self.assertEqual(cov["covered"], 3)
-            self.assertEqual(cov["verified"], 2)  # R-1 and SC-01 on done TASK-CHK-01
+            self.assertEqual(cov["verified"], 0)
+            self.assertEqual(cov["completed"], 2)  # R-1 and SC-01 on done TASK-CHK-01
 
             # impact
             imp = json.loads(run_wg(repo, "impact", "TASK-CHK-01", "--json").stdout)
@@ -643,6 +664,8 @@ Charge cards safely.
             self.assertEqual([d["path"] for d in ctx["docs"]], ["docs/engineering/payments-guide.md", "docs/tasks/t1.md"])
             self.assertEqual([s["path"] for s in ctx["solutions"]], ["docs/solutions/retry-idempotency.md"])
 
+            self.assertNotEqual(run_wg(repo, "packet", "TASK-PAY-1").returncode, 0)
+            sign(repo, "docs/requirements/pay.md")
             pkt_md = run_wg(repo, "packet", "TASK-PAY-1", "--budget", "1024")
             self.assertEqual(pkt_md.returncode, 0, pkt_md.stderr)
             self.assertIn("# Fresh-Context Task Packet: TASK-PAY-1", pkt_md.stdout)
@@ -669,6 +692,7 @@ type: task
 title: "Add 2FA delta"
 status: archived
 x-sdlc-id: "TASK-AUTH-1"
+x-sdlc-files-to-touch: [src/auth.py]
 x-sdlc-priority: "high"
 x-sdlc-task-status: "ready"
 x-sdlc-updates: ["docs/wiki/capabilities/auth.md"]
@@ -680,6 +704,7 @@ type: task
 title: "Second task"
 status: draft
 x-sdlc-id: "TASK-AUTH-2"
+x-sdlc-files-to-touch: [src/web.py]
 x-sdlc-track: "web"
 x-sdlc-priority: "medium"
 x-sdlc-task-status: "ready"
@@ -814,6 +839,7 @@ Scenario: Persist
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             write(repo / "docs/requirements/hub.md", self.REQS)
+            sign(repo, "docs/requirements/hub.md")
             write(repo / "docs/tasks/slice1.md", self.BATCH)
             val = json.loads(run_wg(repo, "validate", "--json").stdout)
             self.assertEqual(val["tasks_checked"], 3)
@@ -834,6 +860,11 @@ Scenario: Persist
             self.assertEqual(tasks["TASK-HUB-02"]["evidence"], [])
             self.assertEqual(tasks["TASK-HUB-04"]["kind"], "dev")
 
+            nxt = json.loads(run_wg(repo, "next", "--compact").stdout)
+            self.assertEqual(nxt["recommended"], [])
+            self.assertNotEqual(run_wg(repo, "packet", "TASK-HUB-04").returncode, 0)
+            repair = run_wg(repo, "mark", "TASK-HUB-02", "--status", "done", "--evidence", "tests passed")
+            self.assertEqual(repair.returncode, 0, repair.stderr)
             nxt = json.loads(run_wg(repo, "next", "--compact").stdout)
             self.assertEqual([t["id"] for t in nxt["recommended"]], ["TASK-HUB-04"])
             pkt = run_wg(repo, "packet", "TASK-HUB-04", "--budget", "512")
@@ -856,6 +887,7 @@ Scenario: Persist
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             write(repo / "docs/requirements/hub.md", self.REQS)
+            sign(repo, "docs/requirements/hub.md")
             write(repo / "docs/tasks/slice1.md", self.BATCH)
             write(repo / "tests/db/schema.test.ts", 'it("TC-01 [R-1] persists rows", () => {});\n// R-10 is not R-1\n')
             write(repo / "src/app.spec.ts", 'describe("R-3 currency", () => {});\n')
@@ -865,20 +897,22 @@ Scenario: Persist
             rows = {r["id"]: r for r in cov["items"]}
             self.assertEqual(rows["R-1"]["tested_in"], ["tests/db/schema.test.ts"])
             self.assertEqual(rows["R-3"]["tested_in"], ["src/app.spec.ts"])
-            self.assertEqual(rows["R-10"]["tested_in"], ["tests/db/schema.test.ts"])
+            self.assertEqual(rows["R-10"]["tested_in"], [])  # comment-only reference
             self.assertEqual(rows["R-2"]["tested_in"], [])
             self.assertTrue(rows["R-1"]["must"])
             self.assertFalse(rows["R-10"]["must"])
             self.assertEqual(cov["must_untested"], ["R-2"])
             self.assertEqual(cov["covered"], 5)
-            self.assertEqual(rows["R-1"]["verified_by"], ["TASK-HUB-01"])
+            self.assertEqual(rows["R-1"]["verified_by"], [])
+            self.assertEqual(rows["R-1"]["completed_by"], ["TASK-HUB-01"])
             st = json.loads(run_wg(repo, "status", "--format", "json").stdout)
-            self.assertEqual((st["requirements_tested"], st["must_untested"]), (3, 1))
+            self.assertEqual((st["requirements_tested"], st["must_untested"]), (2, 1))
 
     def test_mark_updates_batch_and_task_files_and_verifies_the_write(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             write(repo / "docs/requirements/hub.md", self.REQS)
+            sign(repo, "docs/requirements/hub.md")
             write(repo / "docs/tasks/slice1.md", self.BATCH)
             write(repo / "docs/tasks/TASK-ONE.md", """---
 type: task
@@ -894,11 +928,11 @@ x-sdlc-evidence: []
             self.assertEqual(refused.returncode, 1)
             self.assertIn("without evidence", refused.stderr)
 
+            fixed = run_wg(repo, "mark", "TASK-HUB-02", "--status", "done", "--evidence", "commit 1111111: pytest pass")
+            self.assertEqual(fixed.returncode, 0, fixed.stderr)
             done = run_wg(repo, "mark", "TASK-HUB-04", "--status", "done", "--evidence", "commit def5678; npm test 12/12")
             self.assertEqual(done.returncode, 0, done.stderr)
             self.assertTrue(json.loads(done.stdout)["verified_write"])
-            fixed = run_wg(repo, "mark", "TASK-HUB-02", "--status", "done", "--evidence", "commit 1111111: pytest pass")
-            self.assertEqual(fixed.returncode, 0, fixed.stderr)
             text = (repo / "docs/tasks/slice1.md").read_text(encoding="utf-8")
             self.assertIn("- **Status:** done\n- **Depends on:** `TASK-HUB-01`\n- **Traces to:** R-2\n- **Evidence:** commit def5678; npm test 12/12", text)
             self.assertIn("- **Evidence:** commit 1111111: pytest pass", text)
@@ -1015,7 +1049,7 @@ x-sdlc-task-status: "ready"
 """)
             write(repo / "tests/test_auth.py", """
 def test_login():
-    # R-AUTH-001 SC-AUTH-01 TC-TASK-AUTH-01-01 R-1
+    "R-AUTH-001 SC-AUTH-01 TC-TASK-AUTH-01-01 R-1"
     assert True
 """)
             val = run_wg(repo, "validate", "--json")
@@ -1140,11 +1174,11 @@ x-sdlc-evidence: ["commit abc1234: pytest pass"]
 """)
             write(repo / "tests/test_pay.py", """
 def test_charge():
-    # R-PAY-001
+    "R-PAY-001"
     assert True
 
 def test_refund_direct():
-    # R-PAY-002
+    "R-PAY-002"
     assert True
 
 def test_split():
@@ -1299,6 +1333,7 @@ x-sdlc-evidence: ["ready-to-merge: Ready"]
             self.assertEqual(st["by_phase"]["phase-1"]["done"], 2)
             self.assertEqual(st["by_phase"]["phase-2"]["ready"], 1)
 
+            sign(repo, "docs/requirements/auth.md")
             # Packet includes Read first, Verify, Landmines
             pkt = json.loads(run_wg(repo, "packet", "TASK-AUTH-01", "--compact").stdout)
             self.assertIn("docs/requirements/auth.md", pkt["read_first"])
@@ -1440,6 +1475,7 @@ status: draft
 ---
 # App design
 """)
+            sign(repo, "docs/prd/app.md")
             d3 = json.loads(run_wg(repo, "dispatch", "--compact").stdout)
             self.assertEqual(d3["action"], "human_gate")
             self.assertEqual(d3["stage"], "design")
@@ -1456,6 +1492,7 @@ verified:
 ---
 # App design
 """)
+            sign(repo, "docs/design/app.md")
             d4 = json.loads(run_wg(repo, "dispatch", "--compact").stdout)
             self.assertEqual(d4["action"], "run_skill")
             self.assertEqual(d4["stage"], "plan")
@@ -1530,7 +1567,7 @@ x-sdlc-files-to-touch: []
             self.assertEqual([t["id"] for t in d_one["tasks"]], ["TASK-A"])
 
             # Default text format renders cleanly
-            txt = run_wg(repo, "dispatch")
+            txt = run_wg(repo, "dispatch", "--max-parallel", "3")
             self.assertEqual(txt.returncode, 0, txt.stderr)
             self.assertIn("Action: dispatch_batch", txt.stdout)
             self.assertIn("TASK-A", txt.stdout)
@@ -1559,11 +1596,7 @@ x-sdlc-files-to-touch: [src/checkout.py]
             self.assertTrue(d_rev["fresh_session_required"])
 
             # 2. changes_requested with 1 round -> rework_task (implementer)
-            write(repo / ".agents/knowledge/records/rev1.json", json.dumps({
-                "id": "event:rev1",
-                "at": "2026-12-01T10:00:00Z",
-                "data": {"kind": "review", "task": "TASK-REV-01", "verdict": "changes_requested"},
-            }))
+            rev1 = capture(repo, "First review", kind="review", task="TASK-REV-01", verdict="changes_requested")
             task_path.write_text(task_path.read_text(encoding="utf-8").replace('"in_review"', '"changes_requested"'), encoding="utf-8")
             d_rework = json.loads(run_wg(repo, "dispatch", "--compact").stdout)
             self.assertEqual(d_rework["action"], "rework_task")
@@ -1571,19 +1604,15 @@ x-sdlc-files-to-touch: [src/checkout.py]
             self.assertFalse(d_rework["human_gate"])
 
             # 3. 2nd consecutive changes_requested -> hard stop escalate
-            write(repo / ".agents/knowledge/records/rev2.json", json.dumps({
-                "id": "event:rev2",
-                "at": "2026-12-01T11:00:00Z",
-                "data": {"kind": "review", "task": "TASK-REV-01", "verdict": "changes_requested"},
-            }))
+            rev2 = capture(repo, "Second review", kind="review", task="TASK-REV-01", verdict="changes_requested")
             d_cap = json.loads(run_wg(repo, "dispatch", "--compact").stdout)
             self.assertEqual(d_cap["action"], "escalate")
             self.assertTrue(d_cap["human_gate"])
             self.assertEqual(d_cap["agent_profile"], "coordinator")
 
             # 4. Approved + done without verification record -> verify_release (verifier)
-            (repo / ".agents/knowledge/records/rev1.json").unlink()
-            (repo / ".agents/knowledge/records/rev2.json").unlink()
+            rev1.unlink()
+            rev2.unlink()
             write(task_path, """---
 type: task
 title: "Checkout total"
@@ -1605,18 +1634,11 @@ x-sdlc-evidence: ["pytest: 3/3 pass"]
             self.assertEqual(d_ver["recommended_skill"], "ready-to-merge")
             self.assertTrue(d_ver["fresh_session_required"])
 
-            # 5. With verification record -> human go-live gate before cut-release
-            write(repo / ".agents/knowledge/records/ver1.json", json.dumps({
-                "id": "event:ver1",
-                "at": "2026-12-01T12:00:00Z",
-                "data": {"kind": "review", "task": "TASK-REV-01", "verdict": "approved"},
-            }))
+            # 5. A generic review without a matching revision or checks cannot establish Ready.
+            capture(repo, "General review", kind="review", task="TASK-REV-01", verdict="approved")
             d_rel = json.loads(run_wg(repo, "dispatch", "--compact").stdout)
-            self.assertEqual(d_rel["action"], "human_gate")
-            self.assertEqual(d_rel["stage"], "release")
-            self.assertTrue(d_rel["human_gate"])
-            self.assertEqual(d_rel["recommended_skill"], "cut-release")
-            self.assertEqual(d_rel["agent_profile"], "releaser")
+            self.assertEqual(d_rel["action"], "verify_release")
+            self.assertEqual(d_rel["agent_profile"], "verifier")
 
     def test_dispatch_open_decision_gate_and_phase_filter(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1701,15 +1723,8 @@ x-sdlc-files-to-touch: [src/auth/tokens.py, src/auth/middleware.py]
 ---
 # TASK-ACT-01
 """)
-            write(repo / ".agents/knowledge/records/cp1.json", json.dumps({
-                "id": "event:cp1",
-                "at": "2026-12-11T09:00:00Z",
-                "data": {
-                    "kind": "checkpoint",
-                    "status": "in_progress",
-                    "next_step": "Add expiry unit test and dispatch reviewer",
-                },
-            }))
+            capture(repo, "Working", kind="checkpoint", status="in_progress",
+                    next_step="Add expiry unit test and dispatch reviewer")
             brief = run_wg(repo, "status", "--brief").stdout
             self.assertIn("[ai-sdlc session brief]", brief)
             self.assertIn("in_flight: TASK-ACT-01[in_progress](src/auth/tokens.py,src/auth/middleware.py)", brief)

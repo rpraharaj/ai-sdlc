@@ -37,6 +37,8 @@ If the stack is not decided yet, **do not silently pick one**. First confirm the
 
 ## Procedure
 
+**Source toolbox boundary.** If the current folder is the AI SDLC source toolbox (root maintainer instructions or the pack installer and source catalog), stop. Never scaffold a product, configure product context or offer a nested alternative here. Keep the toolbox untouched. Ask for a separate sibling project folder or the path of an existing product repository. Follow the root installation instructions there.
+
 Carry the idea or task's work ID into the new checkout. After scaffolding, use [project memory](../project-memory/SKILL.md) to capture the scaffold paths, link the brief, and bring forward any decisions that were recorded before the repo existed.
 
 1. Check `context/resources.yaml` (`package_registries` and `stack_boundaries`) before running any package-manager command. Never pull from public registries when `public_allowed: no`, and respect any pinned enterprise runtime/framework versions. When no pinned version is mandated, choose the **latest actively maintained stable/LTS versions** with lowest known vulnerability footprint and pin via lockfile.

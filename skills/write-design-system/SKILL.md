@@ -41,15 +41,17 @@ If the product's audience and core journeys are still unknown, **stop** and name
 
 - Visual aesthetic direction, icon family, and brand personality (propose 2–3 clear options with trade-offs; let the human choose)
 - Color palette, light/dark mode support, and density (compact enterprise vs. spacious consumer, plus whether desktop stays compact/dense or opens up)
-- Target WCAG level (default recommendation: WCAG 2.1 AA) and supported viewports/breakpoints (Desktop vs. Tablet vs. Mobile shells)
+- Target WCAG level (default recommendation: WCAG 2.2 AA) and supported viewports/breakpoints (Desktop vs. Tablet vs. Mobile shells)
 - Adoption of an existing UI component library vs. custom primitives
 
 ## Procedure
 
+Start with `design-interface` and the preliminary view inventory. Keep tokens provisional through visual exploration. Finalize the chosen direction once, after owner selection. Use the template token names, including concrete light values for canvas, primary text, accent and on-accent. Test normal labels, placeholders, hints and footnotes at 4.5:1 in every state.
+
 Use [project memory](../project-memory/SKILL.md) to check existing UI/design decisions and link the resulting design system under the active work ID. Work in `planner` or `shaper` mode.
 
 1. Check `context/resources.yaml` (`design_and_ui`), any existing `DESIGN.md`, and CSS/Tailwind/token files in the repo so existing brand tokens or component libraries are preserved, never duplicated.
-2. If the user provides an **external `DESIGN.md` reference** (for example, an inspiration spec or exported design-system file): adapt its structural rigor (surface ladder, spacing rhythm, typography hierarchy, component anatomy, and Do/Don't discipline) to this product's own identity — **strip any third-party brand names/trademarks**, replace proprietary fonts with approved open-source or system font substitutes, verify WCAG 2.1 AA contrast ratios, and add OKF v0.3 frontmatter plus app-shell wireframes and interactive states.
+2. If the user provides an **external `DESIGN.md` reference** (for example, an inspiration spec or exported design-system file): adapt its structural rigor (surface ladder, spacing rhythm, typography hierarchy, component anatomy, and Do/Don't discipline) to this product's own identity — **strip any third-party brand names/trademarks**, replace proprietary fonts with approved open-source or system font substitutes, verify WCAG 2.2 AA contrast ratios, and add OKF v0.3 frontmatter plus app-shell wireframes and interactive states.
 3. Otherwise, if no visual direction is decided yet, propose a concrete recommendation (with 1–2 alternatives and trade-offs covering layout density, color mood, surface/elevation style, typography pairing, and component library) and get human confirmation.
 4. Open [references/design-system-template.md](references/design-system-template.md). Fill every section cleanly (write `n/a — <reason>` if truly inapplicable):
    - OKF v0.3 frontmatter (`type: design-system`, `x-sdlc-id: DESIGN-SYS-01`, `sources` pointing to the PRD/brief)

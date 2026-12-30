@@ -677,6 +677,37 @@ def check_delivery_tier(root: Path, notes: list[dict[str, str]]) -> None:
             "with the owner (Tier L enforces PRD acceptance coverage, coverage categories, and strict closeout).")})
 
 
+def readiness(root: Path, scope: str) -> dict:
+    """Show actionable unknowns without blocking builds on unrelated release-only questions."""
+    rows = []
+    def add(name, status, required):
+        rows.append({"area": name, "status": status, "required": required})
+
+    agents = root / "AGENTS.md"
+    commands = dict(AGENTS_CMD_RE.findall(agents.read_text(encoding="utf-8"))) if agents.is_file() and not agents.is_symlink() else {}
+    for command in ("Test", "Build", "Lint", "Typecheck"):
+        value = commands.get(command, "").strip()
+        add(command, "configured" if value and not PLACEHOLDER_RE.search(value) else "unknown",
+            command == "Test" or scope == "release")
+    for name in CORE_CONTEXT_FILES:
+        path = root / "context" / name
+        status = "missing"
+        if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root.resolve()):
+            content = path.read_text(encoding="utf-8")
+            template = root / ".agents/ai-sdlc/context" / name
+            untouched = template.is_file() and not template.is_symlink() and content == template.read_text(encoding="utf-8")
+            if untouched or not content.strip() or PLACEHOLDER_RE.search(content):
+                status = "incomplete"
+            elif re.search(r"^status: *stable *$", content, re.M) and re.search(r"^  - by: *\S", content, re.M):
+                status = "attested"
+            else:
+                status = "draft"
+        add(name, status, scope == "release" or name == "definition-of-done.md")
+    blockers = [r["area"] for r in rows if r["required"] and r["status"] not in {"configured", "attested"}]
+    return {"scope": scope, "tier": delivery_tier(root), "areas": rows, "blockers": blockers,
+            "status": "needs_context" if blockers else "configured"}
+
+
 def check_context(root: Path, findings: list[dict[str, str]]) -> None:
     ctx_dir = root / "context"
     if not ctx_dir.is_dir() or not has_product_code(root):
@@ -1338,7 +1369,11 @@ def _run_helper_json(root: Path, script: Path, args: list[str]) -> dict | None:
         data = json.loads(proc.stdout)
     except json.JSONDecodeError:
         return None
-    return data if isinstance(data, dict) else None
+    if not isinstance(data, dict):
+        return None
+    if proc.returncode and not (args[0] == "validate" and proc.returncode == 1 and data.get("errors")):
+        return None
+    return data
 
 
 def _commits_since(root: Path, iso_time: str | None) -> int | None:
@@ -1448,15 +1483,40 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
     tasks: dict = {}
     val: dict | None = None
     cov: dict | None = None
-    if wg.is_file():
+    verification = {"verified": False, "reason": "Validation unavailable"}
+    if not wg.is_file() or wg.is_symlink():
+        item("HELPER_UNAVAILABLE", "Work graph helper unavailable.", "Restore the installed project-memory skill.")
+    else:
         wg_supports_strict = strict and ('"--strict"' in wg.read_text(encoding="utf-8", errors="ignore"))
         val_args = ["validate", "--json", "--strict"] if wg_supports_strict else ["validate", "--json"]
         val = _run_helper_json(root, wg, val_args)
+        if not val or not isinstance(val.get("errors"), list) or not isinstance(val.get("tasks_checked"), int):
+            item("HELPER_UNAVAILABLE", "Work graph validation failed to return results.", "Run work_graph.py validate --json.")
+            val = None
         if val and val.get("errors"):
             item("TASKS_INVALID", f"`work_graph.py validate` reports {len(val['errors'])} error(s): {'; '.join(val['errors'][:3])}",
                  "Fix each error (task files need `type: task-batch` or `type: task`; done tasks need evidence) and re-run `work_graph.py validate`.")
         view = _run_helper_json(root, wg, ["view", "--format", "json"])
-        tasks = (view or {}).get("tasks") or {}
+        if (not view or not isinstance(view.get("tasks"), dict)
+                or not isinstance(view.get("verification"), dict)
+                or not isinstance(view["verification"].get("verified"), bool)
+                or (val and len(view["tasks"]) != val["tasks_checked"])):
+            item("HELPER_UNAVAILABLE", "Task and verification results unavailable.", "Run work_graph.py view --format json.")
+        else:
+            tasks = view["tasks"]
+            verification = view["verification"]
+            report = view.get("artifact_plan") or {}
+            complete = bool(tasks) and all(t["status"] in {"done", "withdrawn"} for t in tasks.values())
+            gaps = [r for r in report.get("rows", []) if r["state"] not in {"current", "not applicable"}
+                    and (r["phase"] == "build" or (strict and complete and r["phase"] == "release"))]
+            if gaps:
+                item("ARTIFACT_GAPS", "Outstanding artifacts: " + ", ".join(dict.fromkeys(r["role"] for r in gaps)),
+                     "Run work_graph.py artifacts --release --compact and resolve the first prerequisite.")
+            outstanding = {tid: paths for tid, paths in view.get("approval_gaps", {}).items()
+                           if tasks[tid]["status"] in {"in_progress", "in_review", "changes_requested", "done"}}
+            if outstanding:
+                item("APPROVAL_REQUIRED", "Missing or stale approvals for " + ", ".join(sorted(outstanding)[:6]),
+                     "Check work_graph.py validate --compact for the approval digests and obtain owner sign-off.")
         cov = _run_helper_json(root, wg, ["coverage", "--compact"])
         if cov and cov.get("total_items"):
             if cov.get("must_uncovered"):
@@ -1473,8 +1533,9 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
                     item("STATIC_ONLY_TESTS", summary, action)
                 else:
                     notes.append({"id": "STATIC_ONLY_TESTS", "summary": summary})
-        if tasks and not cov:
-            notes.append({"id": "COVERAGE_UNAVAILABLE", "summary": "`work_graph.py coverage` did not return JSON."})
+        if not cov or not isinstance(cov.get("total_items"), int) or not all(
+                isinstance(cov.get(k), list) for k in ("must_uncovered", "must_untested", "must_static_only")):
+            item("HELPER_UNAVAILABLE", "Coverage results unavailable.", "Run work_graph.py coverage --compact.")
     active_tasks = [tid for tid, t in tasks.items() if t.get("status") != "withdrawn"]
     done = [tid for tid, t in tasks.items() if t.get("status") == "done"]
 
@@ -1570,36 +1631,21 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
 
     records = _memory_records(root)
     mem_script = root / ".agents/skills/project-memory/scripts/memory.py"
-    if mem_script.is_file():
-        if records:
-            git_proc = run_git(root, "rev-parse", "--show-toplevel")
-            if git_proc is not None and git_proc.returncode == 0:
-                try:
-                    mproc = subprocess.run(
-                        [sys.executable, str(mem_script), "check", "--compact"],
-                        cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
-                    )
-                except (OSError, subprocess.SubprocessError):
-                    mproc = None
-                if mproc is not None:
-                    mdata = None
-                    if mproc.stdout.strip():
-                        try:
-                            parsed_m = json.loads(mproc.stdout)
-                            if isinstance(parsed_m, dict):
-                                mdata = parsed_m
-                        except json.JSONDecodeError:
-                            mdata = None
-                    if isinstance(mdata, dict) and mdata.get("corrupt_records"):
-                        names = ", ".join(c.get("file", "?") for c in mdata["corrupt_records"][:5] if isinstance(c, dict))
-                        item("MEMORY_CORRUPT_STORE",
-                             f"Project memory has {len(mdata['corrupt_records'])} corrupt/hash-mismatched record(s): {names}.",
-                             "Confirm quarantine of corrupt record(s) into `.agents/knowledge/quarantine/` and re-capture via `memory.py capture`.")
-                    elif mdata is None and mproc.returncode != 0:
-                        err_line = ((mproc.stderr or "").strip().splitlines() or ["memory.py check failed"])[0]
-                        item("MEMORY_CORRUPT_STORE",
-                             f"Project memory failed validation (exit {mproc.returncode}): {err_line}",
-                             "Run `memory.py check` to locate corrupt record(s), confirm quarantine, and re-capture via `memory.py capture`.")
+    if not mem_script.is_file() or mem_script.is_symlink():
+        item("HELPER_UNAVAILABLE", "Project memory helper unavailable.", "Restore the installed project-memory skill.")
+    else:
+        try:
+            proc = subprocess.run([sys.executable, str(mem_script), "check", "--compact"], cwd=root,
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+            report = json.loads(proc.stdout)
+            if not isinstance(report, dict) or not isinstance(report.get("snapshot"), dict):
+                raise ValueError("missing memory snapshot")
+            if report.get("corrupt_records"):
+                item("MEMORY_CORRUPT_STORE", "Project memory contains corrupt records.", "Inspect memory.py check.")
+            elif proc.returncode:
+                item("MEMORY_CHECK_FAILED", "Project memory reported unresolved diagnostics.", "Inspect memory.py check.")
+        except (OSError, subprocess.SubprocessError, ValueError):
+            item("HELPER_UNAVAILABLE", "Project memory check unavailable.", "Run memory.py check --compact.")
         latest = max((r.get("at", "") for r in records), default="")
         behind = _commits_since(root, latest or None)
         if behind is not None and behind >= window:
@@ -1610,16 +1656,9 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
             else:
                 item("MEMORY_STALE", mem_summary,
                      "Capture a `checkpoint` (status + next_step + evidence) and an `implementation` record for the finished work with `memory.py capture -`.")
-        verified_recent = False
-        recent = run_git(root, "rev-list", f"-n{max(window, 1)}", "HEAD")
-        recent_heads = set(recent.stdout.split()) if recent is not None and recent.returncode == 0 else set()
-        for rec in records:
-            if rec["data"].get("kind") in {"review", "test-run", "release"} and (rec.get("snapshot") or {}).get("head") in recent_heads:
-                verified_recent = True
-                break
-        if done and not verified_recent:
-            item("NO_READY_EVIDENCE", f"{len(done)} task(s) are done but no `review` or `test-run` record exists for the last {window} commit(s).",
-                 "Run `review-change` and `ready-to-merge` for the slice, then record the verdict (`memory.py test ...` or a `review` record).")
+        if done and not verification["verified"]:
+            item("NO_READY_EVIDENCE", verification["reason"],
+                 "Rerun the required checks and record a scoped Ready verdict for this exact checkout.")
 
     # Review loop limit: count changes_requested review rounds per task since last approved/ready review
     cr_rounds: dict[str, int] = {}
@@ -1723,7 +1762,7 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
     for f in findings:
         if f["id"] == "AGENTS_UNKNOWN_CMD":
             item(f["id"], f["summary"], "Record the observed commands in `AGENTS.md` `## This repo` (one per line) and mirror them into `context/definition-of-done.md`.")
-        elif f["id"] == "CONTEXT_TEMPLATE_PLACEHOLDERS":
+        elif f["id"] == "CONTEXT_TEMPLATE_PLACEHOLDERS" and (strict or "definition-of-done.md" in f["summary"]):
             item(f["id"], f["summary"], "Replace the template placeholders with this repo's real values (definition-of-done gets the same commands as `AGENTS.md`).")
 
     agents_file = root / "AGENTS.md"
@@ -1752,6 +1791,7 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
         "root": root.as_posix(),
         "status": "clean" if not items else "needs_closeout",
         "window_commits": window,
+        "verification": verification,
         "items": items,
         "notes": notes,
     }
@@ -1834,6 +1874,10 @@ def main() -> int:
     p_heal.add_argument("--apply", action="store_true", help="apply Tier 0 ephemeral fixes (dry-run without this flag)")
     p_heal.add_argument("--compact", action="store_true")
 
+    p_ready = sub.add_parser("readiness", help="list missing project facts for the selected activity")
+    p_ready.add_argument("--root", type=Path, default=Path.cwd())
+    p_ready.add_argument("--scope", choices=("build", "release"), default="build")
+    p_ready.add_argument("--compact", action="store_true")
     p_close = sub.add_parser("closeout", help="list end-of-slice bookkeeping still missing (tasks, coverage, memory, wiki, Ready evidence)")
     p_close.add_argument("--root", type=Path, default=Path.cwd())
     p_close.add_argument("--commits", type=int, default=CLOSEOUT_COMMIT_WINDOW, help="commit window before memory/logs count as stale (default: 3)")
@@ -1897,6 +1941,10 @@ def main() -> int:
         print(dump(out, args.compact))
         return 0
 
+    if args.cmd == "readiness":
+        report = readiness(root, args.scope)
+        print(dump(report, args.compact))
+        return 1 if report["blockers"] else 0
     if args.cmd == "closeout":
         if args.commits < 1:
             print("pack-doctor: --commits must be at least 1", file=sys.stderr)

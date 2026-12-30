@@ -2,6 +2,10 @@
 
 A pilot tests this pack in one real product workstream. Pack validation is structural evidence; model behavior requires observed runs. Do not describe an unrun pilot as proven portability.
 
+See the [starter benchmark](pilot-results.md) for initial synthetic results. For product evidence, repeat the record below for a new small app, an existing codebase and a multi-role change. Use each team's normal process on comparable work as the baseline. Track elapsed time to the first verified change, reviewer corrections, wrong skill selections, repeated questions, unsupported claims and checks missed. Record sample sizes and differences in scope.
+
+Review overlapping skills against actual routing mistakes and handoffs. Merge procedures only when their inputs, ownership and expected results coincide. Retain distinct approval boundaries and check affected routes again before changing a preset.
+
 ## Before the first run
 
 The pilot owner completes this record in the consuming repo's existing docs home (or `docs/qa/ai-sdlc-pilot.md`):

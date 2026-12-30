@@ -20,3 +20,5 @@ Profile: `implementer`. Not a separate UI agent.
 6. After review and the human gate, give the exact revision and acceptance evidence to `verifier` for `ready-to-merge`.
 
 Workflow: `deliver-slice`.
+
+[Check skill availability by preset](README.md#find-the-smallest-preset) before following this card.

@@ -26,6 +26,8 @@ Single visual source of truth for humans, HTML mockups (`docs/mockups/tokens.css
 
 ## 1. Visual direction & anti-patterns
 
+- **Primary task, user, device and context:** <evidence and open constraints>
+- **Design choice:** <alternatives, reference principles, hierarchy, distinctive interaction and owner decision>
 - **Brand / aesthetic mood:** <e.g. calm editorial workspace, crisp dense enterprise console, high-contrast minimal utility>
 - **Information density:** compact | balanced | spacious
 - **Color modes:** light-only | dark-only | light + dark (respect `prefers-color-scheme` + explicit toggle)
@@ -57,7 +59,7 @@ Define semantic roles first so light/dark theming, HTML mockups (`docs/mockups/t
 | `--bg-subtle` | Secondary fills, table stripes, hover rows | | | — |
 | `--text-primary` | Primary body and headings | | | >= 4.5:1 vs canvas/surface |
 | `--text-secondary` | Captions, metadata, labels | | | >= 4.5:1 |
-| `--text-muted` | Disabled labels, placeholders, footnotes | | | >= 3:1 (or decorative only) |
+| `--text-muted` | Hints, placeholders and footnotes | | | >= 4.5:1 for normal text |
 | `--border-default` | 1px hairlines, dividers, card borders | | | >= 3:1 for interactive inputs |
 | `--border-strong` | Input focus borders, emphasized dividers | | | >= 3:1 |
 | `--accent-primary` | Primary CTA, active focus, active link | | | >= 4.5:1 with `--on-accent` |
@@ -170,7 +172,7 @@ Sketch **BOTH** the **Desktop (`>= 1024px`)** and **Non-Desktop (Mobile `< 640px
 
 ## 5. Accessibility, motion & copy standards
 
-- **Target standard:** WCAG 2.1 AA (or program-specified target)
+- **Target standard:** WCAG 2.2 AA (or program-specified target)
 - **Keyboard & focus:** 100% keyboard operable; visible Level 4 focus ring on every interactive control; skip-to-content link
 - **Motion:** Honor `prefers-reduced-motion: reduce`; keep transitions <= 200ms
 - **Copy & formatting:** <concise verb-first button style, date/timezone/currency formatting, truncation & tooltip policy>

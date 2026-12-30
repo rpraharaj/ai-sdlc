@@ -18,3 +18,5 @@ Profile: `shaper`.
 4. Experiments use a metric the product already has (`design-experiment`).
 
 Workflow: `shape-initiative`.
+
+[Check skill availability by preset](README.md#find-the-smallest-preset) before following this card.

@@ -222,5 +222,16 @@
     "expected_skill": "sunset-feature",
     "acceptable_alternatives": ["data-change"],
     "forbidden_skills": ["revert-change", "start-project"]
-  }
+  },
+  {
+    "id": "trigger-drive-delivery",
+    "preset": "starter",
+    "prompt": "Drive delivery through the backlog until the next milestone, then stop for my sign-off.",
+    "expected_skill": "drive-delivery",
+    "acceptable_alternatives": [],
+    "forbidden_skills": ["cut-release", "implement-change"]
+  },
+  {"id": "trigger-design-interface", "preset": "starter", "prompt": "Plan the screen hierarchy and compare two workflows for a support queue before drawing any HTML.", "expected_skill": "design-interface", "acceptable_alternatives": [], "forbidden_skills": ["implement-change"]},
+  {"id": "trigger-verify-mockup", "preset": "starter", "prompt": "Exercise our existing offline prototype at desktop and mobile widths and capture browser evidence.", "expected_skill": "verify-mockup", "acceptable_alternatives": [], "forbidden_skills": ["implement-change"]},
+  {"id": "trigger-review-mockup", "preset": "starter", "prompt": "Critique the visual hierarchy in these verified mockup screenshots and score the design.", "expected_skill": "review-mockup", "acceptable_alternatives": [], "forbidden_skills": ["implement-change"]}
 ]

@@ -11,6 +11,7 @@ generated:
 verified: []
 x-sdlc-id: "DES-<AREA>-01"
 x-sdlc-work: "<work-or-issue-id>"
+x-sdlc-assumptions: []
 ---
 
 # Design: <initiative>
@@ -26,6 +27,13 @@ Keep every heading. Write `n/a — <reason>` when a section does not apply. Do n
 - **ADRs:** <paths or none>
 - **Requirements / NFRs / contracts:** <applicable paths and source revisions, or small-change reason>
 - **Approval evidence:** <reference in the home named by context/decision-rights.md, or unassigned; status stays draft/review until recorded in `verified`>
+
+## Assumptions requiring decisions
+
+| Decision ID | Proposed choice | Evidence or open question | Impact | Owner if known |
+| --- | --- | --- | --- | --- |
+
+Keep the pending IDs in `x-sdlc-assumptions` until resolved. Distinguish proposed commands and interfaces from confirmed contracts.
 
 ## Requirement coverage
 

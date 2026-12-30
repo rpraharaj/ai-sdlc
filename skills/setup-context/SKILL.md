@@ -7,7 +7,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.2.0"
+  version: "0.4.0"
   stage: "70-govern"
 ---
 
@@ -40,6 +40,14 @@ Do not invent owners, systems, environments, or approval rules. Never mark an `I
 - Certification of any `INFERRED` or `AMBIGUOUS` domain glossary terms and forbidden confusions
 
 ## Procedure
+
+After installation run `python3 .agents/skills/project-memory/scripts/work_graph.py preflight --compact` in the actual client session. Report denied write capabilities and arrange an authorized handoff before tracked edits.
+
+**Source toolbox boundary.** If the current folder is the AI SDLC source toolbox (root maintainer instructions or the pack installer and source catalog), stop. Never scaffold a product, configure product context or offer a nested alternative here. Keep the toolbox untouched. Ask for a separate sibling project folder or the path of an existing product repository. Follow the root installation instructions there.
+
+Record the applicable [project profile](../project-memory/references/artifacts.md) in the definition of done for M/L and specialist S projects. Run `work_graph.py artifacts --compact` before generating documents. Establish build commands after scaffolding, then certify the definition of done.
+
+Use [candidate verification](../project-memory/references/verification.md) to link scope, obtain digest-bound approvals, and map required check IDs to the actual commands.
 
 Use [project memory](../project-memory/SKILL.md) to capture the certified context baseline under a dedicated onboarding work ID once the human confirms the answers. Work in `planner` mode when persisting docs; preserve every non-template fact already in `AGENTS.md` or `context/`.
 

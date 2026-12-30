@@ -4,7 +4,7 @@ Install from a reviewed, pinned source revision. Procedures stay vendor-neutral;
 
 ## Requirements and operating systems
 
-The installer, validator, and every bundled helper need Git and Python 3.9 or later, and use only the standard library. They run on macOS, Linux, and Windows. Commands in this guide use `python3`; on Windows, use `py -3` (or `python` when it is Python 3.9+), for example `py -3 scripts\install-pack.py C:\src\my-app --preset starter --navigation`. Quote paths that contain spaces. Output is UTF-8 on every platform, including legacy Windows consoles and pipes.
+Installation, pack validation and core helpers use Git and Python 3.9 or later with the standard library. Automated prototype capture additionally uses Python Playwright and a compatible installed browser. Without them, use the [witnessed verification procedure](skills/verify-mockup/SKILL.md) and keep missing observations pending. They run on macOS, Linux, and Windows. Commands in this guide use `python3`; on Windows, use `py -3` (or `python` when it is Python 3.9+), for example `py -3 scripts\install-pack.py C:\src\my-app --preset starter --navigation`. Quote paths that contain spaces. Output is UTF-8 on every platform, including legacy Windows consoles and pipes.
 
 The repository ships a `.gitattributes` that keeps text files on LF line endings, so checkouts with `core.autocrlf=true` keep clean installs and matching digests.
 
@@ -22,7 +22,9 @@ From this pack, with an existing product directory:
 python3 scripts/install-pack.py <product-repo> --preset starter --navigation --adapter claude
 ```
 
-Choose a `--preset`: `minimal` (22 essential skills + conflict resolution, living wiki, visual command center, safety gates, and all 6 helpers; smallest per-turn prompt footprint), `starter` (45 idea-to-production, brownfield onboarding, design-system, HTML mockup, data-model, everyday engineering passes/fixes/upgrades, wiki, and dashboard skills), `engineering` (54 core engineering + onboarding + incident/postmortem + sunset + release skills), or `full` (all 81 skills; default when `--preset` is omitted). Add optional `--adapter <client>` (`antigravity`, `claude`, `codex`, `copilot`, `cursor`, `gemini`, `kiro`; repeatable) to wire non-overwriting client pointers, and optional `--with-hooks` to install non-overwriting thin hook templates (`.githooks/pre-commit` plus matching client hook templates; Git hooks stay opt-in until you run `git config core.hooksPath .githooks`). The installer adds `.agents/cache/` to the product repo's `.gitignore` so local repo-graph caches, local task claims, and generated `.agents/cache/command-center.html` dashboards are never committed.
+[Choose the preset](README.md#choose-a-preset) that fits your project. Add optional `--adapter <client>` (`antigravity`, `claude`, `codex`, `copilot`, `cursor`, `gemini`, `kiro`; repeatable) to wire non-overwriting client pointers, and optional `--with-hooks` to install non-overwriting thin hook templates (`.githooks/pre-commit` plus matching client hook templates; Git hooks stay opt-in until you run `git config core.hooksPath .githooks`). The installer adds `.agents/cache/` to the product repo's `.gitignore` so local repo-graph caches, local task claims, and generated `.agents/cache/command-center.html` dashboards are never committed.
+
+Use `--navigation` for delegated delivery. Standalone skills work without navigation. The driver checks each assigned profile against the installed inventory with `work_graph.py dispatch --delegate --compact`. When adding navigation, first inspect `--plan-update --navigation` and preserve team rules. Check actual host permissions separately.
 
 The default is a dry run. It checks collisions before copying anything and lists every clashing path. Inspect any existing skill with the same name, including user-level skills in each chosen client. Do not silently replace a team's procedures. To keep skill folders the product repo already has under `.agents/skills/`, add `--skip-existing-skills`: those skills stay the team's, the pack installs the rest, and the inventory records them in `skipped_skills` (avoid skipping skills that bundle helper scripts — `project-memory`, `onboard-codebase`, `pack-doctor`, `command-center`, `ready-to-merge` — unless equivalent helpers remain wired).
 
@@ -64,7 +66,15 @@ Add `--expect-navigation` to assert that profiles, playbooks, and workflows must
 
 Follow [pilot.md](docs/reference/pilot.md) to verify actual client behavior, approval evidence, and program facts. If discovery fails, use the [pointer adapters](adapters/README.md) and merge pointers into existing client files.
 
+### Inspect configuration
+
+After installation, run `python3 .agents/skills/pack-doctor/scripts/doctor.py readiness --scope build --compact` in the product. Use `--scope release` to include decision rights and environments. Review unknowns with the project owner. The command reports configuration and never executes a project check.
+
 ## 5. Update an existing install
+
+The expanded starter preset includes UI specifications, architecture, contracts, non-functional requirements, test strategy and planning, regression packs, monitoring and runbooks. After updating, reconcile the definition of done with the refreshed copy under `.agents/ai-sdlc/context/`. Record the [project profile](skills/project-memory/references/artifacts.md) and run `work_graph.py artifacts --compact` before resuming Tier M or L work. Review existing document roles and linkage. Never sign a pre-existing document just to clear a gap.
+
+**Migration for existing teams.** Update the entire project-memory scripts folder together with pack-doctor and command-center. Review the preserved project files against the installed reference copies. Map actual required checks in the definition of done and refresh the [approval and verification evidence](skills/project-memory/references/verification.md) on the exact candidate. Old test runs and review summaries remain history. PR labels alone cannot waive guarded tests.
 
 The initial installer deliberately refuses repeat installs and points to `--plan-update`. Update through a reviewed product-repo diff:
 

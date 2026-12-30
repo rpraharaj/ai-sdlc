@@ -36,13 +36,15 @@ Rules that will get a PR sent back:
 
 ## Check
 
+When skill descriptions, stages, workflows or presets change, run `python3 scripts/check-pack.py --refresh-catalog --structure-only` to update the README and offline guide. Review the generated diff.
+
 From the repo root:
 
 ```sh
 python3 scripts/check-pack.py
 ```
 
-It must exit 0. It includes structural validation, AST stdlib-only and security/hygiene ratchets, static evals (`scripts/check-evals.py`), and all seven automated test suites (`scripts/test-check-pack.py`, `scripts/test-project-memory.py`, `scripts/test-scan-repo.py`, `scripts/test-work-graph.py`, `scripts/test-acceptance-guard.py`, `scripts/test-doctor.py`, and `scripts/test-command-center.py`). New validator rules need both valid inputs and rejected mutations at the CLI boundary. CI runs the same command. That is the mechanical bar. Reviewers still apply the skill standard, document standard, and portability denylist by reading the diff.
+It must exit 0. It includes structural validation, AST stdlib-only and security/hygiene ratchets, static evals (`scripts/check-evals.py`), and the automated regression suites. New validator rules need both valid inputs and rejected mutations at the CLI boundary. CI runs the same command. That is the mechanical bar. Reviewers still apply the skill standard, document standard, and portability denylist by reading the diff.
 
 ## Pull request
 

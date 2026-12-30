@@ -10,8 +10,10 @@ docs/mockups/                         # (or .agents/cache/mockups/ when scratch-
 ├── preview-chrome.js                 # Zero-dep collapsible preview toolbar (Desktop/Tablet/Mobile/Split + states + theme)
 ├── index.html                        # Visual Token & Component Specimen + Clickable Screen/Journey Gallery
 ├── fonts/                            # Optional self-hosted open-source woff2 fonts (zero remote requests)
+├── manifest.json                     # Approved view scope and expected interactions
+├── reviews/                          # Verification, screenshots and critique
+├── directions/comparison.html               # Direction-First Gate: 2–3 distinct visual directions on the #1 hero screen
 ├── screens/
-│   ├── directions.html               # Direction-First Gate: 2–3 distinct visual directions on the #1 hero screen
 │   ├── <primary-view>.html           # Full screen mockup (imports ../tokens.css and ../preview-chrome.js)
 │   └── <new-feature-screen>.html     # Added incrementally later in the lifecycle
 └── components/
@@ -25,7 +27,7 @@ docs/mockups/                         # (or .agents/cache/mockups/ when scratch-
 
 | Scenario | Files to create / update | Required interactive affordances |
 | --- | --- | --- |
-| **Direction-First Gate (Greenfield / Redesign Pass 1)** | `tokens.css`, `preview-chrome.js`, `screens/directions.html`, `index.html` | 1-click switcher comparing 2–3 genuinely distinct visual personalities on the #1 hero screen across **Desktop AND Mobile** before building remaining screens |
+| **Direction-First Gate (Greenfield / Redesign Pass 1)** | `tokens.css`, `preview-chrome.js`, `directions/comparison.html`, `index.html` | 1-click switcher comparing 2–3 genuinely distinct visual personalities on the #1 hero screen across **Desktop AND Mobile** before building remaining screens |
 | **Design Guide (Sample Screens)** | `tokens.css`, `preview-chrome.js`, `index.html`, plus 2–3 representative `screens/*.html` | Live token swatches (light/dark), component specimen, Desktop/Tablet/Mobile/Split preview, state switcher |
 | **Full-App Clickable Mockup** | `tokens.css`, `preview-chrome.js`, `index.html`, plus every primary journey in `screens/*.html` | Working sidebar/tabbar links across all screens, modal/drawer (desktop) ↔ bottom sheet (mobile), form submit feedback, state toggles |
 | **Incremental New Screen** | Reuse existing `tokens.css` (extend only if `DESIGN.md` added a token), create `screens/<slug>.html`, add card to `index.html` | Matches existing Desktop + Non-Desktop shells & tokens; includes `Happy` / `Empty` / `Loading` / `Error` states |
@@ -41,31 +43,13 @@ Resizing a centered `<div class="app-frame">` to `375px` inside a `1440px` deskt
 ### Required responsive architecture
 
 1. **Drive responsive CSS from `html[data-vp="desktop|tablet|mobile"]` (and/or CSS `@container`) — never raw window `@media` alone:**
-   - Put a tiny inline script in `<head>` (before paint, preventing layout flash) that reads `?vp=` from `location.search` or derives the initial viewport from `innerWidth`:
-
-```html
-<script>
-(function () {
-  var q = new URLSearchParams(location.search);
-  var t = q.get("theme") || localStorage.getItem("mockup-theme") || "";
-  if (t) document.documentElement.dataset.theme = t;
-  var vp = q.get("vp");
-  document.documentElement.dataset.vp =
-    (vp === "desktop" || vp === "tablet" || vp === "mobile")
-      ? vp
-      : (innerWidth >= 1024 ? "desktop" : innerWidth >= 640 ? "tablet" : "mobile");
-  if (q.get("chrome") === "0") document.documentElement.dataset.chrome = "0";
-})();
-</script>
-```
-
-   - In `preview-chrome.js`, observe `.app-frame` with `ResizeObserver` so clicking `Full`, `Desktop 1440`, `Tablet 768`, or `Mobile 375` updates `document.documentElement.dataset.vp` from the **actual frame width** (`>= 1024` → `desktop`, `640..1023` → `tablet`, `< 640` → `mobile`). When `?vp=` is locked (e.g. inside an iframe split preview), honor the locked `vp`.
+   - Prefer the managed toolbar in [the suite contract](suite.md). It observes the actual frame with ResizeObserver. Full uses the window. Explicit viewport choices use an iframe at the selected CSS width. Use `?chrome=0` for clean captures and `?vp=Split` for side-by-side review. State and theme selections are carried in the URL.
 2. **Trap fixed/sticky overlays strictly inside `.app-frame`:**
    - Give `.app-frame` a CSS containing block when emulating a device frame (`transform: translateZ(0)` or `contain: layout style`, plus `overflow-x: clip` and `min-height: calc(100vh - 40px)`) — or position bottom tab bars and FABs using `position: sticky; bottom: 0` inside `.shell` — so fixed bottom bars, FABs, drawers, and modal scrims **never** bleed outside the `375px` or `768px` frame.
 3. **Include a 1-click `Split` (`Desktop + Mobile`) comparison mode in `preview-chrome.js`:**
    - Clicking **Split** opens a clean side-by-side stage containing two offline relative `<iframe>`s pointing to the current page:
      - Left pane (`flex: 1`, `min-width: 1024px` or scaled cleanly): `<current-screen>.html?vp=desktop&theme=<cur>&state=<cur>&chrome=0`
-     - Right pane (`width: 390px`, phone bezel): `<current-screen>.html?vp=mobile&theme=<cur>&state=<cur>&chrome=0`
+     - Right pane (`width: 375px`, phone bezel): `<current-screen>.html?vp=mobile&theme=<cur>&state=<cur>&chrome=0`
    - Because `?vp=` and `?chrome=0` are passed in the URL query string, this works cleanly both over `file://` and via any local static server with zero cross-origin scripting errors.
 
 ## 4. Idiomatic Desktop vs. Non-Desktop composition rules
@@ -105,13 +89,13 @@ Map every semantic token from `DESIGN.md` directly to CSS custom properties unde
   /* Ink & borders */
   --text-primary: #141413;
   --text-secondary: #5e5d59;
-  --text-muted: #87867f;
+  --text-muted: #65645d;
   --border-default: #dedcd1;
   --border-strong: #c2c0b6;
 
   /* Accent (scarce — primary CTA, focus ring, active indicator only) */
   --accent-primary: #0f766e;
-  --accent-hover: #0d9488;
+  --accent-hover: #115e59;
   --on-accent: #ffffff;
 
   /* Semantic status */
@@ -149,13 +133,13 @@ Attach a compact, unobtrusive top bar (`data-mockup-chrome`, height `40px`, hidd
 
 - **Back to Gallery / Screen Switcher:** `<select>` to jump between `index.html` and every sibling screen
 - **State Switcher:** `Happy` | `Empty` | `Loading` | `Error` (toggles `data-state="..."` on `<main>`, highlights active button, honors `?state=`)
-- **Theme Toggle:** `Light` | `Dark` (toggles `document.documentElement.dataset.theme`, persisted in `localStorage`)
+- **Theme Toggle:** `Light` | `Dark` (toggles `document.documentElement.dataset.theme`, persisted in the URL)
 - **Viewport Switcher:** `Full` | `Desktop 1440` | `Tablet 768` | `Mobile 375` | `Split (D+M)` (updates `.app-frame` width, syncs `html[data-vp]` via `ResizeObserver`, highlights active mode, and opens the Desktop + Mobile side-by-side comparison stage in `Split` mode)
 - **Hide Bar button** (`H` shortcut + subtle corner pill to restore) so stakeholders can take clean screenshots
 
 ## 8. Top-quality visual craft checklist (apply to every HTML mockup)
 
-- **Direction-first validation:** on greenfield/redesigns, prove the look-and-feel on 1 hero screen across 2–3 distinct directions (`screens/directions.html`) in both Desktop and Mobile before generating the remaining screens.
+- **Direction-first validation:** on greenfield/redesigns, prove the look-and-feel on 1 hero screen across 2–3 distinct directions (`directions/comparison.html`) in both Desktop and Mobile before generating the remaining screens.
 - **Consistent inline SVG icons:** use one crisp open-source icon family (e.g. Phosphor, Lucide, or Heroicons inline `<svg>`) across nav, cards, buttons, and gallery cards. **Never** use emoji (`🏠`, `⚙`, `🔑`, `✨`) as UI chrome icons.
 - **Typographic & numeric polish:** give hero totals/titles intentional display presence (weight + tight letter-spacing), pair with crisp secondary captions/eyebrows, and enforce `font-variant-numeric: tabular-nums` on every number, price, percentage, or counter.
 - **Realistic domain content:** real entity names, real dates, realistic distributions, and at least one realistic long title/edge case proving truncation works. Zero `Lorem ipsum`, `Card 1`, `Item 1`, or `John Doe`.
@@ -175,6 +159,6 @@ The script mechanically fails on:
 - External CDN / remote `http(s)://` scripts, stylesheets, fonts, images, or CSS `@import`/`url()` fetches (SVG XML namespaces excluded)
 - Undefined CSS custom properties (`var(--...)`) in any HTML or CSS file (catches stale v1 tokens in `index.html` or screens)
 - Missing Desktop and/or Non-Desktop responsive layout rules, or raw `@media` width breakpoints without frame-aware `data-vp` / `@container` viewport emulation (pass `--single-platform` only when `DESIGN.md` explicitly declares a desktop-only or mobile-only app)
-- Broken relative `href` / `src` / `url()` asset links or unlinked screens missing from `index.html`
+- Broken relative `href` / `src` / `url()` asset links or missing manifest screen links (legacy suites warn)
 - Placeholder slop (`Lorem ipsum`, `John Doe`, `Jane Doe`, `Test User`, `Card 1`, `Item 1`)
 - Raw emoji used inside UI chrome elements (`<nav>`, `<button>`, `.glyph`, `.tab`, `.sidebar`, `<header>`)

@@ -1,6 +1,19 @@
 # Artifact chain
 
-Skills exist to move these objects. If the previous object is missing, the next skill **stops**.
+The [installed artifact policy](../../skills/project-memory/references/artifacts.md) explains how to select required work, record optional scope and collect evidence. [The resolver](../../skills/project-memory/scripts/artifacts.py) computes that plan on each invocation. The diagram below describes a typical initiative. Use a project profile to determine applicability.
+
+Run `work_graph.py artifacts --compact` in the product repo. Compare `rows`, `blockers`, `missing_skills`, `proof_targets` and `verification` before resuming. The same plan informs dispatch, next, claims, task packets, closeout, resume and Command Center. The [reference example](../../evals/fixtures/reference/docs/prd/export.md) and [executable checks](../../scripts/test-artifact-flow.py) cover the sequence in a disposable repository.
+
+| Scope | Expected behavior |
+| --- | --- |
+| Small change | Keep existing quick-change boundaries. Use a named shaped slice for simple Tier S behavior. |
+| Tier M | Require discovery, PRD, requirements, architecture, non-functional targets, design and QA planning. Verify the user journey and release package. |
+| Tier L | Add feature QA and phase gates, monitoring, runbook, strict traceability and a post-release follow-up. |
+| Changed scope | Update the profile or additional needs. Re-evaluate dependent artifacts, approval digests and task proof before continuing. |
+
+For UI work use the [visual workflow](mockup-quality.md) to map the primary journey before drawing and track every requested view through verification, independent review, owner acceptance and production comparison.
+
+Use a separate product repo for new work. Resolve missing skills through an installation upgrade. A role can share a file with other roles when each required section remains meaningful. Human review covers suitability, trade-offs and accuracy.
 
 ```text
 Opportunity  →  PRD  →  Requirements + Process map

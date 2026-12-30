@@ -808,6 +808,79 @@ class PackChecks(unittest.TestCase):
         check = self.command(str(clone / "scripts/check-pack.py"), "--structure-only", "--installed", str(product), "--expect-navigation")
         self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
 
+    def installed_dispatch(self, product, *options):
+        command = ".agents/skills/project-memory/scripts/work_graph.py"
+        result = subprocess.run([sys.executable, "-B", command, "dispatch", "--compact", *options],
+                                cwd=product, env=FIXTURE_ENV, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_installed_bootstrap_observes_code_and_discovery(self):
+        product = Path(self.temp.name) / "product"
+        product.mkdir()
+        self.git("-C", str(product), "init", "-q")
+        result = self.install(product, "--preset", "starter", "--navigation", "--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name in (".gitignore", ".agentsignore"):
+            with (product / name).open("a", encoding="utf-8") as out:
+                out.write("\n" + name[1:] + ".py\n")
+            (product / (name[1:] + ".py")).touch()
+        def route(skill):
+            def snapshot():
+                return {p: p.read_bytes() for p in product.rglob("*")
+                        if p.is_file() and ".git" not in p.relative_to(product).parts}
+            before = snapshot()
+            self.assertEqual(self.installed_dispatch(product)["recommended_skill"], skill)
+            self.assertEqual(snapshot(), before)
+
+        route("shape-idea")
+        brief = product / "docs/discover/brief.md"
+        brief.parent.mkdir(parents=True)
+        brief.write_text("---\ntype: discover\ntitle: Idea\nstatus: draft\n---\n# Idea\n", encoding="utf-8")
+        route("setup-context")
+        brief.unlink()
+        (product / "main.dart").touch()
+        route("onboard-codebase")
+        (product / "main.dart").unlink()
+        (product / "pubspec.yaml").touch()
+        route("onboard-codebase")
+        (product / "pubspec.yaml").unlink()
+        for folder in ("a", "z"):
+            (product / folder).mkdir()
+        for i in range(401):
+            (product / "a" / f"{i}.txt").touch()
+        (product / "z/app.py").touch()
+        route("onboard-codebase")
+        scanner = product / ".agents/skills/onboard-codebase/scripts/scan_repo.py"
+        scanner.rename(scanner.with_suffix(".old"))
+        self.assertTrue(self.installed_dispatch(product)["human_gate"])
+
+    def test_delegation_needs_installed_profiles(self):
+        product = Path(self.temp.name) / "product"
+        product.mkdir()
+        self.git("-C", str(product), "init", "-q")
+        result = self.install(product, "--preset", "starter", "--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.installed_dispatch(product)["action"], "run_skill")
+        def blocked():
+            d = self.installed_dispatch(product, "--delegate")
+            self.assertTrue(d["human_gate"])
+            self.assertIn("shaper", d["blockers"]["profiles"])
+            self.assertFalse(d["next_commands"] or d["tasks"] or d["recommended_skill"])
+        blocked()
+        result = self.install(product, "--plan-update", "--navigation", "--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.installed_dispatch(product, "--delegate")["agent_profile"], "shaper")
+        profile = product / "agents/shaper.md"
+        original = profile.read_bytes()
+        profile.write_bytes(original + b"\nTeam addition.\n")
+        blocked()
+        result = self.install(product, "--plan-update", "--accept-local", "agents/shaper.md", "--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.installed_dispatch(product, "--delegate")["action"], "run_skill")
+        profile.unlink()
+        blocked()
+
     def test_installed_helpers_run_cleanly_in_a_fresh_product_repo(self) -> None:
         product = Path(self.temp.name) / "product"
         product.mkdir()
@@ -1021,7 +1094,7 @@ class PackChecks(unittest.TestCase):
         # Every name below is an optional or conditional step; an unconditional step must ship with its preset.
         expected = {
             "minimal": {
-                "idea-to-production": {"write-requirements", "write-design-system", "create-mockup", "write-data-model",
+                "idea-to-production": {"write-requirements", "design-interface", "create-mockup", "write-data-model",
                                        "write-design", "write-dev-tasks"},
                 "deliver-slice": {"create-mockup", "verify-ui", "a11y-pass"},
             },
@@ -1109,6 +1182,33 @@ class PackChecks(unittest.TestCase):
         self.assertTrue((product / ".kiro/hooks/ai-sdlc-verify-on-stop.json").is_file())
         self.assertIn("git config core.hooksPath .githooks", applied.stdout)
 
+    def test_all_skills_have_direct_evaluation_cases(self):
+        def cases(file):
+            return json.loads((self.root / "evals" / file).read_text(encoding="utf-8"))
+        references = {c["skill"] for name in ("cases.json", "live/behavioral-cases.json")
+                      for c in cases(name) if "skill" in c}
+        references.update(c["expected_skill"] for c in cases("live/trigger-cases.json"))
+        self.assertEqual(references, {p.parent.name for p in self.root.glob("skills/*/SKILL.md")})
+
+    def test_role_card_index_shows_first_preset(self):
+        index = (self.root / "playbooks/README.md").read_text(encoding="utf-8")
+        rows = dict(re.findall(r"^\| `(\w+)` \| (.+) \|$", index, re.M))
+        for skill, preset in (("shape-idea", "minimal"), ("write-requirements", "starter"),
+                              ("incident-triage", "engineering"), ("map-process", "full")):
+            self.assertEqual([k for k, row in rows.items() if f"`{skill}`" in row], [preset])
+        for path in (self.root / "playbooks").glob("*.md"):
+            if path.name != "README.md":
+                self.assertIn("README.md#find-the-smallest-preset", path.read_text(encoding="utf-8"))
+
+    def test_starter_scores_installed_cases_only(self) -> None:
+        out = subprocess.check_output([sys.executable, str(self.root / "scripts/run-live-evals.py"),
+                                       "--dry-run", "--preset", "starter", "--compact"], cwd=self.root, timeout=30)
+        report = json.loads(out)
+        self.assertIn("incident-triage", {c["skill"] for c in report["skipped_uninstalled"]})
+        self.assertNotIn("write-nfr", {c["skill"] for c in report["skipped_uninstalled"]})
+        self.assertEqual(report["summary"]["triggers_total"], report["summary"]["triggers_passed"])
+        self.assertIn("trigger-cut-release", {c["id"] for c in report["triggers"]})
+
     def test_live_eval_harness_dry_run_and_html_report(self) -> None:
         html_out = Path(self.temp.name) / "live-eval-report.html"
         proc = subprocess.run(
@@ -1118,7 +1218,7 @@ class PackChecks(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         data = json.loads(proc.stdout)
-        self.assertEqual(data["catalog_size"], 82)
+        self.assertEqual(data["catalog_size"], 85)
         self.assertEqual(data["summary"]["behavioral_passed"], data["summary"]["behavioral_total"])
         self.assertGreaterEqual(data["summary"]["triggers_total"], 15)
         html_text = html_out.read_text(encoding="utf-8")

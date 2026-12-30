@@ -11,6 +11,8 @@ verified: []
 
 Who decides. Skills draft; they do not take these decisions.
 
+For linked upstream approvals, show the owner the artifact and its digest from `work_graph.py validate --compact`. Record the signer, date, digest and approval reference in `verified` and the approval home. Renew approval if the content changes. Bind exceptions to the approved revision, check, reason and expiry. The human owner confirms identity and authority.
+
 ## Governance mode
 
 Choose one mode during `setup-context` (do not invent):

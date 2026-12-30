@@ -1,10 +1,20 @@
+---
+type: prd
+title: Ledger export
+description: Synthetic CSV export acceptance criteria.
+status: draft
+verified: []
+x-sdlc-id: PRD-LEDGER
+x-sdlc-work: work:ledger
+---
+
 <!-- eval: fixture — not a live program -->
 <!-- eval-pass: success-checks -->
 <!-- eval-pass: non-goals -->
 
 # PRD: Fixture Ledger export
 
-- **Status:** accepted
+- **Status:** draft
 - **Date:** 2026-01-15
 - **Author:** fixture
 - **Reviewers:** fixture
@@ -30,7 +40,7 @@ The posted-journals screen filters by book and date. There is no export control.
 
 ## Goals
 
-- An analyst can download the current filter as CSV
+- G-1 An analyst can download the current filter as CSV
 
 ## Non-goals
 
@@ -76,6 +86,20 @@ The posted-journals screen filters by book and date. There is no export control.
 ### Later
 
 - Other screens
+
+## Test scenarios and acceptance criteria
+
+| Scenario | Goal | Expected |
+| --- | --- | --- |
+| TS-01 | G-1 | Visible rows only |
+| TS-02 | G-1 | Empty results retain headers |
+| TS-03 | G-1 | Denied callers receive no data |
+
+| ID | Outcome | Scenario |
+| --- | --- | --- |
+| AC-01 | Download matches the filtered rows | TS-01 |
+| AC-02 | Empty results export only headers | TS-02 |
+| AC-03 | Denied readers receive no file | TS-03 |
 
 ## UX notes
 

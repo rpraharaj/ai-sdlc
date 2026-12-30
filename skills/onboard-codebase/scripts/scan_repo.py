@@ -46,6 +46,7 @@ CODE_EXTS = {
     ".cjs": "javascript",
     ".ts": "typescript",
     ".tsx": "typescript",
+    ".sql": "sql",
     ".mts": "typescript",
     ".go": "go",
     ".rs": "rust",
@@ -225,8 +226,12 @@ IMPORTANT_CONFIG_FILES = {
 SCHEMA_EXTS = {".sql", ".proto", ".graphql", ".gql", ".prisma"}
 DOC_HOME_CANDIDATES = ("docs", "doc", "adr", "adrs", "rfcs", "architecture", "specs")
 
+# Consume comments and quoted examples as whole tokens before considering import syntax.
 JS_IMPORT_RE = re.compile(
-    r"""(?:import\s+(?:[^'"]+?\s+from\s+)?|export\s+[^'"]+?\s+from\s+|require\s*\(\s*)['"]([^'"]+)['"]"""
+    r"""//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`"""
+    r"""|\b(?:(?:import|require)\s*\(\s*|import\s+|(?:import|export)\s+[^'";]{1,1500}?\bfrom\s*)"""
+    r"""['"](?P<module>[^'"\r\n]+)['"]"""
+    r"""|\bimport\s*\(\s*(?P<dynamic>[^'"\s])"""
 )
 GO_IMPORT_SINGLE_RE = re.compile(r'^\s*import\s+(?:[A-Za-z0-9_.]+\s+)?"([^"]+)"', re.M)
 GO_IMPORT_BLOCK_RE = re.compile(r"import\s*\((.*?)\)", re.S)
@@ -466,7 +471,19 @@ def safe_read_text(path: Path, limit_bytes: int = 512_000) -> str | None:
         return None
 
 
-def walk_files(root: Path, scope: str | None = None, max_files: int = 5000) -> tuple[list[Path], list[str], bool, list[str]]:
+def manifest_kind(path: Path) -> str | None:
+    if path.suffix.lower() in {".csproj", ".sln"}:
+        return "dotnet"
+    return MANIFEST_FILES.get(path.name)
+
+
+def product_marker(path: Path) -> bool:
+    suffix = path.suffix.lower()
+    return manifest_kind(path) is not None or suffix in CODE_EXTS or suffix in {".html", ".vue", ".svelte"}
+
+
+def walk_files(root: Path, scope: str | None = None, max_files: int = 5000, *,
+               probe: bool = False) -> tuple[list[Path], list[str], bool, list[str]]:
     base = (root / scope).resolve() if scope else root
     if not base.is_relative_to(root) or not base.is_dir():
         raise ValueError(f"scope must be an existing directory inside the repository: {scope}")
@@ -519,7 +536,10 @@ def walk_files(root: Path, scope: str | None = None, max_files: int = 5000) -> t
             merged.extend(gitignore_by_dir.get(anc, ()))
         return merged
 
-    for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+    def fail_walk(error: OSError) -> None:
+        raise error
+
+    for dirpath, dirnames, filenames in os.walk(base, followlinks=False, onerror=fail_walk if probe else None):
         current = Path(dirpath)
         load_dir_gitignore(current)
         gi_rules = active_gitignore_rules(current)
@@ -532,6 +552,8 @@ def walk_files(root: Path, scope: str | None = None, max_files: int = 5000) -> t
             rel_d = posix_rel(full, root)
             if d in GENERATED_MARKERS:
                 generated_dirs.append(rel_d)
+            if probe and current == root and d in {"docs", "context", "agents", "playbooks", "workflows"}:
+                continue
             if d in SKIP_DIRS:
                 continue
             if (gi_rules and is_ignored_by_rules(rel_d, True, gi_rules)) or (
@@ -551,6 +573,8 @@ def walk_files(root: Path, scope: str | None = None, max_files: int = 5000) -> t
             ):
                 continue
             files.append(full)
+            if probe and product_marker(full):
+                return files, sorted(set(generated_dirs)), False, sorted(ignore_files)
             if len(files) >= max_files:
                 truncated = True
                 return files, sorted(set(generated_dirs)), truncated, sorted(ignore_files)
@@ -887,7 +911,10 @@ def extract_regex_imports(text: str, lang: str, rel: str) -> list[tuple[str, str
     out: list[tuple[str, str]] = []
     if lang in {"javascript", "typescript"}:
         for match in JS_IMPORT_RE.finditer(text):
-            out.append((match.group(1), "EXTRACTED"))
+            if match["module"]:
+                out.append((match["module"], "EXTRACTED"))
+            elif match["dynamic"]:
+                out.append(("<computed import>", "UNKNOWN"))
     elif lang == "go":
         for match in GO_IMPORT_SINGLE_RE.finditer(text):
             out.append((match.group(1), "EXTRACTED"))
@@ -1378,9 +1405,9 @@ def parse_manifests_and_ci(root: Path, files: list[Path]) -> dict:
                 "confidence": "EXTRACTED",
             })
 
-        if name in MANIFEST_FILES or path.suffix.lower() in {".csproj", ".sln"}:
+        kind = manifest_kind(path)
+        if kind is not None:
             pkg_dir = PurePosixPath(rel).parent.as_posix()
-            kind = MANIFEST_FILES.get(name, "dotnet")
             pkg_info: dict = {
                 "path": pkg_dir,
                 "manifest": rel,
@@ -1555,13 +1582,39 @@ def detect_clusters(nodes: list[str], edges: list[dict]) -> list[dict]:
     return clusters[:15]
 
 
+def resource_links(rel, text):
+    """Literal endpoint and SQL relationships are hints, never verification evidence."""
+    provides, uses = set(), set()
+    path = PurePosixPath(rel)
+    if path.stem in {"page", "route", "layout"} and "app" in path.parts:
+        parts = path.parts[path.parts.index("app")+1:-1]
+        if path.stem == "route":
+            provides.add("url:/" + "/".join(parts))
+        elif path.stem == "layout":
+            provides.add("layout:" + str(path.parent))
+        else:
+            for parent in path.parents:
+                uses.add("layout:" + str(parent))
+    if path.suffix in {".js", ".ts", ".tsx", ".jsx", ".py"}:
+        provides.update("url:" + url for url in re.findall(
+            r"""\b(?:app|router|server)\.(?:route|get|post|put|delete|patch)\(\s*['"](/[\w/-]*)['"]""", text))
+        uses.update("url:" + url for url in re.findall(
+            r"""\b(?:fetch|(?:axios|requests|client)\.(?:get|post|put|patch|delete))\(\s*['"](/[\w/-]*)['"]""", text))
+    if path.suffix == ".sql":
+        provides.update("table:" + name.lower() for name in re.findall(
+            r"(?i)\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?([\w.]+)", text))
+    uses.update("table:" + name.lower() for name in re.findall(
+        r"(?i)\b(?:select\s+[^;\n]{1,200}?\s+from|insert\s+into|alter\s+table|delete\s+from|references|join|update)\s+([\w.]+)", text))
+    return sorted(provides), sorted(uses)
+
+
 def scan_repository(root: Path, scope: str | None = None, cache_path: Path | None = None,
                     write_cache: bool = False, include_symbols: bool = False) -> dict:
     cached_files: dict[str, dict] = {}
     if cache_path and cache_path.is_file() and not cache_path.is_symlink():
         try:
             prev = json.loads(cache_path.read_text(encoding="utf-8"))
-            if isinstance(prev, dict) and isinstance(prev.get("file_index"), dict):
+            if isinstance(prev, dict) and prev.get("parser") == 2 and isinstance(prev.get("file_index"), dict):
                 cached_files = prev["file_index"]
         except (OSError, json.JSONDecodeError):
             cached_files = {}
@@ -1596,6 +1649,10 @@ def scan_repository(root: Path, scope: str | None = None, cache_path: Path | Non
     external_imports: Counter[str] = Counter()
     seen_edges: set[tuple[str, str]] = set()
     cache_hits = 0
+    providers = defaultdict(set)
+    consumers = defaultdict(set)
+    unresolved = []
+    boundaries = {}
 
     for path, rel, lang in code_files:
         sha = file_digest(path)
@@ -1603,9 +1660,14 @@ def scan_repository(root: Path, scope: str | None = None, cache_path: Path | Non
         text: str | None = None
         if prev_entry and prev_entry.get("sha256") == sha and isinstance(prev_entry.get("raw_imports"), list):
             raw_imports = [(item[0], item[1]) for item in prev_entry["raw_imports"]]
+            provides, uses = prev_entry["links"]
+            boundary = prev_entry.get("boundary")
             cache_hits += 1
         else:
             text = safe_read_text(path) or ""
+            provides, uses = resource_links(rel, text)
+            directive = re.match(r"""^\s*['"]use (client|server)['"]""", text)
+            boundary = directive[1] if directive else None
             raw_imports = (
                 extract_python_imports(text, rel)
                 if lang == "python"
@@ -1625,6 +1687,14 @@ def scan_repository(root: Path, scope: str | None = None, cache_path: Path | Non
         entry_data: dict = {"sha256": sha, "lang": lang, "raw_imports": [[r, c] for r, c in raw_imports]}
         if syms is not None:
             entry_data["symbols"] = syms
+        entry_data["links"] = [provides, uses]
+        entry_data["boundary"] = boundary
+        if boundary:
+            boundaries[rel] = boundary
+        for resource in provides:
+            providers[resource].add(rel)
+        for resource in uses:
+            consumers[resource].add(rel)
         file_index[rel] = entry_data
         for raw, conf in raw_imports:
             target, resolved_conf = resolve_import(rel, raw, lang, exact, by_stem, ts_aliases, workspace_pkgs)
@@ -1637,11 +1707,23 @@ def scan_repository(root: Path, scope: str | None = None, cache_path: Path | Non
                         "relation": "imports",
                         "confidence": resolved_conf if conf == "EXTRACTED" else conf,
                     })
+            elif not target and (raw.startswith(".") or conf == "UNKNOWN"):
+                unresolved.append({"from": rel, "confidence": "UNKNOWN", "relation": "imports"})
             elif not raw.startswith("."):
                 top_pkg = raw.split("/")[0].split(".")[0].split("::")[0]
                 if top_pkg:
                     external_imports[top_pkg] += 1
 
+    for resource in sorted(providers.keys() & consumers.keys()):
+        if len(providers[resource]) > 1:
+            unresolved.append({"relation": resource.partition(":")[0], "confidence": "UNKNOWN"})
+            continue
+        target = next(iter(providers[resource]))
+        for rel in sorted(consumers[resource] - {target}):
+            if (rel, target) not in seen_edges:
+                edges.append({"from": rel, "to": target, "relation": resource.partition(":")[0],
+                              "confidence": "INFERRED"})
+                seen_edges.add((rel, target))
     in_deg: Counter[str] = Counter()
     out_deg: Counter[str] = Counter()
     surprising: list[dict] = []
@@ -1705,10 +1787,13 @@ def scan_repository(root: Path, scope: str | None = None, cache_path: Path | Non
         "root": root.name,
         "scope": scope or ".",
         "truncated": truncated,
+        "unresolved": unresolved[:50],
+        "runtime_directives": boundaries,
         "summary": {
             "files_scanned": len(files),
             "code_files": len(code_files),
             "internal_edges": len(edges),
+            "unknown_links": len(unresolved),
             "languages": dict(languages.most_common()),
             "cache_hits": cache_hits,
             "areas": sorted(set(code_areas) | set(test_areas)),
@@ -1739,7 +1824,7 @@ def scan_repository(root: Path, scope: str | None = None, cache_path: Path | Non
             raise ValueError("cache path must stay inside the repository")
         resolved_cache.parent.mkdir(parents=True, exist_ok=True)
         resolved_cache.write_text(
-            json.dumps({"scope": scope or ".", "file_index": file_index}, indent=2) + "\n",
+            json.dumps({"parser": 2, "scope": scope or ".", "file_index": file_index}, indent=2) + "\n",
             encoding="utf-8",
         )
     return report
@@ -1761,17 +1846,19 @@ def compute_impact(graph: dict, target: str, hops: int = 2) -> dict:
 
     def bfs(adj: dict[str, list[tuple[str, str]]]) -> list[dict]:
         seen = {target}
-        q = deque([(target, 0)])
+        q = deque([(target, 0, "EXTRACTED")])
         found = []
         while q:
-            cur, depth = q.popleft()
+            cur, depth, prior = q.popleft()
             if depth >= hops:
                 continue
             for nxt, conf in sorted(adj.get(cur, [])):
                 if nxt not in seen:
                     seen.add(nxt)
+                    if prior == "INFERRED":
+                        conf = prior
                     found.append({"node": nxt, "hop": depth + 1, "area": area_key(nxt), "confidence": conf})
-                    q.append((nxt, depth + 1))
+                    q.append((nxt, depth + 1, conf))
         return found
 
     callers = bfs(rev)
@@ -1781,6 +1868,11 @@ def compute_impact(graph: dict, target: str, hops: int = 2) -> dict:
         "target": target,
         "area": area_key(target),
         "is_god_node": target in god_set,
+        "truncated": graph["truncated"],
+        "unknown_links": graph["summary"]["unknown_links"],
+        "unresolved": graph["unresolved"],
+        "runtime_directives": {n: graph["runtime_directives"][n] for n in
+                               [target] + [v["node"] for v in callers + deps] if n in graph["runtime_directives"]},
         "hops": hops,
         "impacted_dependents": callers,
         "dependencies": deps,
@@ -2156,6 +2248,9 @@ def main() -> int:
     configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
+    probe = sub.add_parser("probe", help="look for application code or manifests without reading source contents")
+    probe.add_argument("--root", type=Path, default=Path.cwd())
+    probe.add_argument("--max-files", type=int, default=5000)
     for name in ("scan", "report", "mermaid"):
         p = sub.add_parser(name)
         p.add_argument("--root", type=Path, default=Path.cwd(), help="repository directory")
@@ -2197,6 +2292,14 @@ def main() -> int:
 
     args = parser.parse_args()
     try:
+        if args.action == "probe":
+            if args.max_files < 1:
+                raise ValueError("--max-files must be positive")
+            files, _, truncated, _ = walk_files(args.root.resolve(), max_files=args.max_files, probe=True)
+            found = bool(files and product_marker(files[-1]))
+            print(json.dumps({"state": "existing" if found else "uncertain" if truncated else "empty",
+                              "files_checked": len(files)}))
+            return 0
         root = repo_root(args.root)
         cache = args.cache
         if cache and not cache.is_absolute():

@@ -52,23 +52,22 @@ class DeliveryLoopTests(unittest.TestCase):
 
             # Copy installable source pack files into a clean temp Git repo (works even on dirty trees)
             pack_copy = Path(tmp) / "pack"
-            pack_copy.mkdir()
-            for folder in ("adapters", "agents", "context", "playbooks", "skills", "templates", "workflows"):
-                shutil.copytree(ROOT / folder, pack_copy / folder, ignore=shutil.ignore_patterns("__pycache__", ".DS_Store"))
-            (pack_copy / "scripts").mkdir()
-            for sc in ("install-pack.py", "pack_files.py", "check-pack.py"):
-                shutil.copy2(ROOT / "scripts" / sc, pack_copy / "scripts" / sc)
+            shutil.copytree(ROOT, pack_copy, ignore=shutil.ignore_patterns(
+                ".git", ".agents", ".codex", "__pycache__", ".DS_Store"))
             git(pack_copy, "init", "-b", "main")
             git(pack_copy, "config", "user.name", "Pack Copy")
             git(pack_copy, "config", "user.email", "pack@example.invalid")
             git(pack_copy, "add", ".")
             git(pack_copy, "commit", "-m", "Snapshot source pack")
 
-            inst = run(
-                [sys.executable, str(pack_copy / "scripts/install-pack.py"), str(repo), "--preset", "starter", "--navigation", "--apply"],
-                pack_copy,
-            )
-            self.assertEqual(inst.returncode, 0, inst.stdout + inst.stderr)
+            install = [sys.executable, str(pack_copy / "scripts/install-pack.py"), str(repo),
+                       "--preset", "starter", "--navigation", "--adapter", "codex", "--adapter", "antigravity"]
+            for options in ([], ["--apply"]):
+                inst = run(install + options, pack_copy)
+                self.assertEqual(inst.returncode, 0, inst.stdout + inst.stderr)
+            installed = run([sys.executable, str(pack_copy / "scripts/check-pack.py"), "--installed", str(repo),
+                             "--expect-navigation"], pack_copy)
+            self.assertEqual(installed.returncode, 0, installed.stdout + installed.stderr)
 
             # Certify AGENTS.md and core context files so no placeholders remain
             (repo / "AGENTS.md").write_text(
@@ -87,6 +86,9 @@ class DeliveryLoopTests(unittest.TestCase):
                     f"---\ntype: context\ntitle: \"{name}\"\nstatus: draft\n---\n\n# {name}\n\nConfigured for sample product.\n",
                     encoding="utf-8",
                 )
+            (repo / "context/definition-of-done.md").write_text(
+                "---\ntype: context\ntitle: Done\nstatus: stable\nverified:\n  - by: Fixture\n"
+                "    at: 2026-12-01\n    evidence: review:fixture\n---\n- **Delivery tier:** S\n", encoding="utf-8")
             (repo / "context/resources.yaml").write_text(
                 "version: 1\nmcps: not configured\nclis: not configured\npackage_registries: []\n"
                 "stack_boundaries: []\nlicense_exceptions: []\ndatastores: []\n"
@@ -157,7 +159,7 @@ class DeliveryLoopTests(unittest.TestCase):
                 "import sys, unittest\nsys.path.insert(0, '.')\nfrom src.app import login\n\nclass AuthTests(unittest.TestCase):\n"
                 "    @unittest.skip('TASK-AUTH-01 R-AUTH-001')\n"
                 "    def test_r_auth_001(self):\n"
-                "        # R-AUTH-001\n"
+                "        'R-AUTH-001'\n"
                 "        self.assertEqual(login(), 200)\n\nif __name__ == '__main__':\n    unittest.main()\n",
                 encoding="utf-8",
             )
@@ -180,6 +182,15 @@ class DeliveryLoopTests(unittest.TestCase):
                 .replace("| D-AUTH-1 | Token format? | open |", "| D-AUTH-1 | Token format? | resolved |"),
                 encoding="utf-8",
             )
+            def approve_requirements():
+                val = json.loads(run([sys.executable, wg, "validate", "--compact"], repo).stdout)
+                revision = val["approval_digests"]["docs/requirements/auth.md"]
+                text = req_path.read_text(encoding="utf-8")
+                if "    evidence:" not in text:
+                    text = text.replace("    revision:", "    evidence: review:fixture\n    revision:")
+                line = next(line for line in text.splitlines() if line.startswith("    revision:"))
+                req_path.write_text(text.replace(line, f"    revision: {revision}", 1), encoding="utf-8")
+            approve_requirements()
             nxt2 = json.loads(run([sys.executable, wg, "next", "--compact"], repo).stdout)
             self.assertEqual([t["id"] for t in nxt2["ready"]], ["TASK-AUTH-01"])
 
@@ -191,7 +202,7 @@ class DeliveryLoopTests(unittest.TestCase):
             (repo / "tests/acceptance/test_auth.py").write_text(
                 "import sys, unittest\nsys.path.insert(0, '.')\nfrom src.app import login\n\nclass AuthTests(unittest.TestCase):\n"
                 "    def test_r_auth_001(self):\n"
-                "        # R-AUTH-001\n"
+                "        'R-AUTH-001'\n"
                 "        self.assertEqual(login(), 200)\n\nif __name__ == '__main__':\n    unittest.main()\n",
                 encoding="utf-8",
             )
@@ -237,13 +248,29 @@ class DeliveryLoopTests(unittest.TestCase):
                 cap = run([sys.executable, mem, "capture", "-"], repo, input_text=json.dumps(rec))
                 self.assertEqual(cap.returncode, 0, cap.stderr)
 
+            # A different client starts with the shared Git-backed state and recomputes eligibility.
+            resume = run([sys.executable, mem, "resume", "--work", "work:auth", "--branch-scope", "current",
+                          "--compact"], repo)
+            self.assertEqual(resume.returncode, 0, resume.stderr)
+            handoff = json.loads(resume.stdout)
+            self.assertEqual(handoff["latest_checkpoints"][0]["summary"], "Auth slice complete")
+            self.assertNotEqual(handoff["delivery"]["stage"], "release")
+
             db = run([sys.executable, dash, "build", "--compact"], repo)
             self.assertEqual(db.returncode, 0, db.stdout + db.stderr)
             self.assertTrue((repo / ".agents/cache/command-center.html").is_file())
 
-            git(repo, "add", "docs", ".agents/knowledge")
+            approve_requirements()
+            git(repo, "add", "docs", ".agents/knowledge", "reports")
             git(repo, "commit", "-m", "Record task completion, coverage back-links, and memory")
 
+            test = run([sys.executable, mem, "test", "--work", "work:auth", "--case", "test:repo",
+                        "--environment", "local", "--label", "Auth tests", "--", sys.executable, "tests/acceptance/test_auth.py"], repo)
+            self.assertEqual(test.returncode, 0, test.stderr)
+            ready = run([sys.executable, mem, "capture", "-"], repo, input_text=json.dumps({
+                "kind": "review", "work": "work:auth", "verdict": "ready", "source": "review:auth",
+                "tasks": ["TASK-AUTH-01", "TASK-AUTH-GATE"], "summary": "Ready for release"}))
+            self.assertEqual(ready.returncode, 0, ready.stderr)
             cl = run([sys.executable, doc, "closeout", "--strict", "--compact"], repo)
             self.assertEqual(cl.returncode, 0, cl.stdout + cl.stderr)
             cl_data = json.loads(cl.stdout)

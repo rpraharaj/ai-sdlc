@@ -9,10 +9,25 @@ generated:
   by: "this-session"
   at: "<YYYY-MM-DD>"
 verified: []
+x-sdlc-artifacts: [discovery]
 x-sdlc-work: "<work-or-issue-id>"
 ---
 
 # Idea brief
+
+## Problem
+
+<current pain, evidence and existing alternatives>
+
+## Audience
+
+<primary user, triggering situation and expected outcome>
+
+## Assumptions
+
+<unconfirmed beliefs, validation steps, failure conditions and agreed MVP exclusions>
+
+## Interview notes
 
 Keep this short. Mark facts you cannot establish as `unknown`.
 

@@ -47,6 +47,8 @@ When an existing codebase has **no test runner or zero tests yet**, do not deadl
 
 ## Procedure
 
+For critical predicates, include a positive interior value, both boundaries and outside values. Vary exclusions independently. In a disposable copy deliberately break the predicate (for example, endpoints only), prove the test fails for the expected reason and passes on the original. Report unexecuted checks. Cite each applicable R-, SC- and TC- ID next to its real assertion. For portable I/O specify encoding, newline ownership and byte expectations. Exercise translating and non-translating streams, or explicitly constrain the caller contract.
+
 Use [project memory](../project-memory/SKILL.md) to retrieve the work ID and acceptance or defect references. Capture the test files and link native test case IDs to those references. Use the helper's test wrapper when permitted to bind each executed check to the checkout it tested.
 
 1. Read `AGENTS.md` Test command. Open 2–3 existing tests nearest the change. Copy naming, location, fixtures.

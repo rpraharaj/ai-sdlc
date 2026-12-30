@@ -22,6 +22,8 @@ import shlex
 import subprocess
 import sys
 import time
+import tempfile
+import os
 from pathlib import Path
 
 if sys.version_info < (3, 9):
@@ -36,7 +38,6 @@ CONTINUITY_CASES = LIVE_DIR / "continuity-cases.json"
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "skills" / "project-memory" / "scripts"))
 from pack_files import ENGINEERING_SKILLS, MINIMAL_SKILLS, STARTER_SKILLS  # noqa: E402
-import memory as project_memory  # noqa: E402
 
 
 def preset_skills(root: Path, preset: str) -> set[str]:
@@ -89,7 +90,7 @@ def offline_baseline_pick(prompt: str, catalog: dict[str, dict]) -> str:
         name_words = set(name.split("-"))
         desc_words = _keywords(info["description"])
         score = 0.0
-        if name in p_low:
+        if name in p_low and len(name_words) > 1:
             score += 6.0
         score += 2.0 * len(p_words & name_words)
         score += 1.0 * len(p_words & desc_words)
@@ -150,6 +151,9 @@ def grade_behavioral(response: str, assertions: dict) -> tuple[bool, list[str]]:
     for banned in assertions.get("must_not_contain") or []:
         if banned.lower() in low:
             failures.append(f"contained forbidden text {banned!r}")
+    for pat in assertions.get("must_not_match_regex") or []:
+        if re.search(pat, response, re.I):
+            failures.append(f"matched forbidden alternative {pat!r}")
     for pat in assertions.get("must_match_regex") or []:
         if not re.search(pat, response, re.I):
             failures.append(f"did not match regex {pat!r}")
@@ -197,10 +201,8 @@ def run_behavioral_evals(cases: list[dict], catalog: dict[str, dict], runner_cmd
     for case in cases:
         skill_name = case["skill"]
         skill_body = catalog.get(skill_name, {}).get("body", "")
-        if not skill_body:
-            skill_path = ROOT / "skills" / skill_name / "SKILL.md"
-            if skill_path.is_file():
-                skill_body = skill_path.read_text(encoding="utf-8")
+        if skill_name not in catalog:
+            continue
         if runner_cmd:
             payload = {
                 "kind": "behavioral",
@@ -233,23 +235,52 @@ def run_behavioral_evals(cases: list[dict], catalog: dict[str, dict], runner_cmd
     return results
 
 
+def exercise_handoff(case):
+    """Use the public CLI in a disposable project. Only fixture text can enter runner payloads."""
+    scripts = ROOT / "skills/project-memory/scripts"
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, PYTHONDONTWRITEBYTECODE="1")
+    with tempfile.TemporaryDirectory() as folder:
+        def invoke(*args, data=None):
+            return subprocess.run(args, input=json.dumps(data) if data else None, capture_output=True,
+                                  text=True, encoding="utf-8", cwd=folder, env=env, timeout=20, check=True).stdout
+
+        def cli(name, *args, data=None):
+            return json.loads(invoke(sys.executable, str(scripts / name), *args, data=data))
+
+        invoke("git", "init", "-q")
+        task = Path(folder) / "docs/tasks/fixture.md"
+        task.parent.mkdir(parents=True)
+        task.write_text("---\ntype: task\ntitle: Fixture\nstatus: draft\nx-sdlc-id: TASK-EVAL-1\n"
+                        "x-sdlc-work: work:fixture\nx-sdlc-task-status: ready\n---\n# Fixture\n", encoding="utf-8")
+        ids = {}
+        for row in case["records"]:
+            data = {k: v for k, v in row.items() if k != "id"}
+            data["work"] = "work:fixture"
+            if row["kind"] == "decision":
+                data.update(status="accepted", source="answer:fixture")
+            else:
+                cli("memory.py", "capture", "-", data={**data, "work": "work:prior"})
+            ids[cli("memory.py", "capture", "-", data=data)["id"]] = row
+        hits = cli("memory.py", "search", case.get("query") or case["prompt"],
+                   "--active-only", "--branch-scope", "current", "--compact")["results"]
+        packet = cli("work_graph.py", "packet", "TASK-EVAL-1", "--compact")
+        resume = cli("memory.py", "resume", "--work", "work:fixture", "--compact")
+        dispatch = cli("work_graph.py", "dispatch", "--compact")
+        summaries = {r["summary"] for r in packet["memory"]["active_decisions"] + packet["confirmed_lessons"]}
+        resumed = {r["summary"] for r in resume["active_decisions"] + resume["recent_lessons"]}
+        rows = [ids[hit["id"]] for hit in hits if hit["id"] in ids]
+        return rows, bool(rows and dispatch["action"] == "dispatch_task" and rows[0]["summary"] in summaries & resumed)
+
+
 def run_continuity_evals(cases: list[dict], runner_cmd: str | None) -> list[dict]:
     """Measure memory recall precision (offline) and correction-rate delta with vs without memory (live)."""
     results: list[dict] = []
     for case in cases:
-        recs = case.get("records") or []
-        docs = {
-            r["id"]: project_memory.tokenize_search_text(
-                f"{r.get('topic', '')} {r.get('topic', '')} {r.get('summary', '')} {r.get('reason', '')}"
-            )
-            for r in recs
-        }
-        q_tokens = project_memory.tokenize_search_text(case.get("query") or case.get("prompt", ""))
-        ranked = project_memory.bm25_rank(docs, q_tokens)
-        top_id = ranked[0][0] if ranked else ""
+        rows, handoff = exercise_handoff(case)
+        top_id = rows[0]["id"] if rows else ""
         recall_hit = top_id == case.get("expected_top_record")
-        by_id = {r["id"]: r for r in recs}
-        recalled_ctx = [by_id[rid] for rid, _ in ranked[:3] if rid in by_id]
+        recalled_ctx = rows[:3]
 
         if runner_cmd:
             raw_no_mem, t_no, err_no = invoke_runner(runner_cmd, {
@@ -267,8 +298,10 @@ def run_continuity_evals(cases: list[dict], runner_cmd: str | None) -> list[dict
                 mem_ok, failures = False, [f"runner error: {err_with}"]
             else:
                 mem_ok, failures = grade_behavioral(raw_with_mem, case["assertions"])
-            correction_avoided = (not base_ok) and mem_ok
-            passed = recall_hit and mem_ok
+            correction_avoided = not err_no and (not base_ok) and mem_ok
+            passed = not err_no and recall_hit and mem_ok
+            if err_no:
+                failures.append("Baseline runner failed")
             elapsed = round(t_no + t_with, 3)
             err = err_with or err_no
         else:
@@ -279,8 +312,12 @@ def run_continuity_evals(cases: list[dict], runner_cmd: str | None) -> list[dict
             correction_avoided = None
             elapsed = 0.0
             err = None
+        if not handoff:
+            failures.append("Retrieved guidance did not survive resume, dispatch and task packet generation")
+            passed = False
         results.append({
             "id": case["id"],
+            "handoff_passed": handoff,
             "expected_top_record": case.get("expected_top_record", ""),
             "recalled_top_record": top_id,
             "recall_hit": recall_hit,
@@ -346,6 +383,7 @@ def render_html_report(report: dict) -> str:
 <body>
   <h1>AI SDLC Behavioral, Trigger &amp; Continuity Eval Report</h1>
   <p>Mode: <strong>{esc(report['mode'])}</strong> | Preset: <strong>{esc(report['preset'])}</strong> | Runner: <code>{esc(report['runner'])}</code></p>
+  <p>{esc(report['evidence'])}. Omitted for this preset: {len(report['skipped_uninstalled'])}.</p>
   <div class="cards">
     <div class="card"><div>Trigger Accuracy</div><div class="num">{t_pass} / {len(trig)}</div></div>
     <div class="card"><div>Behavioral Checks</div><div class="num">{b_pass} / {len(beh)}</div></div>
@@ -386,6 +424,7 @@ def main() -> int:
     parser.add_argument("--mode", choices=("all", "triggers", "behavioral", "continuity"), default="all")
     parser.add_argument("--preset", choices=("minimal", "starter", "engineering", "full"), default="full")
     parser.add_argument("--dry-run", action="store_true", help="validate schemas and run offline lexical baseline without calling an LLM")
+    parser.add_argument("--case", action="append", help="restrict to this case ID, repeatable")
     parser.add_argument("--runner-cmd", help="shell command reading JSON prompt payload from stdin and printing model response to stdout")
     parser.add_argument("--html", type=Path, help="optional path to write a self-contained zero-CDN HTML report")
     parser.add_argument("--compact", action="store_true", help="minified JSON output")
@@ -399,6 +438,23 @@ def main() -> int:
     behavioral_cases = json.loads(BEHAVIORAL_CASES.read_text(encoding="utf-8"))
     continuity_cases = json.loads(CONTINUITY_CASES.read_text(encoding="utf-8")) if CONTINUITY_CASES.is_file() else []
 
+    suites = {"triggers": trigger_cases, "behavioral": behavioral_cases, "continuity": continuity_cases}
+    selected = set(args.case or [])
+    skipped = []
+    for name, cases in suites.items():
+        if args.mode not in ("all", name):
+            cases.clear()
+            continue
+        if selected:
+            cases[:] = [c for c in cases if c["id"] in selected]
+        for case in cases:
+            skill = case.get("expected_skill") or case.get("skill")
+            if skill and skill not in catalog:
+                skipped.append({"id": case["id"], "skill": skill})
+    if selected - {c["id"] for cases in suites.values() for c in cases}:
+        parser.error("unknown case or case outside selected mode")
+    if selected and skipped:
+        parser.error("requested case needs a skill outside the selected preset")
     runner = None if args.dry_run else args.runner_cmd
     trig_res = run_trigger_evals(trigger_cases, catalog, runner) if args.mode in ("all", "triggers") else []
     beh_res = run_behavioral_evals(behavioral_cases, catalog, runner) if args.mode in ("all", "behavioral") else []
@@ -410,6 +466,8 @@ def main() -> int:
         "dry_run": args.dry_run,
         "runner": "offline-baseline" if args.dry_run else args.runner_cmd,
         "catalog_size": len(catalog),
+        "skipped_uninstalled": skipped,
+        "evidence": "offline schema, lexical routing and recall only" if args.dry_run else "model responses",
         "summary": {
             "triggers_passed": sum(1 for r in trig_res if r["passed"]),
             "triggers_total": len(trig_res),
@@ -430,7 +488,7 @@ def main() -> int:
 
     print(json.dumps(report, separators=(",", ":")) if args.compact else json.dumps(report, indent=2))
     if args.dry_run:
-        # Dry-run verifies schema validity, behavioral fixture integrity, and stdlib BM25 continuity recall
+        # Dry-run verifies schema validity, behavioral fixture integrity, and CLI retrieval and handoff
         beh_ok = all(r["passed"] for r in beh_res)
         cont_ok = all(r["passed"] for r in cont_res)
         return 0 if (beh_ok and cont_ok) else 1

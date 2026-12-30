@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype gallery</title><link rel="stylesheet" href="tokens.css">
+<style>
+body {margin:0;background:#f4f6f9;color:#152335;font:16px/1.55 system-ui,sans-serif}
+.gallery {max-width:1080px;margin:auto;padding:clamp(18px,4vw,60px);overflow-wrap:anywhere}
+.gallery h1 {font-size:clamp(32px,6vw,54px);line-height:1.1;letter-spacing:-.045em;margin:12px 0}
+.gallery h2 {margin:34px 0 10px;font-size:20px}
+.gallery small {letter-spacing:.09em;text-transform:uppercase;color:#485972;font-weight:650}
+.gallery a {color:#144ba1;text-underline-offset:4px}
+.gallery a:focus-visible {outline:3px solid #b34b00;outline-offset:4px}
+.gallery section {padding:18px 0;border-bottom:1px solid #bdc9d7;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.gallery section div {flex:1 1 260px;min-width:0}
+.gallery section a:first-child {font-size:19px;font-weight:650}
+.gallery details {margin-top:36px;padding:20px;border-radius:12px;background:white}
+.gallery summary {font-weight:650;cursor:pointer}
+.gallery span {display:inline-block;padding:16px;margin-right:12px}
+</style></head><body>
+<main class="gallery">
+<small>Design review · offline prototype</small>
+<h1>__TITLE__</h1>
+<p>__COUNT__ views · Open a screen to explore its states. Press H to hide or restore preview controls.</p>
+__LINKS__
+__ROWS__
+<details><summary>Live design tokens</summary>
+<span style="background:var(--bg-canvas);color:var(--text-primary)">Canvas and text</span>
+<span style="background:var(--accent-primary);color:var(--on-accent)">Primary action</span>
+</details></main></body></html>

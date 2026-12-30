@@ -775,9 +775,19 @@ def main() -> int:
             path.unlink(missing_ok=True)
         print(f"install-pack: {exc}", file=sys.stderr)
         return 1
-    print("Installed without overwrites. Commit the installed files on their own before starting work, then fill "
-          "context (or run setup-context / onboard-codebase), resolve preserved-file merges, map host permissions, "
-          "and run the pilot checklist in the source pack's docs/reference/pilot.md.")
+    available = skill_names(tracked, preset) - set(skipped)
+    other = skill_names(tracked) - available
+    print(f"Installed without overwrites. {preset} includes {len(available)} pack skills. "
+          f"Navigation is {'enabled' if args.navigation else 'off'}.")
+    print("Available: " + ", ".join(sorted(available)))
+    if other:
+        print("Outside this install: " + ", ".join(sorted(other)))
+    print("Review preserved files and host permissions. Commit the install separately. "
+          "Certify project facts and real checks with setup-context.")
+    print('First conversation: “Map existing code read-only, or help me shape the first use case if the repo is empty.”')
+    print(f'Validate from the toolbox: python3 scripts/check-pack.py --installed "{target}"'
+          + (" --expect-navigation" if args.navigation else ""))
+    print("Inspect missing facts in the product: python3 .agents/skills/pack-doctor/scripts/doctor.py readiness --compact")
     return 0
 
 

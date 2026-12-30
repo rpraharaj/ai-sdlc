@@ -19,3 +19,5 @@ Profile: `verifier`; use `implementer` for `write-tests` authorship, then return
 5. `build-regression-pack` for the release train.
 
 Pass without output is a fail.
+
+[Check skill availability by preset](README.md#find-the-smallest-preset) before following this card.

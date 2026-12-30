@@ -11,6 +11,7 @@ generated:
   by: "this-session"
   at: "<YYYY-MM-DD>"
 verified: []
+x-sdlc-artifacts: [ui-spec]
 x-sdlc-id: "UI-<AREA>-01"
 x-sdlc-work: "<work-or-issue-id>"
 ---
@@ -34,6 +35,12 @@ Check `context/resources.yaml` (`design_and_ui`) before inventing new components
 - **Reused components:** <list existing components to reuse>
 - **New components required:** <list or `none`>
 
+## Navigation and screen inventory
+
+| View ID | Route | User goal | Entry | Return path | Linked requirement |
+| --- | --- | --- | --- | --- | --- |
+| V-1 | | | | | |
+
 ## Views
 
 ### V-1 — <name>
@@ -42,6 +49,9 @@ Check `context/resources.yaml` (`design_and_ui`) before inventing new components
 - **Entry & route:** <route/trigger and how the user arrives>
 - **Permissions & role visibility:** <who sees it; hidden vs disabled vs 403/redirect on deny>
 - **API / data binding:** <endpoint, query, or DTO contract path + fields rendered>
+- **Success and return:** <visible confirmation and where navigation returns>
+- **Unsaved changes:** <cancel, leave and recovery behavior or a reason this cannot apply>
+- **Long content:** <wrapping, overflow and realistic values on narrow screens>
 - **Happy state:** <primary layout and data shown>
 - **Empty / first-time state:** <message and primary CTA>
 - **Loading & skeleton state:** <initial load and in-flight mutation/optimistic state>
@@ -50,7 +60,7 @@ Check `context/resources.yaml` (`design_and_ui`) before inventing new components
 - **Copy, formatting & i18n:** <truncation, dates/currencies/timezones, localization keys or `n/a`>
 - **Accessibility (a11y):** <landmarks, accessible names, keyboard tab order, modal focus trap/return, contrast/reduced-motion>
 
-### V-2 — …
+<!-- Repeat the complete subsection once per inventory ID. -->
 
 ## Verification (`verify-ui`)
 

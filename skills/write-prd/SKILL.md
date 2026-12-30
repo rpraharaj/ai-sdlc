@@ -6,7 +6,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.5.0"
+  version: "0.6.0"
   stage: "20-shape"
 ---
 
@@ -41,6 +41,10 @@ If the ask is already tiny (one behavior, success is obvious), say so and offer 
 - Must vs later
 
 ## Procedure
+
+Carry an assumptions register across handoffs. Separate sourced facts from proposals, including transport, response codes, runtimes and test commands. Label unverified commands proposed. For each unresolved choice affecting observable behavior, record the D-* ID, owner if known, impact and required answer. Declare the IDs in `x-sdlc-assumptions` on the scoped document. Block dependent implementation until resolution and refresh the register on approval.
+
+Record stable goal, story, TS and AC identifiers. Require observable outcomes and independent review against source evidence. Clearly mark proposed choices and unsupported assumptions for owner confirmation.
 
 Use [project memory](../project-memory/SKILL.md) to recall the relevant answers and work ID. Capture the resulting document ID, revision, and source decision links when the draft is saved.
 

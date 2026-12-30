@@ -18,3 +18,5 @@ Profile: `implementer`. Same envelope as UI; different tree.
 4. `ready-to-merge` with this repo’s test command.
 
 Workflow: `deliver-slice`.
+
+[Check skill availability by preset](README.md#find-the-smallest-preset) before following this card.

@@ -61,6 +61,23 @@ def build_sample_repo(base: Path) -> Path:
 
 
 class ScanRepoTests(unittest.TestCase):
+    def test_probe_detects_dotnet_manifests_without_source(self) -> None:
+        for filename in ("App.sln", "App.csproj"):
+            with self.subTest(filename=filename), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / filename).touch()
+                self.assertEqual(json.loads(run_scan(root, "probe").stdout)["state"], "existing")
+
+    def test_bootstrap_probe_limit_is_uncertain(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a.txt").touch()
+            (root / "b.dart").touch()
+            self.assertEqual(json.loads(run_scan(root, "probe", "--max-files", "1").stdout),
+                             {"state": "uncertain", "files_checked": 1})
+            self.assertEqual(json.loads(run_scan(root, "probe", "--max-files", "2").stdout),
+                             {"state": "existing", "files_checked": 2})
+
     def test_scan_graph_god_nodes_drift_and_secret_exclusion(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = build_sample_repo(Path(tmp))
@@ -132,6 +149,30 @@ class ScanRepoTests(unittest.TestCase):
             self.assertEqual(scoped_data["scope"], "packages/web")
             self.assertTrue(all(n.startswith("packages/web/") for n in scoped_data["nodes"]))
 
+    def test_dynamic_imports_comments_and_runtime_relationships(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, body in {
+                "app/layout.tsx": "export default function Layout() {}",
+                "app/page.tsx": "'use client'; const View = lazy(() => import('./view'));",
+                "app/view.tsx": "fetch('/api/items')",
+                "app/api/items/route.ts": "export {get as GET} from '../../../service'",
+                "service.ts": "export const get = () => db.query('select * from catalog')",
+                "migration.sql": "CREATE TABLE catalog (id INT)",
+                "unused.ts": "// import x from './app/view'\n/* require('./app/view') */\nimport(name)",
+            }.items():
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(body)
+            result = json.loads(run_scan(root, "impact", "migration.sql", "--hops", "5").stdout)
+            self.assertEqual([x["node"] for x in result["impacted_dependents"]],
+                             ["service.ts", "app/api/items/route.ts", "app/view.tsx", "app/page.tsx"])
+            self.assertEqual(result["impacted_dependents"][-1]["confidence"], "INFERRED")
+            self.assertEqual(result["runtime_directives"], {"app/page.tsx": "client"})
+            self.assertEqual(result["unknown_links"], 1)
+            self.assertEqual(json.loads(run_scan(root, "impact", "app/layout.tsx").stdout)
+                             ["impacted_dependents"][0]["node"], "app/page.tsx")
+
     def test_incremental_cache_is_opt_in_and_reused(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = build_sample_repo(Path(tmp))
@@ -149,7 +190,7 @@ class ScanRepoTests(unittest.TestCase):
 
             res3 = run_scan(repo, "scan", "--cache", str(cache))
             self.assertEqual(res3.returncode, 0, res3.stderr)
-            self.assertEqual(json.loads(res3.stdout)["summary"]["cache_hits"], 8)
+            self.assertEqual(json.loads(res3.stdout)["summary"]["cache_hits"], 9)  # includes schema.sql
 
     def test_tsconfig_path_alias_and_compact_output(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

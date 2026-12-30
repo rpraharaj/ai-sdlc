@@ -7,7 +7,7 @@ description: >
 license: MIT
 metadata:
   pack: ai-sdlc
-  version: "0.1.1"
+  version: "0.2.0"
   stage: "40-build"
 ---
 
@@ -45,7 +45,7 @@ If the repository has no runnable product code yet, **stop** and route to `setup
 
 Use [project memory](../project-memory/SKILL.md) to check for an existing baseline record before scanning. Run the scanner read-only in an `explore` session; hand persistence of the evaluation report and drafts to `planner`, and baseline command execution to `verifier`.
 
-1. Check size and structure. If the repo is a multi-package monorepo, ask whether to scan the whole tree or start with one target area (`--scope <subdir>`).
+1. For a first-session routing check, `scan_repo.py probe` uses ignored-path rules and file names only. An uncertain result needs read-only inspection before setup or scaffolding. A manifest can indicate an existing project without proving it runs. Check size and structure. If the repo is a multi-package monorepo, ask whether to scan the whole tree or start with one target area (`--scope <subdir>`).
 2. Run the deterministic read-only graph scanner from the repo root (it automatically respects `.gitignore` and optional `.agentsignore` while never reading secrets):
    - `python3 .agents/skills/onboard-codebase/scripts/scan_repo.py report` (add `--scope <subdir>` when area-scoped; pass `--cache .agents/cache/repo-graph.json` to reuse an existing cache — keep `.agents/cache/` in `.gitignore` so local caches are never committed).
    - For a compact, token-budgeted symbol outline ranked by Personalized PageRank around key files or the whole repo, run `python3 .agents/skills/onboard-codebase/scripts/scan_repo.py map [--focus <paths...>] --budget 2048`.
@@ -57,6 +57,7 @@ Use [project memory](../project-memory/SKILL.md) to check for an existing baseli
    - **Non-secret resource clues for `context/resources.yaml`:** database/event schemas (`migrations/`, `schema.prisma`, `.proto`, SQL), `docker-compose` / local boot & seed scripts, OpenAPI/GraphQL/Postman collections, Storybook/design tokens, feature-flag config files, existing `docs/` artifacts, and server *names* in repo MCP config files (such as `.mcp.json`) — never reading `.env` or secret values
 4. Tag every discovered fact with its epistemic confidence:
    - `EXTRACTED` — parsed directly from code, manifests, schemas, or CI
+   - `UNKNOWN` — computed or unresolved imports and ambiguous providers. Check manually before relying on impact output.
    - `INFERRED` — reasoned from naming, docs, or comments (needs human review)
    - `AMBIGUOUS` — conflicting or missing evidence (blocks certification until a human resolves it)
 5. Open [references/evaluation-template.md](references/evaluation-template.md). Draft the **Project Baseline Evaluation** and concrete proposals for:

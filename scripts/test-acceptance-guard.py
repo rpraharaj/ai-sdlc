@@ -50,6 +50,20 @@ class AcceptanceGuardTests(unittest.TestCase):
         git(base, "commit", "-m", "base acceptance tests")
         return base
 
+    def test_inserting_skip_into_existing_guarded_test_blocks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.init_repo(Path(tmp))
+            path = repo / "tests/acceptance/test_active.py"
+            original = "import unittest\ndef test_active():\n    assert True\n"
+            path.write_text(original, encoding="utf-8")
+            git(repo, "add", ".")
+            git(repo, "commit", "-m", "active test")
+            for inserted in ("@unittest.skip('pending')", "@pytest.mark.skip", "@pytest.mark.skipif(flag)"):
+                path.write_text(original.replace("def test_active", inserted + "\ndef test_active"), encoding="utf-8")
+                self.assertEqual(run_guard(repo, "check", "--base", "HEAD").returncode, 1, inserted)
+            path.write_text(original + "def test_new():\n    assert True\n", encoding="utf-8")
+            self.assertEqual(run_guard(repo, "check", "--base", "HEAD").returncode, 0)
+
     def test_removing_pending_and_adding_new_test_passes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = self.init_repo(Path(tmp))
@@ -88,7 +102,11 @@ class AcceptanceGuardTests(unittest.TestCase):
             self.assertIn("deleted without human approval", res.stderr)
 
             # Waived with explicit human approval reference passes
-            waived = run_guard(repo, "check", "--base", "main", "--waived-by", "owner:ADR-0002")
+            for args in (("--labels", "qa-approved"), ("--waived-by", "owner:ADR-0002"),
+                         ("--waived-by", "owner:ADR-0002", "--waiver-revision", git(repo, "rev-parse", "main").strip())):
+                self.assertEqual(run_guard(repo, "check", "--base", "main", *args).returncode, 1)
+            waived = run_guard(repo, "check", "--base", "main", "--waived-by", "owner:ADR-0002",
+                               "--waiver-revision", git(repo, "rev-parse", "HEAD").strip())
             self.assertEqual(waived.returncode, 0, waived.stdout + waived.stderr)
 
     def test_missing_base_fails_closed(self) -> None:

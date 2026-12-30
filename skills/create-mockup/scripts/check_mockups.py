@@ -109,7 +109,9 @@ def check_relative_ref(base_file: Path, ref: str, root: Path, errors: list[str])
     if not parts.path:
         return
     target = (base_file.parent / parts.path).resolve()
-    if not target.exists():
+    if parts.netloc or parts.scheme or not target.is_relative_to(root.resolve()):
+        errors.append(f"{base_file.name}: reference outside mockups: {cleaned}")
+    elif not target.exists():
         rel_src = base_file.relative_to(root).as_posix()
         errors.append(f"{rel_src}: broken relative reference `{cleaned}`")
 
@@ -293,6 +295,16 @@ def audit_mockups(mockups_dir: Path, single_platform: bool = False) -> dict:
                 warnings.append(
                     "preview-chrome.js: consider adding a Split (Desktop + Mobile side-by-side) preview mode"
                 )
+
+    if (mockups_dir / "manifest.json").is_file():
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "project-memory/scripts"))
+        try:
+            from mockups import inventory
+            inventory(mockups_dir)
+        except (OSError, TypeError, ValueError, ImportError) as exc:
+            errors.append("manifest: " + str(exc))
+        finally:
+            sys.path.pop(0)
 
     status = "error" if errors else ("warn" if warnings else "ok")
     return {

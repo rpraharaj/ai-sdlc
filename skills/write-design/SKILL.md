@@ -42,6 +42,8 @@ If product why is unknown, **stop** and run `write-prd`. If slice 1 is the whole
 
 ## Procedure
 
+Carry an assumptions register across handoffs. Separate sourced facts from proposals, including transport, response codes, runtimes and test commands. Label unverified commands proposed. For each unresolved choice affecting observable behavior, record the D-* ID, owner if known, impact and required answer. Declare the IDs in `x-sdlc-assumptions` on the scoped document. Block dependent implementation until resolution and refresh the register on approval.
+
 Use [project memory](../project-memory/SKILL.md) to recall accepted decisions and requirements. Capture the design under the same work ID with links to the requirements and any decisions it uses.
 
 1. Read `AGENTS.md`, applicable requirements/contracts/NFRs, and the named PRD/architecture. Check prerequisite approvals or explicit waivers against `context/decision-rights.md`; do not design from an unapproved or stale baseline.

@@ -20,6 +20,7 @@ x-sdlc-phase: ""
 x-sdlc-qa-required: false
 x-sdlc-task-status: "draft"
 x-sdlc-blocked-by: []
+x-sdlc-assumptions: []
 x-sdlc-depends-on: []
 x-sdlc-covers: []
 x-sdlc-threats: []
@@ -38,6 +39,8 @@ Write section 2 before section 3, and section 3 before code (red → green → r
 <one or two sentences describing the change and its boundaries>
 
 ## 2. Test cases (write first)
+
+Include the applicable requirement, scenario and test-case IDs in `x-sdlc-covers` and beside the matching assertions. Check a positive interior example and independent exclusions for filters. Record the deliberately broken variant and expected failure for critical rules.
 
 ### 2.1 Tiered coverage checklist
 
@@ -84,6 +87,8 @@ Check **Core 6** on every task; check **Extended** categories when applicable or
 - `<path>` — <why>
 
 ## 6. Evidence & verification
+
+<observed command, environment, and expected outcome for the linked tests>
 
 - [ ] Every TC was written first and seen failing (for behavioral changes)
 - [ ] Every TC passes and every DC is met with captured command output
