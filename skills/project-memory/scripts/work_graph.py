@@ -1341,6 +1341,65 @@ def load_bundle(root: Path, strict_okf: bool = False, today: datetime.date | Non
                 "ground sources in code, tests, specs, or ADRs to prevent circular drift"
             )
 
+    # ADR lifecycle checks: x-sdlc-supersedes integrity and approval-home parity when decision-rights.md tracks approvals
+    dr_doc = docs.get("context/decision-rights.md")
+    dr_approval_rows = ""
+    if dr_doc:
+        in_appr_table = False
+        rows_buf: list[str] = []
+        for line in dr_doc["body"].splitlines():
+            stripped = line.strip()
+            if stripped.startswith("| Decision / waiver"):
+                in_appr_table = True
+                continue
+            if in_appr_table:
+                if not stripped.startswith("|"):
+                    if rows_buf:
+                        break
+                    continue
+                if re.match(r"^\|\s*[-:]+", stripped):
+                    continue
+                cells = [c.strip() for c in stripped.strip("|").split("|")]
+                if any(cells):
+                    rows_buf.append(stripped)
+        if rows_buf:
+            dr_approval_rows = "\n".join(rows_buf)
+
+    for rel, doc in sorted(docs.items()):
+        meta = doc["meta"]
+        if str(meta.get("type") or "") != "decision":
+            continue
+        adr_strict = strict or doc_strict.get(rel, False)
+        adr_status = str(meta.get("status") or "draft")
+        adr_id = str(meta.get("x-sdlc-id") or "").strip()
+        if adr_status == "stable" and dr_approval_rows:
+            in_table = (rel in dr_approval_rows) or (bool(adr_id) and not adr_id.startswith("<") and adr_id in dr_approval_rows)
+            if not in_table:
+                msg = (
+                    f"{rel}: stable ADR{f' ({adr_id})' if adr_id else ''} is not recorded in "
+                    "`context/decision-rights.md` approval table"
+                )
+                (errors if adr_strict else warnings).append(msg)
+        raw_sup = meta.get("x-sdlc-supersedes")
+        sup_targets = [raw_sup] if isinstance(raw_sup, str) and raw_sup.strip() else (
+            [str(x).strip() for x in raw_sup if str(x).strip()] if isinstance(raw_sup, list) else []
+        )
+        for target in sup_targets:
+            if target.startswith("<"):
+                continue
+            target_rel = by_sdlc_id.get(target) or (target if target in docs else None)
+            if not target_rel:
+                errors.append(f"{rel}: x-sdlc-supersedes target {target!r} not found")
+                continue
+            target_doc = docs[target_rel]
+            target_status = str(target_doc["meta"].get("status") or "draft")
+            if adr_status == "stable" and target_status not in {"deprecated", "archived", "withdrawn"}:
+                msg = (
+                    f"{rel}: supersedes {target_rel} ({target}), which still has status '{target_status}' "
+                    "(mark it 'deprecated' and set x-sdlc-superseded-by)"
+                )
+                (errors if adr_strict else warnings).append(msg)
+
     prd_acceptance, category_gaps = tier_checks(root, docs, tasks, tier, warnings)
 
     # An existing repo can hold hundreds of documents that predate the pack; one line per file would bury real warnings.

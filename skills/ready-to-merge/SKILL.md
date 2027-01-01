@@ -62,6 +62,7 @@ Refresh [project memory](../project-memory/SKILL.md) for the target and base bef
 | Auth/authz, untrusted input parsing, uploads, HTML/SQL/URLs, secrets, PII | `security-pass` |
 | Query/RPC in a loop, pagination, hot path, large import | `performance` guard |
 | Network I/O, queue, job, webhook, retry, timeout, feature flag | `production-pass` |
+| Containers, reverse proxy, or deploy config (`Dockerfile*`, `compose*.yml`, `docker-compose*.yml`, `deploy/**`, `nginx*`) | `production-pass` + `security-pass` |
 | Schema, migration, protobuf, OpenAPI, event shape | `data-change` (check plan; do not start a new migration unless asked) |
 | Interactive UI components, routes, layout/CSS, views, client state | `verify-ui` |
 
@@ -75,6 +76,7 @@ Silent skips are **not ready**. If a matching sibling skill is not installed in 
 | *"CI passed earlier on a previous commit."* | Re-run required checks against the exact candidate revision. |
 | *"Lint/typecheck isn't listed, so I'll mark it pass."* | Unknown or unrun required checks are `unknown`/`not run` and block Ready. |
 | *"Only comments or a helper changed."* | Any post-verification diff invalidates prior evidence; re-run affected checks. |
+| *"E2E tests passed in dev/bypass auth mode or default-tenant fixture."* | Does not prove production auth/config behavior; exercise real auth modes (including null/disabled optional providers) and a non-default tenant. |
 
 When handing the final candidate to another checkout, follow [candidate verification](../project-memory/references/verification.md). Compare `work_graph.py evidence --expect <digest> --compact` against the trusted report. A mismatch leaves the handoff pending.
 

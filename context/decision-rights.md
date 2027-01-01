@@ -18,7 +18,7 @@ For linked upstream approvals, show the owner the artifact and its digest from `
 Choose one mode during `setup-context` (do not invent):
 
 - **Mode:** `(unknown)` — set to `solo-small-team` or `enterprise-multi-role`
-- **`solo-small-team`:** One owner (or a small team of 2–5) may hold several roles below. An explicit human confirmation in chat, a PR review, or a commit referencing the artifact revision satisfies approval evidence for scope, requirements, and design. Hard safety rows (production deploy, money/billing, legal, no secrets, no skipped failing tests) remain strictly human-controlled.
+- **`solo-small-team`:** One owner (or a small team of 2–5) may hold several roles below. An explicit human confirmation in chat, a PR review, or a commit referencing the artifact revision satisfies approval evidence for scope, requirements, and design. For cohesive milestones, the owner may review and confirm a **Bundled Milestone Approval Card** (one table listing each artifact path, its `approval_digest`, and any open defaults) in a single turn while recording each digest cleanly. Hard safety rows (production deploy, money/billing, legal, no secrets, no skipped failing tests) remain strictly human-controlled.
 - **`enterprise-multi-role`:** Separate named signers own each role below and record approvals in the named approval home with exact revision and evidence link before dependent work proceeds.
 
 | Decision | Human role | AI may | AI must not |
@@ -42,6 +42,7 @@ Replace role titles with the real names or team aliases this program uses. Add r
 - A waiver records the specific check or prerequisite, reason, human authorized by the decision table, evidence, revision, and expiry or scope. The agent may draft it; it must not grant it.
 - Changes to approved scope, acceptance, contracts, approach, release revision, or environment invalidate the affected approval and downstream checks. Obtain approval again for the changed revision. Editorial changes may retain approval only when the signer explicitly defined that scope.
 - Approval permits only the named action. It does not grant production credentials or expand a session's permission profile. For this template's go-live row, a human performs the production deployment.
+- **Keep this table lean:** once the table below exceeds ~25 completed rows, archive older completed-milestone rows to `docs/govern/approvals-archive.md` (linking it here) so always-loaded governance context stays concise.
 
 | Decision / waiver | Artifact / release | Revision | Environment or n/a | Human signer | Date | Outcome | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |

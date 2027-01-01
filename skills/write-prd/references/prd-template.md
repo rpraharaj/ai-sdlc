@@ -15,11 +15,9 @@ x-sdlc-work: "<work-or-issue-id>"
 
 # PRD: <title>
 
-Keep every heading. Write `n/a — <reason>` when a section does not apply. Do not invent users, metrics, or legal rules.
+Keep every heading. Write `n/a — <reason>` when a section does not apply. Do not invent users, metrics, or legal rules. Keep lifecycle `status` and human `verified` approvals solely in YAML frontmatter (and the approval home) so approval digests never self-invalidate.
 
-- **Status:** draft | review | stable | deprecated
 - **Date:** <YYYY-MM-DD>
-- **Source revision / approval evidence:** <revision and reference in the home named by context/decision-rights.md, or unassigned; status stays draft/review until evidenced and recorded in `verified`>
 - **Author:** <names or "this session">
 - **Reviewers:** <names or none>
 - **Related:** <design / architecture / ADR / threat-model / logical-model / task-list paths, or none>

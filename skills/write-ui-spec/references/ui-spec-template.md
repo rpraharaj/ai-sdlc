@@ -18,11 +18,9 @@ x-sdlc-work: "<work-or-issue-id>"
 
 # UI spec: <title>
 
-Keep every heading. Write `n/a — <reason>` when a section does not apply. Do not invent journeys, tokens, or API fields.
+Keep every heading. Write `n/a — <reason>` when a section does not apply. Do not invent journeys, tokens, or API fields. Keep lifecycle `status` and human `verified` approvals solely in YAML frontmatter (and the approval home) so approval digests never self-invalidate.
 
-- **Status:** draft | review | stable | deprecated
 - **Date:** <YYYY-MM-DD>
-- **Source revision / approval evidence:** <revision and reference in the home named by context/decision-rights.md, or unassigned>
 - **Author:** <names or "this session">
 - **Related:** <PRD / requirements / design / contract / none>
 
@@ -69,6 +67,8 @@ Concrete checks an engineer or verifier can run in a live browser/viewport:
 - [ ] <flow exercised across happy, empty, and error states>
 - [ ] <keyboard-only traversal and focus management verified>
 - [ ] <responsive layout verified at target viewports>
+- [ ] <auth/session/runtime-config matrix: disabled/null optional auth providers, non-default tenant, deep-link `returnTo`, deliberate logout with unsaved-work guard & full state/storage wipe, or `n/a — unauthenticated UI`>
+- [ ] <API-to-UI capability parity: all contract-required CRUD/admin fields and confirmed destructive actions wired without hardcoded defaults, or `n/a — read-only UI`>
 
 ## Out of this slice
 

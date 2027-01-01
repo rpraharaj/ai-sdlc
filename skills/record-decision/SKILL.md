@@ -44,8 +44,9 @@ Look up the current decision topic with [project memory](../project-memory/SKILL
 2. Find the home: first `docs/adr/`, `doc/adr/`, `adr/`, `docs/decisions/`, or a path `AGENTS.md` names. Number like existing ADRs; else `0001-<slug>.md`.
 3. Open [references/adr-template.md](references/adr-template.md). Copy every heading. Write `n/a` when unused.
 4. Options include “do nothing.” At least two. Decision is one option. If the user already chose, quote them.
-   Keep status `proposed` until the authorized human decision and exact artifact revision are evidenced in the approval home named by `context/decision-rights.md`. Missing evidence → stop before claiming the choice is accepted. `this session` may describe an author, never the human decider. Changed options or consequences require affected approval again.
-5. No secrets.
+   Keep YAML frontmatter `status: draft` (`verified: []`) until the authorized human decision and exact `approval_digest` from `work_graph.py validate --compact` are recorded in both frontmatter `verified` and the approval home named by `context/decision-rights.md`. Missing evidence → stop before claiming the choice is accepted. `this session` may describe an author, never the human decider. Changed options or consequences require fresh approval.
+5. **Superseding an earlier ADR:** When reversing or narrowing an earlier ADR, list the replaced ADR's `x-sdlc-id` (or path) in the new ADR's `x-sdlc-supersedes` frontmatter, update the earlier ADR to `status: deprecated` with `x-sdlc-superseded-by: "<new-id>"`, record the new ADR in `context/decision-rights.md`, and capture the superseding `decision` event in `project-memory` (`supersedes`).
+6. No secrets.
 
 ## Output
 

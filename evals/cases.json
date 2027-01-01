@@ -484,5 +484,13 @@
   {"id":"drive-delivery-enforces-separation-of-duties-and-loop-caps","skill":"drive-delivery","assert":"skill_contains","needles":["Fresh read-only","reviewer","verifier","2 `changes_requested` rounds","3 failed fix retries","blocked"]},
   {"id": "design-interface-contract", "skill": "design-interface", "assert": "skill_contains", "needles": ["patterns.md", "x-sdlc-needs", "reading order"]},
   {"id": "verify-mockup-contract", "skill": "verify-mockup", "assert": "skill_contains", "needles": ["--manual", "verification.json", "pending"]},
-  {"id": "review-mockup-contract", "skill": "review-mockup", "assert": "skill_contains", "needles": ["scorecard.md", "review.json", "independent"]}
+  {"id": "review-mockup-contract", "skill": "review-mockup", "assert": "skill_contains", "needles": ["scorecard.md", "review.json", "independent"]},
+  {"id": "verify-ui-checks-auth-config-matrix-and-api-parity", "skill": "verify-ui", "assert": "skill_contains", "needles": ["non-default tenant", "returnTo", "API-to-UI capability parity", "cross-tab sign-out"]},
+  {"id": "ready-to-merge-dispatches-container-configs-and-rejects-dev-auth-e2e", "skill": "ready-to-merge", "assert": "skill_contains", "needles": ["Dockerfile*", "docker-compose*.yml", "dev/bypass auth mode", "non-default tenant"]},
+  {"id": "production-pass-checks-containers-and-silent-5xx", "skill": "production-pass", "assert": "skill_contains", "needles": ["docker compose config", "BuildKit cache mounts", "never silent 500s"]},
+  {"id": "security-pass-checks-reverse-proxy-headers-and-public-ips", "skill": "security-pass", "assert": "skill_contains", "needles": ["add_header", "203.0.113.10", "public server IPv4"]},
+  {"id": "write-test-strategy-requires-real-persistence-parity", "skill": "write-test-strategy", "assert": "skill_contains", "needles": ["Real-persistence parity", "docs/conformance-matrix.md", "concurrency/crash-restart"]},
+  {"id": "record-decision-enforces-adr-supersedes-and-frontmatter-approvals", "skill": "record-decision", "assert": "skill_contains", "needles": ["x-sdlc-supersedes", "x-sdlc-superseded-by", "approval_digest"]},
+  {"id": "pack-doctor-documents-drift-third-party-skills-and-version-mismatch", "skill": "pack-doctor", "assert": "skill_contains", "needles": ["HELPER_VERSION_MISMATCH", "CONTEXT_ENV_DRIFT", "THIRD_PARTY_SKILL_REMOTE_EXEC", "DOCS_PUBLIC_IP_DETECTED"]},
+  {"id": "create-mockup-documents-uplift-proposals-and-rejected-cleanup", "skill": "create-mockup", "assert": "skill_contains", "needles": ["docs/mockups/proposals/", "prune/archive rejected direction"]}
 ]

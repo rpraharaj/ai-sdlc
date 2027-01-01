@@ -18,11 +18,9 @@ x-sdlc-updates: []
 
 # Requirements: <title>
 
-Keep every heading. Write `n/a — <reason>` when a section does not apply. Do not invent users, SLAs, or priority.
+Keep every heading. Write `n/a — <reason>` when a section does not apply. Do not invent users, SLAs, or priority. Keep lifecycle `status` and human `verified` approvals solely in YAML frontmatter (and the approval home) so approval digests never self-invalidate.
 
-- **Status:** outline | draft | review | stable | deprecated | withdrawn
 - **Date:** <YYYY-MM-DD>
-- **Source revision / approval evidence:** <revision and reference in the home named by context/decision-rights.md, or unassigned; status stays draft/review until evidenced and recorded in `verified`>
 - **Author:** <names or "this session">
 - **PRD:** <path or `waived: <reason>`>
 - **PRD acceptance covered:** <`AC-NN` list this feature proves (also traced per requirement in `Traces to`), or n/a>

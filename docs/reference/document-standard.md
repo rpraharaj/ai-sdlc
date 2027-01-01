@@ -75,7 +75,7 @@ For prototype documents, `x-sdlc-views` lists selected stable view IDs and `x-sd
 
 ## Verification fields
 
-For a stable upstream document linked to delivery, each approval in `verified` records `by`, `at`, `revision` and `evidence`. Obtain the content digest for `revision` from `work_graph.py validate --compact`. The definition of done declares required test IDs as a nonempty list in `x-sdlc-required-checks` (default `[test:repo]`). See [candidate verification](../../skills/project-memory/references/verification.md) for the distinction between an approved specification and a verified checkout.
+For a stable upstream document linked to delivery (including `type: decision` ADRs), each approval in `verified` records `by`, `at`, `revision` and `evidence`. Obtain the content digest for `revision` from `work_graph.py validate --compact`. Keep lifecycle `status` and `verified` approvals strictly in YAML frontmatter (never duplicated in body `- **Status:**` / `- **Approval evidence:**` lines) so promoting a document to `status: stable` never self-invalidates its approval digest. When a new ADR supersedes an earlier one, list the replaced ADR ID/path in `x-sdlc-supersedes` and mark the earlier ADR `status: deprecated` with `x-sdlc-superseded-by`. The definition of done declares required test IDs as a nonempty list in `x-sdlc-required-checks` (default `[test:repo]`). See [candidate verification](../../skills/project-memory/references/verification.md) for the distinction between an approved specification and a verified checkout.
 
 ## Delivery tiers and enforced traceability
 

@@ -34,9 +34,10 @@ Operability of **this delta**. Do not redesign the platform.
 
 ## Procedure
 
-1. Note new/changed outbound I/O, inbound async, public contracts, half-applied state.
-2. Check: timeouts; retries/idempotency; safety vs. liveness (no state corruption under contention and no unbounded waits); backpressure/load shedding & queue bounds; cache stampede protection (if caching is touched); visibility; one rollback sentence; compatibility & Hyrum's law (additive pass; rename/remove or silent observable-behavior break in the same step fail — name `data-change`, do not start it from here).
-3. Write [references/production-template.md](references/production-template.md). Fails need `file:line`.
+1. Note new/changed outbound I/O, inbound async, public contracts, container/deploy configs, half-applied state.
+2. Check: timeouts; retries/idempotency; safety vs. liveness (no state corruption under contention and no unbounded waits); backpressure/load shedding & queue bounds; cache stampede protection (if caching is touched); visibility (every 5xx/internal error sanitized for clients MUST emit a structured server-side error log with correlation ID — never silent 500s); one rollback sentence; compatibility & Hyrum's law (additive pass; rename/remove or silent observable-behavior break in the same step fail — name `data-change`, do not start it from here).
+3. **Container & deploy-artifact pre-push check (when the diff touches `Dockerfile*`, `compose*.yml`, `deploy/**`, or reverse-proxy config):** validate compose syntax (`docker compose config`) and relative build-context/Dockerfile paths locally before pushing; check BuildKit cache mounts and multi-stage layer ordering so frontend-only edits do not invalidate backend compilation layers; boot the built image locally and confirm `/healthz` or `/ready` returns 200 before pushing to a PaaS.
+4. Write [references/production-template.md](references/production-template.md). Fails need `file:line`.
 
 ## Output
 

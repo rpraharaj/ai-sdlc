@@ -31,9 +31,10 @@ Pick the lightest speed that fits the risk — **never** skip tests, lint/typech
 - **Lint:** `(unknown)`
 - **Typecheck:** `(unknown)`
 - **Build:** `(unknown)`
+- **Build variants / feature flags:** `(none)` — optional feature/target checks (e.g. embedded UI, optional server features, or polyglot SDK suites)
 - **Guarded acceptance tests:** `(none)` — comma-separated globs for `acceptance_guard.py` (e.g. `tests/acceptance/**, e2e/qa/**`)
 
-Record observed commands one per line and mirror them into `context/definition-of-done.md`. Never invent commands or claim a check passed without this session's output; unknown/unrun required checks block Ready without a revision-bound waiver (`n/a` needs a reason). For monorepos/packages, read the root and closest nested `AGENTS.md` and run checks from their recorded working directories.
+Record observed commands one per line and mirror them into `context/definition-of-done.md`. Never invent commands or claim a check passed without this session's output; unknown/unrun required checks block Ready without a revision-bound waiver (`n/a` needs a reason). For monorepos/packages, read the root and closest nested `AGENTS.md`, run checks from their recorded working directories, and mirror nested-package checks into `context/definition-of-done.md` (`doctor.py check` flags drift).
 
 ## Program context & connected resources (selective loading)
 
@@ -68,7 +69,7 @@ For upstream approval digests and final check records follow `.agents/skills/pro
 ## Behind-the-scenes discipline (tokens, state & recovery)
 
 - **Subgraph reads only:** use `--compact` flags (`work_graph.py packet`, `scan_repo.py map --focus <files> --budget 2048`, `memory.py context --active-only --compact`). Before guessing a settled project rule on an unfamiliar topic, check hierarchically: `work_graph.py search "<topic>" --types wiki,solution,decision --compact`, then `memory.py search "<topic>" --active-only --branch-scope current --compact`. Keep error excerpts tight (exit code, failing test, root frame — no passing log walls).
-- **Silent state tracking:** capture concise milestones in `.agents/skills/project-memory/SKILL.md` (stage `.agents/knowledge/records/*.json` with code commits; quote `BUG-...` handles), update `docs/tasks/` via `work_graph.py mark`, sync `docs/wiki/` on user-facing/`BR-*` changes (`project-wiki`), and build `.agents/cache/command-center.html` (`command-center`) on request or major milestones. On approval, flip approved docs to `status: stable` with `verified` and an approval-home row silently.
+- **Silent state tracking:** capture concise milestones in `.agents/skills/project-memory/SKILL.md` (use a distinct `x-sdlc-work` ID per milestone/initiative rather than piling every milestone into one monolithic ID; stage `.agents/knowledge/records/*.json` with code commits; quote `BUG-...` handles), update `docs/tasks/` via `work_graph.py mark`, sync `docs/wiki/` on user-facing/`BR-*` changes (`project-wiki`), and build `.agents/cache/command-center.html` (`command-center`) on request or major milestones. On approval, flip approved docs to `status: stable` with `verified` in YAML frontmatter (never duplicate status/approval lines in the body) and an approval-home row silently.
 - **Loops & auto-recovery:** after completing 1–2 medium tasks or accumulating retries, checkpoint to `project-memory` and start fresh (`work_graph.py packet`). Max **2 review/QA rejections** or **3 failed fix retries** → mark `blocked` and escalate. On unexpected helper/pack failures, run `doctor.py check --compact` once (`pack-doctor`: silent Tier 0 heal, 1-line yes/no for Tier 1, hard-stop Tier 2).
 
 ## Do not

@@ -49,7 +49,7 @@ Use area-qualified `TC-` IDs and trace each case to a declared requirement or sc
 1. Read `AGENTS.md` if present. Read strategy, requirements, contracts.
 2. Find the home: `docs/qa/plan-<slug>.md`.
 3. Open [references/test-plan-template.md](references/test-plan-template.md). Copy every heading. Write `n/a` when unused.
-4. Each case: id, traces to requirement or contract or defect, data (synthetic), expected, layer.
+4. Each case: id, traces to requirement or contract or defect, data (synthetic), expected, layer. When the repo has both an in-memory store and a real database, mark persistence-sensitive cases to execute against both backends; for authenticated/multi-tenant UIs, include cases covering disabled/null optional auth providers and a non-default tenant.
 5. Include at least one deny/error case when the spec has those journeys.
 6. Do not list cases the strategy said will not be automated unless marked `manual`.
 

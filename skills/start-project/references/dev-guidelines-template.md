@@ -20,7 +20,7 @@ x-sdlc-work: "<work-or-issue-id>"
 
 Project constitution for humans and AI coding agents. Loaded on demand during build, review, and test phases so `AGENTS.md` stays short while every slice follows one consistent, reusable, low-boilerplate engineering bar. Keep every heading; write `n/a — <reason>` when unused.
 
-> **Hub-and-Spoke split rule:** Keep this as a single file while under ~150 lines. On large multi-stack or monorepo projects (Tier L), keep Sections 1–3 here as the shared Hub and split stack-specific sections into optional spokes (`docs/engineering/{frontend,backend,database,integrations}.md`) linked directly from nested package `AGENTS.md` files (such as `apps/web/AGENTS.md` and `services/api/AGENTS.md`).
+> **Hub-and-Spoke & Indexed Stack Rulebook pattern:** Keep this as a single file while under ~150 lines. On large multi-stack or monorepo projects (Tier L), keep Sections 1–3 here as the shared Hub and split stack-specific sections into optional spokes (`docs/engineering/{frontend,backend,database,integrations}.md`) linked directly from nested package `AGENTS.md` files (such as `apps/web/AGENTS.md` and `services/api/AGENTS.md`). When adopting a large external language/platform guideline (e.g. a 100 KB+ Rust, Go, or accessibility checklist), keep 5–7 non-negotiable invariants in `AGENTS.md`, place the full text in `docs/engineering/references/` (registered in `context/resources.yaml` under `artifacts` or `third_party_skills`), and expose a compact grep-indexed rule-ID map so agents load only the rule they need on demand.
 
 - **Status:** draft | review | stable | deprecated
 - **Date:** <YYYY-MM-DD>

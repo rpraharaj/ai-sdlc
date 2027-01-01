@@ -11,17 +11,17 @@ generated:
 verified: []
 x-sdlc-id: "ADR-0001"
 x-sdlc-work: "<work-or-issue-id>"
+x-sdlc-supersedes: []
+x-sdlc-superseded-by: ""
 ---
 
 # ADR: <short title>
 
-Keep every heading. Write `n/a` when a section does not apply. Do not invent the choice.
+Keep every heading. Write `n/a` when a section does not apply. Do not invent the choice. Lifecycle `status` and human `verified` approvals live strictly in YAML frontmatter (and `context/decision-rights.md`) so approval digests never self-invalidate.
 
-- **Status:** draft | review | stable | deprecated (ADR: proposed | accepted | superseded by <id>)
 - **Date:** <YYYY-MM-DD>
 - **Deciders:** <authorized human names or unassigned>
 - **Related:** <PRD / architecture / design / other ADR paths, or none>
-- **Approval evidence / revision:** <reference in the home named by context/decision-rights.md, or unassigned; proposed until evidenced>
 
 ## Context
 

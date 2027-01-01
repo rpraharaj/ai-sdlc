@@ -16,9 +16,8 @@ x-sdlc-work: "<work-or-issue-id>"
 
 # NFR: <title>
 
-Keep every heading. Write `n/a` when a section does not apply. Do not invent numbers.
+Keep every heading. Write `n/a` when a section does not apply. Do not invent numbers. Keep lifecycle `status` and human `verified` approvals solely in YAML frontmatter (and the approval home) so approval digests never self-invalidate.
 
-- **Status:** draft | review | stable | deprecated
 - **Date:** <YYYY-MM-DD>
 - **Author:** <names or "this session">
 - **Related:** <PRD / requirements / architecture / none>

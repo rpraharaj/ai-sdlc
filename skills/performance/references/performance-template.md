@@ -12,6 +12,7 @@ guard | investigate
 ## Investigate
 
 - Surface / metric / baseline / method:
-- Class:
-- Change:
-- After:
+- Scorecard (baseline vs target/peer — mark projected targets explicitly as hypotheses until re-measured):
+- Code-verified bottlenecks (`file:line`, class, why it hurts):
+- Ordered slices (one change per slice, re-measure after each):
+- After (empirical re-measurement on identical workload):

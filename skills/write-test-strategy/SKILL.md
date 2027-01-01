@@ -46,7 +46,9 @@ If there is no spec, **stop** and name `write-requirements` or `write-design`. D
 2. Read requirements, NFR, contracts, and process map if they exist. List risks (data loss, authz, money, irreversible migrate).
 3. Find the home: first existing `docs/qa/`, or offer to create it. Name: `docs/qa/strategy-<slug>.md`.
 4. Open [references/test-strategy-template.md](references/test-strategy-template.md). Copy every heading. Write `n/a` when unused.
-5. For each risk, name the **layer** that catches it (unit, contract, UI, UAT, monitoring) using only layers this program already runs or has agreed to add.
+5. For each risk, name the **layer** that catches it (unit, real-persistence parity, contract/interoperability, concurrency/crash-restart stress, UI, UAT, monitoring) using only layers this program already runs or has agreed to add:
+   - **Real-persistence parity:** when the repo pairs an in-memory/mock store with a real database (`Storage: database`), explicitly require running the conformance matrix against the real database engine (in-memory mocks cannot prove SQL batch-flush ordering, lock contention, or migration upgrades).
+   - **Interoperability / concurrency:** for protocol/spec engines or multi-writer backends, declare a living conformance matrix (`docs/conformance-matrix.md`) and concurrency/crash-restart verification before declaring production readiness.
 6. Record the test command from `AGENTS.md`. If it is `(unknown)`, say so. Do not invent `npm test`.
 7. **Will not automate** is required and non-empty (or `none — everything in scope is automated`, which must be believable from the repo).
 

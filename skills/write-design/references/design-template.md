@@ -16,9 +16,8 @@ x-sdlc-assumptions: []
 
 # Design: <initiative>
 
-Keep every heading. Write `n/a — <reason>` when a section does not apply. Do not invent APIs, SLOs, or files.
+Keep every heading. Write `n/a — <reason>` when a section does not apply. Do not invent APIs, SLOs, or files. Keep lifecycle `status` and human `verified` approvals solely in YAML frontmatter (and the approval home) so approval digests never self-invalidate.
 
-- **Status:** draft | review | stable | deprecated
 - **Date:** <YYYY-MM-DD>
 - **Author:** <names or "this session">
 - **Reviewers:** <names or none>
@@ -26,7 +25,6 @@ Keep every heading. Write `n/a — <reason>` when a section does not apply. Do n
 - **Architecture:** <path or none>
 - **ADRs:** <paths or none>
 - **Requirements / NFRs / contracts:** <applicable paths and source revisions, or small-change reason>
-- **Approval evidence:** <reference in the home named by context/decision-rights.md, or unassigned; status stays draft/review until recorded in `verified`>
 
 ## Assumptions requiring decisions
 

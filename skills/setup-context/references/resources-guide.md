@@ -17,7 +17,7 @@ Use two-space indentation, flat list items (`- key: value`), and keep values sin
 - Allowed `trust`: `canonical` | `reference-only` | `stale`
 - Allowed `policy` (`stack_boundaries`): `pinned` | `latest-lts` | `latest-stable`
 - Allowed `license_policy`: `open-source-only` | `open-source-first` | `commercial-allowed`
-- Allowed `public_allowed` (`package_registries`): `yes` | `no`
+- Allowed `public_allowed` (`package_registries`) & `scripts_allowed` (`third_party_skills`): `yes` | `no`
 
 ```yaml
 version: 1
@@ -118,6 +118,17 @@ related_repos:
     location: ../shared-contracts
     relationship: upstream-contract
     when: Verify breaking schema changes across services
+
+third_party_skills:
+  - name: stack-guidelines
+    path: .agents/skills/stack-guidelines
+    upstream: https://example.invalid/org/stack-guidelines
+    pinned_commit: "0123456789abcdef0123456789abcdef01234567"
+    license: MIT
+    scripts_allowed: no
+    reviewed_by: tech-lead
+    reviewed_at: 2026-12-20
+    notes: Instructions and reference docs only; any bundled remote binary downloader stays disabled (`scripts_allowed: no`)
 
 artifacts:
   - name: Architecture overview

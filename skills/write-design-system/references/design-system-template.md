@@ -17,9 +17,8 @@ x-sdlc-work: "<work-or-issue-id>"
 
 # Design system: <product>
 
-Single visual source of truth for humans, HTML mockups (`docs/mockups/tokens.css`), and AI coding agents. Every feature UI spec (`docs/ui/*.md`), mockup, and frontend slice must follow these tokens and primitives. Keep every heading; write `n/a — <reason>` when unused.
+Single visual source of truth for humans, HTML mockups (`docs/mockups/tokens.css`), and AI coding agents. Every feature UI spec (`docs/ui/*.md`), mockup, and frontend slice must follow these tokens and primitives. Keep every heading; write `n/a — <reason>` when unused. Keep lifecycle `status` and human `verified` approvals solely in YAML frontmatter (and the approval home) so approval digests never self-invalidate.
 
-- **Status:** draft | review | stable | deprecated
 - **Date:** <YYYY-MM-DD>
 - **Author:** <names or "this session">
 - **External Figma / Storybook / reference `DESIGN.md` (if any):** <URL/path or `none` — synced in `context/resources.yaml`>
@@ -29,13 +28,15 @@ Single visual source of truth for humans, HTML mockups (`docs/mockups/tokens.css
 - **Primary task, user, device and context:** <evidence and open constraints>
 - **Design choice:** <alternatives, reference principles, hierarchy, distinctive interaction and owner decision>
 - **Brand / aesthetic mood:** <e.g. calm editorial workspace, crisp dense enterprise console, high-contrast minimal utility>
+- **Signature motifs (2–4 domain-specific visual cues):** <what makes this product unmistakably grounded in its domain rather than a generic template>
+- **Defaults named and rejected:** <explicitly name 3–5 generic template clichés rejected for this product — e.g. identical KPI card grids with soft shadows, ALL-CAPS eyebrow labels, decorative neon accents, `"→"` suffixed buttons>
 - **Information density:** compact | balanced | spacious
-- **Color modes:** light-only | dark-only | light + dark (respect `prefers-color-scheme` + explicit toggle)
+- **Color modes:** light-only | dark-only | light + dark | light + dark + high-contrast (`[data-theme="hc"]`, respect `prefers-color-scheme` + explicit toggle)
 - **Depth strategy:** tonal surface ladder + 1px hairlines | subtle elevation shadows | flat grouped-inset lists | hybrid
 - **Icon system:** <single open-source inline SVG family, e.g. Phosphor, Lucide, or Heroicons — consistent stroke/size; never emoji as UI icons and never hand-rolled primitive paths>
 - **Component library / CSS foundation:** <human-chosen library or native CSS/Tailwind — never invent an unapproved dependency>
 - **Accent scarcity rule:** <name the exact surfaces where `--accent-primary` is allowed (e.g. primary CTA, active focus ring, active nav indicator) and where it is forbidden (e.g. card fills, section backgrounds)>
-- **Semantic / category color discipline:** <where confident color is allowed — e.g. 18%-tint category icon chips, status badges, progress bars — while keeping structural chrome calm>
+- **Semantic / category color discipline:** <where confident color is allowed — e.g. opaque-mixed status pills/chips, progress bars — while keeping structural chrome calm; mix status tints opaquely into `--bg-surface` rather than transparent alpha overlays so badges retain >= 4.5:1 contrast on selected or shaded rows>
 - **Do (positive visual discipline):**
   - <e.g. Step surfaces cleanly along the surface ladder (`--bg-canvas` -> `--bg-surface` -> `--bg-elevated`) rather than adding arbitrary shadows>
   - <e.g. Use `tabular-nums` (`tnum`) on every table column, price, counter, and timestamp>
@@ -51,23 +52,23 @@ Define semantic roles first so light/dark theming, HTML mockups (`docs/mockups/t
 
 ### Colors
 
-| Token | Role | Light value | Dark value (or `n/a`) | Contrast target |
-| --- | --- | --- | --- | --- |
-| `--bg-canvas` | Page background (Level 0) | | | — |
-| `--bg-surface` | Cards, panels, dialogs (Level 1) | | | — |
-| `--bg-elevated` | Hovered cards, popovers, featured panels (Level 2) | | | — |
-| `--bg-subtle` | Secondary fills, table stripes, hover rows | | | — |
-| `--text-primary` | Primary body and headings | | | >= 4.5:1 vs canvas/surface |
-| `--text-secondary` | Captions, metadata, labels | | | >= 4.5:1 |
-| `--text-muted` | Hints, placeholders and footnotes | | | >= 4.5:1 for normal text |
-| `--border-default` | 1px hairlines, dividers, card borders | | | >= 3:1 for interactive inputs |
-| `--border-strong` | Input focus borders, emphasized dividers | | | >= 3:1 |
-| `--accent-primary` | Primary CTA, active focus, active link | | | >= 4.5:1 with `--on-accent` |
-| `--accent-hover` | Primary CTA hover state | | | >= 4.5:1 with `--on-accent` |
-| `--on-accent` | Label/icon on `--accent-primary` | | | >= 4.5:1 |
-| `--status-success` | Success badges, confirmations | | | >= 4.5:1 |
-| `--status-warning` | Warnings, degraded state | | | >= 4.5:1 |
-| `--status-danger` | Destructive actions, errors | | | >= 4.5:1 |
+| Token | Role | Light value | Dark value (or `n/a`) | High-Contrast (`[data-theme="hc"]`, or `n/a`) | Contrast target |
+| --- | --- | --- | --- | --- | --- |
+| `--bg-canvas` | Page background (Level 0) | | | | — |
+| `--bg-surface` | Cards, panels, dialogs (Level 1) | | | | — |
+| `--bg-elevated` | Hovered cards, popovers, featured panels (Level 2) | | | | — |
+| `--bg-subtle` | Secondary fills, table stripes, hover rows | | | | — |
+| `--text-primary` | Primary body and headings | | | | >= 4.5:1 vs canvas/surface |
+| `--text-secondary` | Captions, metadata, labels | | | | >= 4.5:1 |
+| `--text-muted` | Hints, placeholders and footnotes | | | | >= 4.5:1 for normal text |
+| `--border-default` | 1px hairlines, dividers, card borders | | | | >= 3:1 for interactive inputs |
+| `--border-strong` | Input focus borders, emphasized dividers | | | | >= 3:1 |
+| `--accent-primary` | Primary CTA, active focus, active link | | | | >= 4.5:1 with `--on-accent` |
+| `--accent-hover` | Primary CTA hover state | | | | >= 4.5:1 with `--on-accent` |
+| `--on-accent` | Label/icon on `--accent-primary` | | | | >= 4.5:1 |
+| `--status-success` | Success badges, confirmations | | | | >= 4.5:1 |
+| `--status-warning` | Warnings, degraded state | | | | >= 4.5:1 |
+| `--status-danger` | Destructive actions, errors | | | | >= 4.5:1 |
 
 ### Surface ladder & elevation
 

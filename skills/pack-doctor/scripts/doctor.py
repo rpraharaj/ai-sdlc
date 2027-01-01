@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -20,6 +21,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -45,11 +47,43 @@ CORE_CONTEXT_FILES = (
 CONFLICT_MARKERS = ("<<<<<<< ", "=======\n", ">>>>>>> ")
 MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 AGENTS_CMD_RE = re.compile(
-    r"^\s*-\s*\*\*(Install|Run|Test|Lint|Typecheck|Build):\*\*\s*(.+?)\s*$",
+    r"^\s*-\s*\*\*(Install|Run|Test|Unit tests|Lint|Typecheck|Build|Docs):\*\*\s*(.+?)\s*$",
     re.M,
 )
 BACKTICK_RE = re.compile(r"`([^`]+)`")
 PLACEHOLDER_RE = re.compile(r"(?:\(none yet\)|\(unknown\)|\bYYYY-MM-DD\b)")
+FENCED_CODE_RE = re.compile(r"^(`{3,}|~{3,})[^\n]*\n.*?^\1[^\n]*$", re.M | re.S)
+REMOTE_EXEC_DOWNLOAD_RE = re.compile(
+    r"(?:\b(?:curl|wget|Invoke-WebRequest|iwr)\b|urllib\.request\.urlretrieve|releases/download/)",
+    re.I,
+)
+REMOTE_EXEC_ACTION_RE = re.compile(
+    r"(?:(?:\|\s*(?:sh|bash|zsh|iex|Invoke-Expression)\b)|(?:\s-[oO]\s+\S)|(?:\bchmod\s+\+x\b)|(?:releases/download/))",
+    re.I,
+)
+IPV4_CANDIDATE_RE = re.compile(r"(?<![.\w+-])(\d{1,3}(?:\.\d{1,3}){3})(?![.\w+-])")
+IPV4_VERSION_CONTEXT_RE = re.compile(
+    r"(?:version|ver|jdk|openjdk|java|temurin|python|node|rust|rustc|docker|nginx|postgres|sqlite|"
+    r"camunda|flowable|zeebe|chrome|chromium|firefox|safari|release|build|v)[\s`:=@#/\"'-]*$",
+    re.I,
+)
+DEPLOY_ARTIFACT_GLOBS = (
+    "Dockerfile",
+    "Dockerfile.*",
+    "deploy/Dockerfile*",
+    "docker-compose*.yml",
+    "docker-compose*.yaml",
+    "compose*.yml",
+    "compose*.yaml",
+    "deploy/docker-compose*.yml",
+    "deploy/docker-compose*.yaml",
+    "deploy/helm",
+    "helm",
+    "terraform",
+)
+SKIP_WALK_DIRS = {".git", ".agents", "node_modules", "target", ".venv", "dist", "build", "__pycache__"}
+APPROVAL_LOG_MAX_ROWS = 25
+MEMORY_WORK_MAX_RECORDS = 60
 SHELL_BUILTINS = {
     "cd", "echo", "export", "set", "source", ".", "true", "false", "test", "[",
     "printf", "pwd", "env", "time", "sh", "bash", "zsh",
@@ -74,6 +108,7 @@ RESOURCE_SECTIONS = {
     "design_and_ui",
     "observability_and_flags",
     "related_repos",
+    "third_party_skills",
     "artifacts",
     "session_context",
 }
@@ -140,6 +175,153 @@ TRAP_INSTRUCTION_FILES = (
 TEMPLATE_COPY = ".agents/ai-sdlc/consuming-AGENTS.md"
 CLIENT_INSTRUCTION_FILES = ("CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md")
 POINTER_SENTENCE = "Read `./AGENTS.md`. Project skills live in `.agents/skills/`."
+
+
+def has_template_placeholder(text: str) -> bool:
+    """Detect unfilled template placeholders in YAML frontmatter, bullets, table cells, or bare lines.
+
+    Ignores explanatory prose paragraphs (such as header instructions mentioning `(unknown)`).
+    """
+    cleaned = FENCED_CODE_RE.sub("", text)
+    lines = cleaned.splitlines()
+    in_frontmatter = bool(lines and lines[0].strip() == "---")
+    for idx, line in enumerate(lines):
+        stripped = line.strip()
+        if idx == 0 and in_frontmatter:
+            continue
+        if in_frontmatter:
+            if stripped == "---":
+                in_frontmatter = False
+                continue
+            if PLACEHOLDER_RE.search(stripped):
+                return True
+            continue
+        if not stripped:
+            continue
+        if stripped.startswith(("-", "*", "|")):
+            if PLACEHOLDER_RE.search(stripped):
+                return True
+        elif PLACEHOLDER_RE.fullmatch(stripped.strip("`")):
+            return True
+    return False
+
+
+def _is_cli_usage_error(proc: subprocess.CompletedProcess[str]) -> bool:
+    stderr = (proc.stderr or "").lower()
+    return proc.returncode == 2 and ("usage:" in stderr or "unrecognized arguments" in stderr)
+
+
+def _load_third_party_skills(root: Path) -> dict[str, dict[str, str]]:
+    """Return registered third_party_skills from context/resources.yaml keyed by skill folder name."""
+    res_file = root / "context/resources.yaml"
+    if not res_file.is_file() or res_file.is_symlink():
+        return {}
+    try:
+        data, _ = parse_resources_yaml(res_file.read_text(encoding="utf-8", errors="ignore"))
+    except OSError:
+        return {}
+    entries = data.get("third_party_skills")
+    if not isinstance(entries, list):
+        return {}
+    out: dict[str, dict[str, str]] = {}
+    for item in entries:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name", "").strip()
+        path_val = item.get("path", "").strip().rstrip("/")
+        if name:
+            out[name] = item
+        if path_val:
+            out[Path(path_val).name] = item
+    return out
+
+
+def _iter_nested_agents(root: Path) -> list[Path]:
+    """Find nested package AGENTS.md files (excluding root, hidden dirs, and build outputs)."""
+    found: list[Path] = []
+    root_resolved = root.resolve()
+    for dirpath, dirnames, filenames in os.walk(root):
+        rel = Path(dirpath).relative_to(root)
+        depth = len(rel.parts)
+        dirnames[:] = sorted(
+            d for d in dirnames
+            if d not in SKIP_WALK_DIRS and not d.startswith(".") and depth < 4
+        )
+        if depth == 0:
+            continue
+        if "AGENTS.md" in filenames:
+            candidate = Path(dirpath) / "AGENTS.md"
+            if candidate.is_file() and not candidate.is_symlink():
+                try:
+                    if candidate.resolve().is_relative_to(root_resolved):
+                        found.append(candidate)
+                except OSError:
+                    continue
+    return sorted(found)
+
+
+def _count_approval_rows(text: str) -> int:
+    """Count populated rows in the Approval evidence table of context/decision-rights.md."""
+    in_table = False
+    count = 0
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("| Decision / waiver"):
+            in_table = True
+            continue
+        if not in_table:
+            continue
+        if not stripped.startswith("|"):
+            if count:
+                break
+            continue
+        if re.match(r"^\|\s*[-:]+", stripped):
+            continue
+        cells = [c.strip() for c in stripped.strip("|").split("|")]
+        if any(cells):
+            count += 1
+    return count
+
+
+def check_docs_public_ips(root: Path, findings: list[dict[str, str]]) -> None:
+    """Flag global routable IPv4 addresses committed into docs/ or context/ (infra metadata hygiene)."""
+    hits: list[str] = []
+    for folder in ("docs", "context"):
+        base = root / folder
+        if not base.is_dir() or base.is_symlink():
+            continue
+        for p in sorted(base.rglob("*.md")):
+            if not p.is_file() or p.is_symlink():
+                continue
+            rel = p.relative_to(root).as_posix()
+            if rel.startswith("docs/security/"):
+                continue
+            try:
+                raw = p.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            cleaned = FENCED_CODE_RE.sub("", raw)
+            for m in IPV4_CANDIDATE_RE.finditer(cleaned):
+                ip_str = m.group(1)
+                prefix = cleaned[max(0, m.start() - 24):m.start()]
+                if IPV4_VERSION_CONTEXT_RE.search(prefix):
+                    continue
+                try:
+                    addr = ipaddress.IPv4Address(ip_str)
+                except ValueError:
+                    continue
+                if addr.is_global:
+                    hits.append(f"{rel} ({ip_str})")
+                    break
+    if hits:
+        findings.append(finding(
+            "DOCS_PUBLIC_IP_DETECTED",
+            "tier1",
+            "security",
+            f"Public routable IPv4 address(es) found in tracked docs/context: {', '.join(hits[:5])}.",
+            ", ".join(hits[:5]),
+            "Replace live server IPs with RFC 5737 documentation placeholders (e.g. `203.0.113.10`) or keep host inventory outside Git.",
+        ))
 
 
 def is_secret_filename(path: Path) -> bool:
@@ -433,6 +615,33 @@ def check_pack_and_adapters(root: Path, findings: list[dict[str, str]]) -> list[
                         ", ".join(drifted_skills[:5]),
                         "Confirm whether local edits were intentional. To keep them, record the reviewed edit from the pinned ai-sdlc source with `install-pack.py --plan-update --accept-local <path> --apply`; to discard them, restore the file from git or the pinned ai-sdlc source.",
                     ))
+                # Check for unmanifested third-party skills under .agents/skills/ on real pack installs
+                skills_root = root / ".agents/skills"
+                if skills_root.is_dir() and isinstance(manifest.get("source"), dict):
+                    manifest_skills = {
+                        rel.split("/")[2]
+                        for rel in files_map
+                        if rel.startswith(".agents/skills/") and len(rel.split("/")) >= 3
+                    }
+                    skipped_skills = set(manifest.get("skipped_skills") or [])
+                    registered_tp = _load_third_party_skills(root)
+                    unregistered = []
+                    for entry in sorted(skills_root.iterdir()):
+                        if not entry.is_dir() or entry.name.startswith("."):
+                            continue
+                        if entry.name in manifest_skills or entry.name in skipped_skills:
+                            continue
+                        if entry.name not in registered_tp:
+                            unregistered.append(f".agents/skills/{entry.name}")
+                    if unregistered:
+                        findings.append(finding(
+                            "UNREGISTERED_THIRD_PARTY_SKILL",
+                            "tier1",
+                            "supply-chain",
+                            f"{len(unregistered)} unmanifested third-party skill folder(s) under `.agents/skills/` are not registered in `context/resources.yaml`.",
+                            ", ".join(unregistered[:5]),
+                            "Review each external skill (upstream commit, license, and scripts) and register it under `third_party_skills:` in `context/resources.yaml` with `scripts_allowed: no|yes`.",
+                        ))
 
     # Check for nested ai-sdlc source pack clones inside a consuming product repo
     is_source_pack = (root / "scripts/install-pack.py").is_file() and (root / "templates/consuming-AGENTS.md").is_file()
@@ -595,37 +804,52 @@ def check_agents_and_toolchain(
 
     unknown_cmds = []
     missing_bins = []
-    for match in AGENTS_CMD_RE.finditer(text):
-        label, value = match.group(1), match.group(2)
-        if "(unknown)" in value:
-            unknown_cmds.append(label)
-            continue
-        if value.lower().startswith("n/a"):
-            continue
-        bt = BACKTICK_RE.search(value)
-        if not bt:
-            continue
-        cmd_str = bt.group(1).strip()
-        if not cmd_str or cmd_str.startswith("("):
-            continue
-        try:
-            tokens = shlex.split(cmd_str)
-        except ValueError:
-            continue
-        exe = None
-        for tok in tokens:
-            if "=" in tok and not tok.startswith(("-", "/", ".")):
+    nested_agents = _iter_nested_agents(root)
+    nested_pkg_dirs_with_cmds: list[str] = []
+
+    def _scan_agents_cmds(md_path: Path, prefix: str = "") -> bool:
+        found_real_cmd = False
+        content = md_path.read_text(encoding="utf-8", errors="ignore")
+        for match in AGENTS_CMD_RE.finditer(content):
+            label, value = match.group(1), match.group(2)
+            full_label = f"{prefix}{label}"
+            if "(unknown)" in value:
+                unknown_cmds.append(full_label)
                 continue
-            exe = tok
-            break
-        if not exe or exe in SHELL_BUILTINS:
-            continue
-        if exe.startswith(("./", "../", ".\\", "..\\")) or Path(exe).is_absolute():
-            exe_path = Path(exe) if Path(exe).is_absolute() else (root / exe)
-            if not exe_path.exists():
-                missing_bins.append(f"{label}: {exe}")
-        elif shutil.which(exe) is None:
-            missing_bins.append(f"{label}: {exe}")
+            if value.lower().startswith("n/a"):
+                continue
+            bt = BACKTICK_RE.search(value)
+            if not bt:
+                continue
+            cmd_str = bt.group(1).strip()
+            if not cmd_str or cmd_str.startswith("("):
+                continue
+            found_real_cmd = True
+            try:
+                tokens = shlex.split(cmd_str)
+            except ValueError:
+                continue
+            exe = None
+            for tok in tokens:
+                if "=" in tok and not tok.startswith(("-", "/", ".")):
+                    continue
+                exe = tok
+                break
+            if not exe or exe in SHELL_BUILTINS:
+                continue
+            if exe.startswith(("./", "../", ".\\", "..\\")) or Path(exe).is_absolute():
+                exe_path = Path(exe) if Path(exe).is_absolute() else (md_path.parent / exe)
+                if not exe_path.exists():
+                    missing_bins.append(f"{full_label}: {exe}")
+            elif shutil.which(exe) is None:
+                missing_bins.append(f"{full_label}: {exe}")
+        return found_real_cmd
+
+    _scan_agents_cmds(agents_file)
+    for nested in nested_agents:
+        rel_nested = nested.relative_to(root).as_posix()
+        if _scan_agents_cmds(nested, prefix=f"{rel_nested}: "):
+            nested_pkg_dirs_with_cmds.append(nested.parent.relative_to(root).as_posix())
 
     if code_present and unknown_cmds:
         findings.append(finding(
@@ -645,6 +869,22 @@ def check_agents_and_toolchain(
             ", ".join(missing_bins[:5]),
             "Install/activate the required runtime or update drifted commands in AGENTS.md.",
         ))
+    dod_file = root / "context/definition-of-done.md"
+    if nested_pkg_dirs_with_cmds and dod_file.is_file() and not dod_file.is_symlink():
+        dod_txt = dod_file.read_text(encoding="utf-8", errors="ignore")
+        missing_pkgs = [
+            pkg for pkg in nested_pkg_dirs_with_cmds
+            if f"{pkg}/" not in dod_txt and f"`{pkg}`" not in dod_txt and f"{pkg} " not in dod_txt
+        ]
+        if missing_pkgs:
+            findings.append(finding(
+                "CONTEXT_DOD_DRIFT",
+                "tier1",
+                "context",
+                f"Nested package AGENTS.md command(s) ({', '.join(missing_pkgs[:4])}) are not reflected in `context/definition-of-done.md`.",
+                ", ".join(f"{p}/AGENTS.md" for p in missing_pkgs[:4]),
+                "Mirror required nested-package verification commands and `x-sdlc-required-checks` IDs into `context/definition-of-done.md`.",
+            ))
 
     if (root / ".env.example").is_file() and not any(
         (root / name).is_file() for name in (".env", ".env.local", ".env.development", ".env.test")
@@ -696,7 +936,7 @@ def readiness(root: Path, scope: str) -> dict:
             content = path.read_text(encoding="utf-8")
             template = root / ".agents/ai-sdlc/context" / name
             untouched = template.is_file() and not template.is_symlink() and content == template.read_text(encoding="utf-8")
-            if untouched or not content.strip() or PLACEHOLDER_RE.search(content):
+            if untouched or not content.strip() or has_template_placeholder(content):
                 status = "incomplete"
             elif re.search(r"^status: *stable *$", content, re.M) and re.search(r"^  - by: *\S", content, re.M):
                 status = "attested"
@@ -708,7 +948,11 @@ def readiness(root: Path, scope: str) -> dict:
             "status": "needs_context" if blockers else "configured"}
 
 
-def check_context(root: Path, findings: list[dict[str, str]]) -> None:
+def check_context(
+    root: Path,
+    findings: list[dict[str, str]],
+    notes: list[dict[str, str]] | None = None,
+) -> None:
     ctx_dir = root / "context"
     if not ctx_dir.is_dir() or not has_product_code(root):
         return
@@ -720,7 +964,7 @@ def check_context(root: Path, findings: list[dict[str, str]]) -> None:
             missing.append(f"context/{name}")
             continue
         text = fp.read_text(encoding="utf-8", errors="ignore")
-        if PLACEHOLDER_RE.search(text):
+        if has_template_placeholder(text):
             placeholders.append(f"context/{name}")
     if missing:
         findings.append(finding(
@@ -740,6 +984,66 @@ def check_context(root: Path, findings: list[dict[str, str]]) -> None:
             ", ".join(placeholders),
             "Run `setup-context` to certify real project facts and clear placeholders.",
         ))
+
+    # Structural living-context drift checks (only fire on concrete contradiction with repo artifacts)
+    env_file = ctx_dir / "environments.md"
+    if env_file.is_file() and not env_file.is_symlink():
+        deploy_hits = [
+            p.relative_to(root).as_posix()
+            for pat in DEPLOY_ARTIFACT_GLOBS
+            for p in sorted(root.glob(pat))
+            if not p.is_symlink()
+        ]
+        if deploy_hits:
+            env_txt = env_file.read_text(encoding="utf-8", errors="ignore")
+            prod_na = re.search(r"^\|\s*prod\s*\|\s*(?:n/a|not provisioned)", env_txt, re.M | re.I)
+            stage_na = re.search(r"^\|\s*stage\s*\|\s*(?:n/a|not provisioned)", env_txt, re.M | re.I)
+            if prod_na and (stage_na or "not provisioned" in env_txt.lower()):
+                findings.append(finding(
+                    "CONTEXT_ENV_DRIFT",
+                    "tier1",
+                    "context",
+                    f"Deployment artifact(s) exist ({', '.join(deploy_hits[:3])}), but `context/environments.md` still marks `prod` as `n/a` / not provisioned.",
+                    ", ".join(deploy_hits[:3]),
+                    "Update `context/environments.md` with the real promotion path, deploy method, and human deploy authority.",
+                ))
+
+    sor_file = ctx_dir / "systems-of-record.md"
+    if sor_file.is_file() and not sor_file.is_symlink():
+        sor_txt = sor_file.read_text(encoding="utf-8", errors="ignore")
+        drifted_rows: list[str] = []
+        has_ui_surface = (
+            ((root / "docs/mockups").is_dir() and any((root / "docs/mockups").iterdir()))
+            or (root / "ui/package.json").is_file()
+            or (root / "DESIGN.md").is_file()
+        )
+        if has_ui_surface and re.search(r"^\|\s*Design files\s*\|\s*none\b", sor_txt, re.M | re.I):
+            drifted_rows.append("Design files (UI/mockups exist)")
+        has_obs_surface = (root / "deploy/grafana").is_dir() or (root / "deploy/prometheus").is_dir()
+        if has_obs_surface and re.search(r"^\|\s*Observability\s*\|\s*none\b", sor_txt, re.M | re.I):
+            drifted_rows.append("Observability (deploy monitoring config exists)")
+        if drifted_rows:
+            findings.append(finding(
+                "CONTEXT_SYSTEMS_DRIFT",
+                "tier1",
+                "context",
+                f"`context/systems-of-record.md` still marks active surfaces as `none`: {', '.join(drifted_rows)}.",
+                "context/systems-of-record.md",
+                "Refresh `context/systems-of-record.md` (and `x-sdlc-profile` if needed) to reflect live UI, auth, and observability homes.",
+            ))
+
+    dr_file = ctx_dir / "decision-rights.md"
+    if notes is not None and dr_file.is_file() and not dr_file.is_symlink():
+        row_count = _count_approval_rows(dr_file.read_text(encoding="utf-8", errors="ignore"))
+        if row_count > APPROVAL_LOG_MAX_ROWS:
+            notes.append({
+                "id": "APPROVAL_LOG_BLOATED",
+                "area": "context",
+                "summary": (
+                    f"`context/decision-rights.md` has {row_count} approval rows (>{APPROVAL_LOG_MAX_ROWS}); "
+                    "archive older completed-milestone rows to `docs/govern/approvals-archive.md` so always-loaded context stays lean."
+                ),
+            })
 
 
 def check_work_graph(root: Path, findings: list[dict[str, str]]) -> None:
@@ -915,6 +1219,15 @@ def check_memory(root: Path, findings: list[dict[str, str]]) -> bool:
                             ", ".join(data["open_severe_bugs"][:5]),
                             "Resolve or record a verified fix/review referencing these issues before merge/release.",
                         ))
+                elif _is_cli_usage_error(proc):
+                    findings.append(finding(
+                        "HELPER_VERSION_MISMATCH",
+                        "tier1",
+                        "pack",
+                        "Installed `memory.py` is older than `doctor.py` and rejected `--compact`.",
+                        ".agents/skills/project-memory/scripts/memory.py",
+                        "Upgrade the installed pack from the pinned `ai-sdlc` source (`install-pack.py <repo> --plan-update --apply`) so helpers match.",
+                    ))
                 elif proc.returncode != 0:
                     err_line = ((proc.stderr or "").strip().splitlines() or ["memory.py check exited non-zero"])[0]
                     findings.append(finding(
@@ -1105,6 +1418,9 @@ def check_resources_yaml(root: Path, findings: list[dict[str, str]]) -> None:
             pub_allowed = item.get("public_allowed", "")
             if pub_allowed and not _is_not_configured(pub_allowed) and pub_allowed.lower() not in VALID_YES_NO:
                 schema_errors.append(f"{label}: invalid public_allowed {pub_allowed!r} (allowed: yes, no)")
+            scripts_allowed = item.get("scripts_allowed", "")
+            if scripts_allowed and not _is_not_configured(scripts_allowed) and scripts_allowed.lower() not in VALID_YES_NO:
+                schema_errors.append(f"{label}: invalid scripts_allowed {scripts_allowed!r} (allowed: yes, no)")
 
             if section == "datastores":
                 prod_rule = item.get("prod_rule", "").strip().lower()
@@ -1290,10 +1606,14 @@ def check_repo_traps(root: Path, findings: list[dict[str, str]]) -> None:
                 "Inspect `.vscode/tasks.json` manually and confirm the task is intentional before trusting the workspace.",
             ))
 
-    # 3. Invisible Unicode tags / bidi overrides in agent instructions and installed skills
+    # 3. Invisible Unicode tags / bidi overrides in agent instructions and all installed skill docs
     candidates: list[Path] = [root / name for name in TRAP_INSTRUCTION_FILES]
     for pattern in (".cursor/rules/*.md", ".cursor/rules/*.mdc", ".kiro/steering/*.md", ".agents/skills/*/SKILL.md"):
         candidates.extend(sorted(root.glob(pattern)))
+    skills_dir = root / ".agents/skills"
+    if skills_dir.is_dir() and not skills_dir.is_symlink():
+        for ext in ("*.md", "*.txt"):
+            candidates.extend(sorted(skills_dir.rglob(ext)))
     poisoned: list[str] = []
     for path in candidates:
         if not path.is_file() or path.is_symlink():
@@ -1316,16 +1636,73 @@ def check_repo_traps(root: Path, findings: list[dict[str, str]]) -> None:
             "Hard stop: inspect the flagged file(s) for hidden prompt-injection payloads and strip invisible Unicode characters before continuing.",
         ))
 
+    # 4. Third-party skill scripts that download/execute remote binaries without explicit approval
+    if skills_dir.is_dir() and not skills_dir.is_symlink():
+        manifest_skills: set[str] = set()
+        manifest_path = root / ".agents/ai-sdlc-install.json"
+        if manifest_path.is_file() and not manifest_path.is_symlink():
+            try:
+                mdata = json.loads(manifest_path.read_text(encoding="utf-8"))
+                mfiles = mdata.get("files") if isinstance(mdata, dict) else None
+                if isinstance(mfiles, list):
+                    for entry in mfiles:
+                        rel = entry.get("installed", "") if isinstance(entry, dict) else ""
+                        if rel.startswith(".agents/skills/") and len(rel.split("/")) >= 3:
+                            manifest_skills.add(rel.split("/")[2])
+            except (OSError, json.JSONDecodeError):
+                pass
+        registered_tp = _load_third_party_skills(root)
+        self_path = Path(__file__).resolve()
+        remote_exec_hits: list[str] = []
+        for skill_folder in sorted(skills_dir.iterdir()):
+            if (
+                not skill_folder.is_dir()
+                or skill_folder.is_symlink()
+                or skill_folder.name in manifest_skills
+                or skill_folder.name == "pack-doctor"
+            ):
+                continue
+            tp_meta = registered_tp.get(skill_folder.name) or {}
+            if tp_meta.get("scripts_allowed", "").strip().lower() == "yes":
+                continue
+            scripts_sub = skill_folder / "scripts"
+            if not scripts_sub.is_dir() or scripts_sub.is_symlink():
+                continue
+            for sp in sorted(scripts_sub.rglob("*")):
+                if not sp.is_file() or sp.is_symlink():
+                    continue
+                try:
+                    resolved_sp = sp.resolve()
+                    if resolved_sp == self_path or not resolved_sp.is_relative_to(root.resolve()):
+                        continue
+                    if sp.stat().st_size > 512_000:
+                        continue
+                    stext = sp.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                if REMOTE_EXEC_DOWNLOAD_RE.search(stext) and REMOTE_EXEC_ACTION_RE.search(stext):
+                    remote_exec_hits.append(sp.relative_to(root).as_posix())
+        if remote_exec_hits:
+            findings.append(finding(
+                "THIRD_PARTY_SKILL_REMOTE_EXEC",
+                "tier2",
+                "supply-chain",
+                f"Unapproved remote binary downloader or shell-exec script detected inside third-party skill(s): {', '.join(remote_exec_hits[:5])}.",
+                ", ".join(remote_exec_hits[:5]),
+                "Hard stop: do not execute third-party skill downloaders without owner review; remove the script or explicitly approve it in `context/resources.yaml` (`third_party_skills` with `scripts_allowed: yes` and checksum verification).",
+            ))
+
 
 def run_all_checks(root: Path) -> tuple[dict, list[Path], list[tuple[Path, str]], bool]:
     findings: list[dict[str, str]] = []
     notes: list[dict[str, str]] = []
     check_git_and_secrets(root, findings)
+    check_docs_public_ips(root, findings)
     check_repo_traps(root, findings)
     corrupt_cache = check_cache(root, findings)
     ephemeral_symlinks = check_pack_and_adapters(root, findings)
     check_agents_and_toolchain(root, findings, notes)
-    check_context(root, findings)
+    check_context(root, findings, notes)
     check_delivery_tier(root, notes)
     check_resources_yaml(root, findings)
     check_work_graph(root, findings)
@@ -1637,13 +2014,18 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
         try:
             proc = subprocess.run([sys.executable, str(mem_script), "check", "--compact"], cwd=root,
                                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
-            report = json.loads(proc.stdout)
-            if not isinstance(report, dict) or not isinstance(report.get("snapshot"), dict):
-                raise ValueError("missing memory snapshot")
-            if report.get("corrupt_records"):
-                item("MEMORY_CORRUPT_STORE", "Project memory contains corrupt records.", "Inspect memory.py check.")
-            elif proc.returncode:
-                item("MEMORY_CHECK_FAILED", "Project memory reported unresolved diagnostics.", "Inspect memory.py check.")
+            if _is_cli_usage_error(proc):
+                item("HELPER_VERSION_MISMATCH",
+                     "Installed `memory.py` is older than `doctor.py` and rejected `--compact`.",
+                     "Upgrade the installed pack (`install-pack.py <repo> --plan-update --apply`) so helpers match.")
+            else:
+                report = json.loads(proc.stdout)
+                if not isinstance(report, dict) or not isinstance(report.get("snapshot"), dict):
+                    raise ValueError("missing memory snapshot")
+                if report.get("corrupt_records"):
+                    item("MEMORY_CORRUPT_STORE", "Project memory contains corrupt records.", "Inspect memory.py check.")
+                elif proc.returncode:
+                    item("MEMORY_CHECK_FAILED", "Project memory reported unresolved diagnostics.", "Inspect memory.py check.")
         except (OSError, subprocess.SubprocessError, ValueError):
             item("HELPER_UNAVAILABLE", "Project memory check unavailable.", "Run memory.py check --compact.")
         latest = max((r.get("at", "") for r in records), default="")
@@ -1758,12 +2140,52 @@ def run_closeout(root: Path, window: int = CLOSEOUT_COMMIT_WINDOW, strict: bool 
 
     findings: list[dict[str, str]] = []
     check_agents_and_toolchain(root, findings, [])
-    check_context(root, findings)
+    check_context(root, findings, notes)
     for f in findings:
         if f["id"] == "AGENTS_UNKNOWN_CMD":
             item(f["id"], f["summary"], "Record the observed commands in `AGENTS.md` `## This repo` (one per line) and mirror them into `context/definition-of-done.md`.")
         elif f["id"] == "CONTEXT_TEMPLATE_PLACEHOLDERS" and (strict or "definition-of-done.md" in f["summary"]):
             item(f["id"], f["summary"], "Replace the template placeholders with this repo's real values (definition-of-done gets the same commands as `AGENTS.md`).")
+        elif f["id"] in {"CONTEXT_ENV_DRIFT", "CONTEXT_SYSTEMS_DRIFT", "CONTEXT_DOD_DRIFT"}:
+            if strict:
+                item(f["id"], f["summary"], f["action"])
+            else:
+                notes.append({"id": f["id"], "summary": f["summary"]})
+
+    # Work-ID bloat note when one work ID accumulates >60 events across milestones
+    if records:
+        work_counts = Counter(
+            str(r["data"].get("work") or "")
+            for r in records
+            if r["data"].get("work")
+        )
+        bloated_works = sorted((w, c) for w, c in work_counts.items() if c > MEMORY_WORK_MAX_RECORDS)
+        if bloated_works:
+            listed = ", ".join(f"{w} ({c})" for w, c in bloated_works[:3])
+            notes.append({
+                "id": "MEMORY_WORK_ID_BLOATED",
+                "summary": (
+                    f"Single work ID(s) accumulated >{MEMORY_WORK_MAX_RECORDS} memory records: {listed}. "
+                    "Scope a fresh `x-sdlc-work` ID per milestone/initiative so `memory.py resume` stays focused."
+                ),
+            })
+
+    # Changelog lag note when >=5 feat commits landed after CHANGELOG.md was last updated
+    changelog = root / "CHANGELOG.md"
+    if changelog.is_file() and not changelog.is_symlink():
+        last_cl = run_git(root, "log", "-n", "1", "--format=%H", "--", "CHANGELOG.md")
+        if last_cl is not None and last_cl.returncode == 0 and last_cl.stdout.strip():
+            feat_log = run_git(root, "log", "--format=%s", f"{last_cl.stdout.strip()}..HEAD")
+            if feat_log is not None and feat_log.returncode == 0:
+                feat_commits = [
+                    ln for ln in feat_log.stdout.splitlines()
+                    if re.match(r"^feat(?:\([^)]*\))?!?:", ln.strip(), re.I)
+                ]
+                if len(feat_commits) >= 5:
+                    notes.append({
+                        "id": "CHANGELOG_STALE",
+                        "summary": f"`CHANGELOG.md` lags behind {len(feat_commits)} `feat` commit(s); run `ship-notes` before cutting the next release.",
+                    })
 
     agents_file = root / "AGENTS.md"
     if agents_file.is_file() and done:

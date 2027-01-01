@@ -13,7 +13,7 @@ x-sdlc-exceptions: []
 
 # Definition of done
 
-Commands and observations, not slogans. Copy the exact commands from this consuming repo’s `AGENTS.md`. Write `(unknown)` if the repo has no command yet — do not invent `npm test`.
+Commands and observations, not slogans. Copy the exact commands from this consuming repo’s `AGENTS.md`. Leave a required command explicitly marked as unknown if the repo has none yet — do not invent `npm test`.
 
 Record each applicable check as pass, fail, not applicable (with reason), unknown, or not run. Unknown and not-run required checks block completion. Waivers and approvals follow `context/decision-rights.md` and apply only to the recorded revision. Name any required format, build, or other checks in addition to those below.
 
@@ -45,6 +45,7 @@ A slice is done when all of the following are true:
 - [ ] Lint: `(unknown)`
 - [ ] Typecheck: `(unknown)`
 - [ ] Tests: `(unknown)`
+- [ ] Nested packages / optional build features: `n/a` (when a monorepo adds package `AGENTS.md` files or optional feature flags, mirror those checks here and add matching `test:*` IDs to `x-sdlc-required-checks`)
 - [ ] `ready-to-merge` (or this repo’s equivalent) printed **Ready** with command output
 - [ ] No secrets in the diff
 

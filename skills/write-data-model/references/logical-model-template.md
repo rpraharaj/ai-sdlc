@@ -18,9 +18,8 @@ x-sdlc-work: "<work-or-issue-id>"
 
 # Logical data model: <system>
 
-Living canonical data model for this repository. Every schema migration (`data-change`), API contract (`write-integration-contract`), and backend slice must align with these entities, keys, and invariants. Keep every heading; write `n/a — <reason>` when unused.
+Living canonical data model for this repository. Every schema migration (`data-change`), API contract (`write-integration-contract`), and backend slice must align with these entities, keys, and invariants. Keep every heading; write `n/a — <reason>` when unused. Keep lifecycle `status` and human `verified` approvals solely in YAML frontmatter (and the approval home) so approval digests never self-invalidate.
 
-- **Status:** draft | review | stable | deprecated
 - **Date:** <YYYY-MM-DD>
 - **Author:** <names or "this session">
 - **Datastores:** <link `context/resources.yaml` (`datastores`)>

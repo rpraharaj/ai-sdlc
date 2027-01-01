@@ -13,7 +13,12 @@ from pathlib import Path
 import memory
 
 UPSTREAM = {"prd", "requirements", "feature-spec", "architecture", "design", "design-system",
-            "data-model", "contract", "nfr"}
+            "data-model", "contract", "nfr", "decision"}
+
+HEADER_ATTESTATION_RE = re.compile(
+    r"^\s*-\s*\*\*(?:Status|Source revision / approval evidence|Approval evidence(?:\s*/\s*revision)?):\*\*[^\n]*$",
+    re.I,
+)
 
 # Mark records bookkeeping, including historical imports. Release always requires separate verification.
 TRANSITIONS = {
@@ -91,7 +96,7 @@ def check_transition(task, status, bundle):
 
 
 def authored(body):
-    """Ignore only generator-owned tables and their standard heading, keeping authored prose."""
+    """Ignore generator-owned tables and legacy header status/approval mirrors, keeping authored prose."""
     for kind, title in (("coverage", "traceability"), ("index", "PRD and feature index")):
         pattern = (rf"(?m)(?:^## Generated {title} \(do not edit manually\)\n\n)?"
                    rf"^<!-- ai-sdlc:{kind}:start -->\n((?:[^\n]*\n)*?)^<!-- ai-sdlc:{kind}:end -->$")
@@ -103,7 +108,18 @@ def authored(body):
             return match[0]
         if f"<!-- ai-sdlc:{kind}:start -->" in body:
             body = re.sub(pattern, generated, body)
-    return body.rstrip()
+    # Strip legacy top-of-body Status / Approval evidence metadata bullets above the first `## ` heading
+    # so marking a document stable/approved never self-invalidates its approval digest.
+    lines = body.splitlines()
+    out = []
+    in_header = True
+    for line in lines:
+        if in_header and line.startswith("## "):
+            in_header = False
+        if in_header and HEADER_ATTESTATION_RE.match(line):
+            continue
+        out.append(line)
+    return "\n".join(out).rstrip()
 
 
 def approval_digest(doc):
